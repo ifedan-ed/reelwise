@@ -1,26 +1,26 @@
-# Movie Night for Jellyfin
+# Reelwise for Jellyfin
 
 In Jellyfin the plugin is called Reelwise (from 1.0.3): its catalog entry,
 its name under Dashboard → Plugins, its settings page and its log lines.
 Its id, assembly and folder keep the old name, so an installed copy updates
 in place.
 
-A Jellyfin 12.1 plugin that sends every play to Movie Night as it happens:
+A Jellyfin 12.1 plugin that sends every play to Reelwise as it happens:
 start, progress, pause, stop, and the played and unplayed marks. Every app
 that plays through Jellyfin raises these events. So Kodi with the Jellyfin
-add-on, Swiftfin, Streamyfin and the web player all reach Movie Night's
+add-on, Swiftfin, Streamyfin and the web player all reach Reelwise's
 history and its resume point.
 
-Movie Night receives the events at `POST /api/v1/scrobble/jellyfin/events`.
+Reelwise receives the events at `POST /api/v1/scrobble/jellyfin/events`.
 The plugin sends the same `X-MovieNight-Token` secret as the Jellyfin
-webhook, `JELLYFIN_WEBHOOK_SECRET`. While that secret is empty, Movie Night
+webhook, `JELLYFIN_WEBHOOK_SECRET`. While that secret is empty, Reelwise
 answers 503 and nothing gets in.
 
 ## Plugin or Webhook?
 
-The Webhook plugin only tells Movie Night that a play ended. Movie Night
+The Webhook plugin only tells Reelwise that a play ended. Reelwise
 then reads that person's plays from Jellyfin 5 seconds later. This plugin
-sends each event with the title, so Movie Night also keeps where you
+sends each event with the title, so Reelwise also keeps where you
 stopped and shows it on the title page. You can run either one or both. A
 play is recorded once either way.
 
@@ -34,12 +34,12 @@ play is recorded once either way.
   while Reelwise doesn't answer". It takes any number from 1 and is read
   when Jellyfin starts. A lower number is saved as 1, and the page says so.
   Past the limit the oldest event is dropped, with a warning in Jellyfin's
-  log each time. Plays still reach Movie Night through its own plays sync
+  log each time. Plays still reach Reelwise through its own plays sync
   every 5 minutes.
 - A failed send gets 4 attempts in all, 5, 20 and 80 seconds apart, each
   with a 20-second timeout. Then it is dropped with a warning in Jellyfin's
   log. A 4xx answer, such as a wrong token, is not retried.
-- Movie Night counts a stop past 90% of the runtime as finished and clears
+- Reelwise counts a stop past 90% of the runtime as finished and clears
   the resume point. The rest are in
   [docs/limits.md](../docs/limits.md#jellyfin-plugin).
 
@@ -55,7 +55,7 @@ The server image builds it too (`server/Dockerfile`).
 
 ## Install
 
-Movie Night serves its own plugin catalog:
+Reelwise serves its own plugin catalog:
 
 1. In Jellyfin, Dashboard → Plugins → Repositories → add
    `https://movienight.example.com/jellyfin/manifest.json` and name it
@@ -66,9 +66,9 @@ Movie Night serves its own plugin catalog:
    send progress.
 
 The catalog (`server/internal/addons`) serves the plugin built from this
-folder in Movie Night's image, its picture (`movie-night.png`) and the
+folder in Reelwise's image, its picture (`movie-night.png`) and the
 details in `meta.json`. For a new version, raise the version in `meta.json`
-and in the `.csproj`, then rebuild Movie Night's image. Jellyfin then offers
+and in the `.csproj`, then rebuild Reelwise's image. Jellyfin then offers
 the update.
 
 ## Tests

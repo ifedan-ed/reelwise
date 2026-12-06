@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
   <title id="t">Where TMDB's pictures come from</title>
-  <desc id="d">A browser, the phone app or a mail client asks Movie Night's api for /img/w342/abc.jpg. A picture already in the store is served from disk at once. One that isn't is fetched from TMDB once, however many ask at the same moment, kept in the store and served. The worker's fill-in fetches pictures ahead of time, a few a second, up to the disk budget.</desc>
+  <desc id="d">A browser, the phone app or a mail client asks Reelwise's api for /img/w342/abc.jpg. A picture already in the store is served from disk at once. One that isn't is fetched from TMDB once, however many ask at the same moment, kept in the store and served. The worker's fill-in fetches pictures ahead of time, a few a second, up to the disk budget.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#3b4252"/>

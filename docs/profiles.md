@@ -32,7 +32,7 @@ Other people on the install see a profile's ratings and comments under the profi
 
 A kid's profile has an age limit: all ages, 7, 10, 13 or 16. Titles rated above it are not shown anywhere: Home, Discover, search, people, lists, recommendations and requests. Opening one by its address says it isn't available, and it can't be played, in the browser or in another player.
 
-The rating is the one TMDB lists for your `WATCH_REGION`, else the United States one, read as the age it is meant for (US PG as 8, PG-13 as 13, TV-14 as 14, R and TV-MA as 17, UK 12A as 12, German FSK 16 as 16, and so on). A title with no rating, or a rating Movie Night doesn't know, is not shown to a kid. Each title's rating is read once, the first time a kid's profile meets it, and kept.
+The rating is the one TMDB lists for your `WATCH_REGION`, else the United States one, read as the age it is meant for (US PG as 8, PG-13 as 13, TV-14 as 14, R and TV-MA as 17, UK 12A as 12, German FSK 16 as 16, and so on). A title with no rating, or a rating Reelwise doesn't know, is not shown to a kid. Each title's rating is read once, the first time a kid's profile meets it, and kept.
 
 Requests on a kid's profile are either off, or "Ask a grown-up": the request (a film, a show, seasons or single episodes) waits under Profile → Profiles → Requests to approve, where a grown-up approves it (it goes to Radarr or Sonarr, kept as the kid's request with who approved it) or declines it.
 

@@ -1,6 +1,6 @@
 # Self-hosting
 
-This guide takes you from an empty server to Movie Night running at your own address, with accounts for your people. Plan on about 20 minutes, most of it spent on your reverse proxy and your settings.
+This guide takes you from an empty server to Reelwise running at your own address, with accounts for your people. Plan on about 20 minutes, most of it spent on your reverse proxy and your settings.
 
 ## Quick start
 
@@ -20,9 +20,9 @@ Then put your reverse proxy in front (step 3), open your address, sign in and ad
 - A Linux server with Docker and the Compose plugin (`docker compose version`). Without them, Docker's script installs both on Debian (testing too) and Ubuntu: `curl -fsSL https://get.docker.com | sh` ([Docker's install guide](https://docs.docker.com/engine/install/) has the other ways). 2 CPUs and 2 GB of RAM are plenty for a household; Meilisearch likes a little more for a big library. Converting a film the browser can't play takes about one CPU core per film playing at 1080p; most films play without it.
 - A domain name pointing at the server, and a reverse proxy for TLS (Caddy, nginx, Traefik...). To try it first without one, see the end of step 3.
 - An IPv4 connection to the internet, or the two settings in [IPv6-only servers](#ipv6-only-servers).
-- Your films and shows in a folder on the server, or on another machine (step 5). Jellyfin is optional: Movie Night plays the files itself.
+- Your films and shows in a folder on the server, or on another machine (step 5). Jellyfin is optional: Reelwise plays the files itself.
 - A free TMDB API key: <https://www.themoviedb.org/settings/api>.
-- About 30 GB of disk for TMDB's posters and backdrops, which Movie Night keeps and serves itself, filling them in over the first couple of days (at most `IMAGE_STORE_MAX_GB`, 50 GB by default).
+- About 30 GB of disk for TMDB's posters and backdrops, which Reelwise keeps and serves itself, filling them in over the first couple of days (at most `IMAGE_STORE_MAX_GB`, 50 GB by default).
 - Optional: Radarr and Sonarr (requests), MDBList (lists and outside scores), an OpenAI-compatible AI endpoint (AI rows and search guesses) and SMTP (digest emails).
 
 ## IPv6-only servers
@@ -51,7 +51,7 @@ Docker 27 and later send this network's IPv6 traffic out through the host on the
 
 ## 1. Get the compose file and settings
 
-Movie Night comes as one ready-made image, `ghcr.io/ifedan-ed/reelwise`, for amd64 and arm64. In an empty folder:
+Reelwise comes as one ready-made image, `ghcr.io/ifedan-ed/reelwise`, for amd64 and arm64. In an empty folder:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/ifedan-ed/reelwise/main/compose/docker-compose.yml
@@ -97,7 +97,7 @@ The stack is:
 
 ## 3. Put it behind your reverse proxy
 
-Movie Night listens on `127.0.0.1:8137` only. With Caddy:
+Reelwise listens on `127.0.0.1:8137` only. With Caddy:
 
 ```caddy
 movies.example.com {
@@ -107,7 +107,7 @@ movies.example.com {
 
 With nginx, proxy `/` to `http://127.0.0.1:8137` and pass `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`.
 
-Movie Night counts wrong passwords and TV sign-in codes per visitor address, and believes the `X-Forwarded-For` header only from the address in `TRUSTED_PROXY`. A proxy on the host reaching `127.0.0.1:8137` arrives from the gateway of the Compose network, the first address of `MOVIENIGHT_SUBNET`, which is what `.env.example` puts in `TRUSTED_PROXY`. Check it with:
+Reelwise counts wrong passwords and TV sign-in codes per visitor address, and believes the `X-Forwarded-For` header only from the address in `TRUSTED_PROXY`. A proxy on the host reaching `127.0.0.1:8137` arrives from the gateway of the Compose network, the first address of `MOVIENIGHT_SUBNET`, which is what `.env.example` puts in `TRUSTED_PROXY`. Check it with:
 
 ```sh
 docker network inspect movienight_default --format '{{(index .IPAM.Config 0).Gateway}}'
@@ -115,7 +115,7 @@ docker network inspect movienight_default --format '{{(index .IPAM.Config 0).Gat
 
 If `docker compose up` said the range overlaps another network, pick a free one and change both lines. For a proxy running as a container on that network, put its own address in `TRUSTED_PROXY`; with nothing in front, `none`. Run `docker compose up -d` after a change.
 
-To try Movie Night before you have a domain, skip the proxy: set `PUBLIC_URL=http://localhost:8137`, run `docker compose up -d`, and from your own computer open a tunnel with `ssh -L 8137:127.0.0.1:8137 you@yourserver`. Then open <http://localhost:8137> there. Set your real address in `PUBLIC_URL` once the proxy is in place.
+To try Reelwise before you have a domain, skip the proxy: set `PUBLIC_URL=http://localhost:8137`, run `docker compose up -d`, and from your own computer open a tunnel with `ssh -L 8137:127.0.0.1:8137 you@yourserver`. Then open <http://localhost:8137> there. Set your real address in `PUBLIC_URL` once the proxy is in place.
 
 ## 4. Make your accounts
 
@@ -148,7 +148,7 @@ The player's Quality choice (1080p at 8 Mbps, 720p at 4 Mbps, 480p at 1.5 Mbps) 
 
 ### The media service on another machine
 
-The media service can run on the machine that holds the files, with the rest of Movie Night elsewhere. Only Movie Night's api and worker call it, so it needs no database and no other settings; browsers get the video through Movie Night, or straight from that machine (below).
+The media service can run on the machine that holds the files, with the rest of Reelwise elsewhere. Only Reelwise's api and worker call it, so it needs no database and no other settings; browsers get the video through Reelwise, or straight from that machine (below).
 
 On the machine with the files, copy `docker-compose.media-host.yml` from the repository and get the same image under the name it uses:
 
@@ -157,17 +157,17 @@ docker pull ghcr.io/ifedan-ed/reelwise:latest
 docker tag ghcr.io/ifedan-ed/reelwise:latest reelwise-server:latest
 ```
 
-Use the same version as the Movie Night machine. Next to the compose file, write a `.env` with three lines:
+Use the same version as the Reelwise machine. Next to the compose file, write a `.env` with three lines:
 
 ```sh
-MEDIA_SECRET=...           # the same as on the Movie Night machine
+MEDIA_SECRET=...           # the same as on the Reelwise machine
 MEDIA_FOLDER=/srv/media    # the folder with the films and shows
 MEDIA_BIND=100.64.0.7      # this machine's private address, such as its Tailscale one
 ```
 
 Then start it with `docker compose -f docker-compose.media-host.yml up -d`. It listens on port 8100 of that address only.
 
-On the Movie Night machine, in `.env`:
+On the Reelwise machine, in `.env`:
 
 - empty `COMPOSE_PROFILES`, so no local media service starts (with a build from source: remove `:docker-compose.media.yml` from `COMPOSE_FILE`);
 - set `MEDIA_URL=http://100.64.0.7:8100` and the same `MEDIA_SECRET`;
@@ -177,11 +177,11 @@ Keep port 8100 on a private network or a VPN such as Tailscale: the secret guard
 
 #### Video straight from the media machine
 
-As set up above, every film travels from the media machine to Movie Night and on to the browser. With a public address for the media machine, the browser fetches the video from it directly, and Movie Night's own connection carries only the website. Movie Night still decides who may play what: each play's link is signed and lasts six hours, and the media service checks it before it sends a byte. Plays from Jellyfin are unchanged.
+As set up above, every film travels from the media machine to Reelwise and on to the browser. With a public address for the media machine, the browser fetches the video from it directly, and Reelwise's own connection carries only the website. Reelwise still decides who may play what: each play's link is signed and lasts six hours, and the media service checks it before it sends a byte. Plays from Jellyfin are unchanged.
 
 On the media machine:
 
-- add `MEDIA_ALLOWED_ORIGIN=https://movies.example.com` (Movie Night's `PUBLIC_URL`) to the `.env` next to `docker-compose.media-host.yml`, and run `docker compose -f docker-compose.media-host.yml up -d` again;
+- add `MEDIA_ALLOWED_ORIGIN=https://movies.example.com` (Reelwise's `PUBLIC_URL`) to the `.env` next to `docker-compose.media-host.yml`, and run `docker compose -f docker-compose.media-host.yml up -d` again;
 - put a reverse proxy with TLS in front of it, on a public name such as `media.example.com`, that passes on `/stream/` and nothing else. Everything outside `/stream/` is the api's side of the media service. With Caddy:
 
 ```
@@ -195,7 +195,7 @@ media.example.com {
 }
 ```
 
-On the Movie Night machine, set `MEDIA_PUBLIC_URL=https://media.example.com` in `.env` and run `docker compose up -d`. `MEDIA_URL` stays the private address: scans and the api's other calls keep going over it. To go back, empty `MEDIA_PUBLIC_URL`; plays already running finish where they started.
+On the Reelwise machine, set `MEDIA_PUBLIC_URL=https://media.example.com` in `.env` and run `docker compose up -d`. `MEDIA_URL` stays the private address: scans and the api's other calls keep going over it. To go back, empty `MEDIA_PUBLIC_URL`; plays already running finish where they started.
 
 ### Hardware encoding
 
@@ -233,7 +233,7 @@ After changing `.env`, run `docker compose up -d` to apply it.
 Make three projects in GlitchTip or Sentry, one each for the server, the
 website and the apps, and put their DSNs in the three settings. Leave
 out any you don't want. The website and the app send their reports to
-your Movie Night, which checks them, limits how many come in and forwards
+your Reelwise, which checks them, limits how many come in and forwards
 them. They never see a DSN, so nobody can read one from the code and fill
 your collector.
 
@@ -249,7 +249,7 @@ Instead of the ready-made image, the repository's own `docker-compose.yml` build
 
 ```sh
 git clone https://github.com/ifedan-ed/reelwise.git
-cd movienight
+cd reelwise
 cp .env.example .env && chmod 600 .env    # the same settings, plus MEILI_API_KEY = MEILI_MASTER_KEY
 docker network create movienight-ai       # once; it joins this network for an optional AI container
 docker compose up -d --build
@@ -261,4 +261,4 @@ The first build takes a few minutes (it also builds the Jellyfin plugin). Its ne
 
 - [Apps and Kodi](devices.md)
 - [Backups and upgrades](operations.md)
-- [Limits and schedules](limits.md): what Movie Night does by itself, and when
+- [Limits and schedules](limits.md): what Reelwise does by itself, and when

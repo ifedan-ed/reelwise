@@ -1,4 +1,4 @@
-# Movie Night from the ready-made image: no clone, no build.
+# Reelwise from the ready-made image: no clone, no build.
 #
 #   curl -fsSLO https://raw.githubusercontent.com/ifedan-ed/reelwise/main/compose/docker-compose.yml
 #   curl -fsSL -o .env https://raw.githubusercontent.com/ifedan-ed/reelwise/main/compose/.env.example

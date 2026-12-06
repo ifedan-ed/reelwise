@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
   <title id="t">How a request goes</title>
-  <desc id="d">1: Movie Night adds the title to Radarr or Sonarr and asks for a search. 2: they send the release they found to the download client (qBittorrent or SABnzbd). 3: the download finishes. 4: Radarr or Sonarr imports the file into your folders. Movie Night reads back 5: the queue, for Downloading and how far; 6: their lists, for Available; 7: its own library scan or Jellyfin's sync, started within a minute of the import (Movie Night reads Radarr's and Sonarr's history every minute), after which the title plays.</desc>
+  <desc id="d">1: Reelwise adds the title to Radarr or Sonarr and asks for a search. 2: they send the release they found to the download client (qBittorrent or SABnzbd). 3: the download finishes. 4: Radarr or Sonarr imports the file into your folders. Reelwise reads back 5: the queue, for Downloading and how far; 6: their lists, for Available; 7: its own library scan or Jellyfin's sync, started within a minute of the import (Reelwise reads Radarr's and Sonarr's history every minute), after which the title plays.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#3b4252"/>
@@ -11,9 +11,9 @@
   </defs>
   <rect x="0" y="0" width="960" height="470" rx="16" fill="#f7f7f5"/>
 
-  <!-- Movie Night and its button's four states -->
+  <!-- Reelwise and its button's four states -->
   <rect x="30" y="40" width="220" height="300" rx="12" fill="#ffffff" stroke="#3b4252" stroke-width="2"/>
-  <text x="140" y="72" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2430">Movie Night</text>
+  <text x="140" y="72" text-anchor="middle" font-size="19" font-weight="700" fill="#1f2430">Reelwise</text>
   <text x="140" y="94" text-anchor="middle" font-size="13" fill="#5a6070">keeps who asked for what</text>
   <g font-size="14" font-weight="600">
     <rect x="50" y="112" width="180" height="36" rx="18" fill="#1f2430"/>
@@ -55,7 +55,7 @@
   <line x1="510" y1="182" x2="510" y2="266" stroke="#3b4252" stroke-width="2" marker-end="url(#a)"/>
   <text x="522" y="228" font-size="12" font-weight="700" fill="#1f2430">4 import</text>
 
-  <!-- what Movie Night reads back -->
+  <!-- what Reelwise reads back -->
   <g fill="none" stroke="#b7791f" stroke-width="2" stroke-dasharray="5 4">
     <path d="M398 125 L330 125 L330 226 L254 226" marker-end="url(#b)"/>
     <path d="M398 160 L360 160 L360 274 L254 274" marker-end="url(#b)"/>
@@ -74,6 +74,6 @@
     <circle cx="44" cy="408" r="10" fill="#b7791f"/><text x="44" y="412" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
     <text x="62" y="412">their lists: Available once they have the file (every 2 min; an open title page every 5 s)</text>
     <circle cx="44" cy="436" r="10" fill="#b7791f"/><text x="44" y="440" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">7</text>
-    <text x="62" y="440">Movie Night's library scan or Jellyfin's sync, started within a minute of the import: it plays</text>
+    <text x="62" y="440">Reelwise's library scan or Jellyfin's sync, started within a minute of the import: it plays</text>
   </g>
 </svg>

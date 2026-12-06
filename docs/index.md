@@ -5,12 +5,12 @@ hide: [navigation, toc]
 <div style="text-align:center" markdown>
 ![](images/icon.png){ width="96" }
 
-# Movie Night
+# Reelwise
 
 A self-hosted movie and TV tracker that plays your own films and shows.
 Watch history, ratings, lists, requests and "what's next", on the web, iPhone, Android, Android TV, Apple TV, Kodi and Jellyfin.
 
-[Self-host it](self-hosting.md){ .md-button .md-button--primary } [View on GitHub](https://github.com/ifedan-ed/reelwise){ .md-button }
+[Self-host it](self-hosting.md){ .md-button .md-button--primary } [Features](features.md){ .md-button } [View on GitHub](https://github.com/ifedan-ed/reelwise){ .md-button }
 </div>
 
 <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:28px 0" markdown>
@@ -38,7 +38,7 @@ Watch history, ratings, lists, requests and "what's next", on the web, iPhone, A
 
 -   Search by plot
 
-    Describe the film you half remember; with an AI endpoint set up, Movie Night names its best guess.
+    Describe the film you half remember; with an AI endpoint set up, Reelwise names its best guess.
 
 -   Your own libraries
 
@@ -50,7 +50,15 @@ Watch history, ratings, lists, requests and "what's next", on the web, iPhone, A
 
 -   In step with Jellyfin
 
-    Watch in Movie Night, Jellyfin, Infuse or Kodi: each knows where you stopped and what you finished.
+    Watch in Reelwise, Jellyfin, Infuse or Kodi: each knows where you stopped and what you finished.
+
+-   Lists
+
+    Your own lists, lists shared on the install, MDBList lists that sync every night, and smart lists saved from Discover, any of them on Home.
+
+-   Profiles
+
+    One sign-in for a household, "Who's watching?", PINs, and kids' profiles held to an age rating.
 
 -   Requests
 
@@ -58,7 +66,7 @@ Watch history, ratings, lists, requests and "what's next", on the web, iPhone, A
 
 -   Apps for every screen
 
-    A native iPhone app with notifications, an Android app, a native Android TV app with its own search keyboard and Up next, and a native Apple TV app.
+    A native iPhone app with notifications, an Android app, a native Android TV app with its own search keyboard and Up next, a native Apple TV app, and a Kodi add-on.
 
 -   Private
 
@@ -66,17 +74,17 @@ Watch history, ratings, lists, requests and "what's next", on the web, iPhone, A
 
 </div>
 
-![Movie Night on an iPad](images/tablet-home.jpg)
+![Reelwise on an iPad](images/tablet-home.jpg)
 
 ## How it works
 
-![How Movie Night fits together](images/architecture.svg)
+![How Reelwise fits together](images/architecture.svg)
 
-Movie Night is one Docker Compose stack behind your own reverse proxy: a small Go server (an `api` that serves, a `worker` that runs the background jobs and a `media` service that scans and plays your files with ffmpeg, from one image), Postgres for everyone's data, Meilisearch for search and Valkey for shared caches and queues. Titles and artwork come from [TMDB](https://www.themoviedb.org/) (a free API key), and your films and shows from your own folders, or from a Jellyfin server. Radarr and Sonarr, MDBList, an OpenAI-compatible AI endpoint and SMTP are optional.
+Reelwise is one Docker Compose stack behind your own reverse proxy: a small Go server (an `api` that serves, a `worker` that runs the background jobs and a `media` service that scans and plays your files with ffmpeg, from one image), Postgres for everyone's data, Meilisearch for search and Valkey for shared caches and queues. Titles and artwork come from [TMDB](https://www.themoviedb.org/) (a free API key), and your films and shows from your own folders, or from a Jellyfin server. Radarr and Sonarr, MDBList, an OpenAI-compatible AI endpoint and SMTP are optional.
 
 People sign in with a username and password you give them, with your OIDC provider (Authentik, Keycloak, Pocket ID, ...), or either, on the website and in the phone apps; a TV signs in with a code. The Kodi add-on and Jellyfin plugin use their own device tokens. Each person's days and digest weeks follow the time zone their browser or phone reports, or one they pick in Profile.
 
 !!! note "A watch diary, not a media source"
-    Movie Night does not host, provide, download or index films or television for anyone else. It keeps what you and your people enter, and plays only files you already have: your own folders, or a Jellyfin server you control.
+    Reelwise does not host, provide, download or index films or television for anyone else. It keeps what you and your people enter, and plays only files you already have: your own folders, or a Jellyfin server you control.
 
 <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>

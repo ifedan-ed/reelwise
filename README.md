@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="96" alt=""></p>
 
-<h1 align="center">Movie Night</h1>
+<h1 align="center">Reelwise</h1>
 
 <p align="center">
 A self-hosted film and TV tracker that plays your own films and shows.<br>
@@ -9,6 +9,7 @@ History, ratings, lists, requests and what to watch next, on the web, iPhone, An
 
 <p align="center">
 <a href="https://ifedan-ed.github.io/reelwise/">Documentation</a> ·
+<a href="https://ifedan-ed.github.io/reelwise/features/">Features</a> ·
 <a href="https://ifedan-ed.github.io/reelwise/self-hosting/">Self-hosting guide</a> ·
 <a href="docs/configuration.md">Configuration</a>
 </p>
@@ -41,25 +42,32 @@ To upgrade: `docker compose pull && docker compose up -d`.
 
 ## What it does
 
-- A watch diary for each person: films and episodes watched, ratings from 1 to 10 with a short comment, a watchlist, favourites, liked and rated episodes, and their own lists.
+- A watch diary for each person: films and episodes watched (just now or on a day you pick, rewatches too), ratings from 1 to 10 with a short comment, a watchlist, favourites, liked and rated episodes, and a history by month.
+- Lists: your own, ones shared on the install, MDBList lists to follow (synced every night), and smart lists saved from Discover's filters. Any of them can be a row on Home.
+- Profiles for a household, each with its own diary and a PIN if wanted, and kids' profiles held to an age rating whose requests wait for a grown-up.
 - Shows ticked off season by season, with what's up next in everything you follow.
-- Home rows like a media center's: Up next, new on the server, your watchlist, trending, coming soon, "Because you watched", and AI-picked rows if you set up a model.
+- Home rows like a media center's, on For You, Movies and Shows tabs: Up next, new on the server, your watchlist, trending, coming soon, streaming services, "Because you watched", and AI-picked rows if you set up a model. Each person picks and orders their rows.
+- Discover by genre, streaming service, decade and rating, sorted by popularity, rating, date or box office.
+- Title pages with scores from TMDB and IMDb, and with MDBList, Rotten Tomatoes, Metacritic, Letterboxd and Trakt; the trailer, where it streams, the cast and everyone's ratings on the install.
 - Search by title, person or a described plot ("the one where a robot sings to sleeping passengers"). A model can add its best guess.
 - Media libraries: point it at your film and show folders. It matches each file to TMDB from its name, finds the subtitle files beside it, and rescans every 30 minutes and soon after Radarr or Sonarr imports a file.
 - Play here, in the browser: the file as it is, remuxed, or converted when the browser can't play it, with audio and subtitle tracks, styled subtitles, subtitle delay, speed, chapters, Skip intro and resume. It reads minutes ahead on a good connection. The watch is recorded at the end.
 - Jellyfin, optional: the library syncs, plays come into each person's history, and ticks are sent back. A play Jellyfin has no date for is listed in Profile, to add with a date or to mark as not watched.
 - Subtitles from OpenSubtitles, SubDL, SubSource, Jimaku, Podnapisi and Addic7ed (through Gestdown), searched from the player. The one made for your file comes first, and a picked one stays as a track for everyone. These sites hold subtitles their users uploaded, and each has its own terms.
-- Jellyfin, and Infuse or Kodi connected to it, stay in step both ways: their plays and resume points come into Movie Night, and what you watch in Movie Night reaches Jellyfin.
+- Jellyfin, and Infuse or Kodi connected to it, stay in step both ways: their plays and resume points come into Reelwise, and what you watch in Reelwise reaches Jellyfin.
 - Requests straight to Radarr and Sonarr (a film, a whole show, a season or single episodes), followed from requested to downloading to available.
 - A website you can install as an app, a native iPhone app, an Android app, a native Android TV app, a native Apple TV app, a Kodi add-on and a Jellyfin plugin, all talking to your server.
 - The iPhone app: its own player with picture in picture and AirPlay, Up next at the end of an episode, requests down to single episodes, and notifications sent by your server straight to Apple (a request ready, a new episode, a kid asking for a title, a TV asking to sign in), each switched off per profile.
 - The Android TV app: its own on-screen search keyboard (the D-pad moves between keys and results), Back returning where you were and the player resuming, Up next at the end of an episode, favourites and lists, requests, profiles, and subtitle search.
+- The Android phone app: Home, Search, Discover, lists, requests and profiles, with its own player (mpv) and Download subtitles, and updates from your own server.
 - The Apple TV app: tvOS's own player with the app's subtitle menu (tracks, subtitles found online, the delay, Download subtitles), chapters and Up next; Home, Movies, Shows, Search with tvOS's keyboard, My lists, requests and profiles; sign-in with a code and its QR code.
+- A Kodi add-on that adds what you finish in Kodi to your history, and a personal token for any other app to do the same.
 - Sign-in with a username and password, any OIDC provider (Authentik, Keycloak, Pocket ID and others), or both. The phone apps offer the same, with password autofill on iPhone, and a TV signs in with a code. Sessions live on the server, so signing out ends them.
+- A weekly digest, a month in review and a year in review by email, each switched on or off per person.
 - Each person's own time zone, reported by their browser or phone or picked in Profile. Their days, "this year", Home's rows and their digest emails follow it.
 - No ads, analytics or tracking. The data stays on your server, and everyone can download theirs.
 
-Movie Night plays only files you already have: the folders you point its libraries at, and a Jellyfin server you control if you connect one. It does not host, download or index films or TV for anyone else. It keeps what your people enter and reads titles and artwork from [TMDB](https://www.themoviedb.org/).
+Reelwise plays only files you already have: the folders you point its libraries at, and a Jellyfin server you control if you connect one. It does not host, download or index films or TV for anyone else. It keeps what your people enter and reads titles and artwork from [TMDB](https://www.themoviedb.org/).
 
 ## Build from source
 
@@ -67,7 +75,7 @@ The same stack, built from this repository instead of pulled:
 
 ```sh
 git clone https://github.com/ifedan-ed/reelwise.git
-cd movienight
+cd reelwise
 cp .env.example .env && chmod 600 .env
 # Fill in .env. The self-hosting guide lists what to set.
 docker network create movienight-ai     # once; for an optional AI container
@@ -79,11 +87,11 @@ Coming from the Python version? Read [Upgrading from the Python version](https:/
 
 ## How it fits together
 
-<p align="center"><img src="docs/images/architecture.svg" width="100%" alt="Your people's devices reach Movie Night through your reverse proxy; Movie Night's api, worker and media service use Postgres, Meilisearch and Valkey, your own folders and TMDB, and optionally Jellyfin, Radarr, Sonarr, MDBList, an AI endpoint and SMTP."></p>
+<p align="center"><img src="docs/images/architecture.svg" width="100%" alt="Your people's devices reach Reelwise through your reverse proxy; Reelwise's api, worker and media service use Postgres, Meilisearch and Valkey, your own folders and TMDB, and optionally Jellyfin, Radarr, Sonarr, MDBList, an AI endpoint and SMTP."></p>
 
-Requests go from Movie Night to Radarr or Sonarr, which hand the release to your download client; Movie Night reads their queue and lists back to show Downloading and Available ([Requests](https://ifedan-ed.github.io/reelwise/requests/)):
+Requests go from Reelwise to Radarr or Sonarr, which hand the release to your download client; Reelwise reads their queue and lists back to show Downloading and Available ([Requests](https://ifedan-ed.github.io/reelwise/requests/)):
 
-<p align="center"><img src="docs/images/request-flow.svg" width="100%" alt="1: Movie Night adds the title to Radarr or Sonarr and asks for a search; 2: they send the release to qBittorrent or SABnzbd; 3: it finishes; 4: they import it into your folders. Movie Night reads back the queue, their lists and their history, and scans its library after an import."></p>
+<p align="center"><img src="docs/images/request-flow.svg" width="100%" alt="1: Reelwise adds the title to Radarr or Sonarr and asks for a search; 2: they send the release to qBittorrent or SABnzbd; 3: it finishes; 4: they import it into your folders. Reelwise reads back the queue, their lists and their history, and scans its library after an import."></p>
 
 The server is written in Go. One image holds five commands:
 

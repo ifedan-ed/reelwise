@@ -38,7 +38,7 @@ On an iPhone the fields can offer the password saved for your site (in Passwords
 - your own build of the app with `webcredentials:<your host>` in its associated domains (`ios/MovieNight/MovieNight.entitlements`), and
 - `APPLE_APP_ID` in `.env`: your Apple team id and the app's bundle id, e.g. `ABCDE12345.com.example.movienight`.
 
-Movie Night then serves `/.well-known/apple-app-site-association` itself (no reverse-proxy rule needed); iOS reads it when the app is installed or updated. Without `APPLE_APP_ID` that address is a 404 and sign-in works the same, without autofill.
+Reelwise then serves `/.well-known/apple-app-site-association` itself (no reverse-proxy rule needed); iOS reads it when the app is installed or updated. Without `APPLE_APP_ID` that address is a 404 and sign-in works the same, without autofill.
 
 ## OIDC (Authentik, Keycloak, Pocket ID, ...)
 
@@ -59,10 +59,10 @@ Movie Night then serves `/.well-known/apple-app-site-association` itself (no rev
 
 3. `docker compose up -d`.
 
-People are matched by the provider's stable subject (`sub`), so a changed email keeps the same account. The username comes from `preferred_username` (or `OIDC_USERNAME_CLAIM`). To limit who may use Movie Night, do it at your provider (for example, bind the application to a group).
+People are matched by the provider's stable subject (`sub`), so a changed email keeps the same account. The username comes from `preferred_username` (or `OIDC_USERNAME_CLAIM`). To limit who may use Reelwise, do it at your provider (for example, bind the application to a group).
 
 !!! tip "Authentik"
-    Use a dedicated OAuth2/OpenID Provider for Movie Night, not a proxy/forward-auth provider: Authentik rewrites a forward-auth provider's redirect URIs.
+    Use a dedicated OAuth2/OpenID Provider for Reelwise, not a proxy/forward-auth provider: Authentik rewrites a forward-auth provider's redirect URIs.
 
 ## Both
 

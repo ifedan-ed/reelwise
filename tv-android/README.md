@@ -1,8 +1,8 @@
-# Movie Night for Android TV
+# Reelwise for Android TV
 
-A native Android TV app for Movie Night: Jetpack Compose for TV (androidx.tv
+A native Android TV app for Reelwise: Jetpack Compose for TV (androidx.tv
 Material) for the screens and Media3 ExoPlayer for playback. It talks to the
-same Movie Night API as the phone app. On the TV it is called Reelwise: the
+same Reelwise API as the phone app. On the TV it is called Reelwise: the
 launcher entry, the sign-in screen ("Reelwise address") and its messages
 (package names stay as they were). Why it is its own app, and what it
 leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
@@ -11,7 +11,9 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
 
 - Sign in by code (enter it on a phone under Profile → Sign in a TV, or on
   the website's `/link` page, which the QR code opens), or with a username
-  and password. The server address is typed once, and only an https://
+  and password. A TV signed out before names its last account when it asks
+  for a code, so that account's iPhones are told the TV wants in and can
+  sign it in from the notification. The server address is typed once, and only an https://
   one is taken. Sign out of this TV signs the token out on the server too
   (`POST /api/v1/app/sign-out`), so it leaves the account's Signed-in
   devices. The sign-in is never in a backup or a transfer to a new device.
@@ -64,7 +66,7 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   the focus and the scroll (and Search its words, its key or result and
   the key last used, Movies and Shows their sort and genre, a show its
   season).
-- The player: Movie Night's own stream (`POST /api/v1/title/{media}/{id}/watch`),
+- The player: Reelwise's own stream (`POST /api/v1/title/{media}/{id}/watch`),
   resuming where the last play stopped, with progress reports. Over the
   picture, a translucent panel at the bottom: the title (and the episode's
   number and name), its poster or still, badges for the picture (4K, 1080p,
@@ -106,7 +108,7 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   start on Home instead; coming back into a title or the player skips
   "Who's watching?".
 
-- Crash reports, as the phone app sends them: to the Movie Night server
+- Crash reports, as the phone app sends them: to the Reelwise server
   (`POST /api/v1/errors/app`), which forwards them to the collector with
   its own key, when the server says it takes them (`GET
   /api/v1/auth/methods`). A crash is written down as it happens and sent on
@@ -197,7 +199,7 @@ Every APK is first opened on an Android TV emulator there
 (`mobile/.maestro/release/tv-smoke.yaml`). The lane signs with the
 keystore of the Play listing `com.example.movienight`, the key the phone
 app is signed with too (copied from EAS), so a release APK installs over an
-earlier TV install of Movie Night and Play takes the bundle. Raise
+earlier TV install of Reelwise and Play takes the bundle. Raise
 `versionName` in `app/build.gradle.kts` for a new version; the version code
 is the release script's input.
 

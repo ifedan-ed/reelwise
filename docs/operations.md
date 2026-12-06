@@ -22,7 +22,7 @@ Rolling back: migrations go forward only. To go back to an older version after a
 
 ## Upgrading from the Python version
 
-Earlier versions of Movie Night were a Python app (one `web` container). The Go server reads the same database, the same `.env` names and the same volumes, and takes over the database in place: `migrate` recognises the schema the Python version left (Alembic revision 0016, which every public release reached), records it, and only adds to it (tables for sessions, job runs and each person's sent digests, a time zone per person, reported or picked in Profile, and indexes).
+Earlier versions of Reelwise, then called Movie Night, were a Python app (one `web` container). The Go server reads the same database, the same `.env` names and the same volumes, and takes over the database in place: `migrate` recognises the schema the Python version left (Alembic revision 0016, which every public release reached), records it, and only adds to it (tables for sessions, job runs and each person's sent digests, a time zone per person, reported or picked in Profile, and indexes).
 
 1. Back up the database:
 
@@ -56,7 +56,7 @@ What people notice:
 
 ## Backups
 
-Everything people did is in the `movienight-pg` Docker volume (Postgres). The Meilisearch and Valkey data need no backup: the library sync and the weekly catalog fill Meilisearch again, and Valkey holds only caches and short queues. Leave the `movienight-images` volume out of your backups too: it holds TMDB's pictures (up to `IMAGE_STORE_MAX_GB`, 50 GB by default), and Movie Night fetches any that are missing again.
+Everything people did is in the `movienight-pg` Docker volume (Postgres). The Meilisearch and Valkey data need no backup: the library sync and the weekly catalog fill Meilisearch again, and Valkey holds only caches and short queues. Leave the `movienight-images` volume out of your backups too: it holds TMDB's pictures (up to `IMAGE_STORE_MAX_GB`, 50 GB by default), and Reelwise fetches any that are missing again.
 
 Take a copy any time, and from cron every night:
 
@@ -89,7 +89,8 @@ Keep your `.env` too: `SECRET_KEY` decrypts the stored Jellyfin tokens.
 | `docker compose exec api admin devices signout NAME` | Signs out every phone and TV of one person |
 | `docker compose exec api admin arr check` | Lists Radarr's and Sonarr's root folders and quality profiles, and checks the settings name real ones ([Requests](requests.md)) |
 | `docker compose exec -T api admin import seerr-requests -url URL < key` | Copies Seerr's request history once, Seerr's API key on standard input (`-map`, `-dry`; see [Requests](requests.md#coming-from-seerr)) |
-| `docker compose run --rm worker -run catalog` | Runs scheduled jobs once now, by name, in order (`plays`, `library`, `imdb`, `mdblist`, `titles`, `catalog`), and exits |
+| `docker compose run --rm worker -run catalog` | Runs scheduled jobs once now, by name, in order, and exits. The names: `media-scan`, `arr-imports`, `plays`, `library`, `imdb`, `mdblist`, `titles`, `up-next`, `up-next-changes`, `catalog`, `digest-week`, `digest-month`, `digest-year`, `digest-catch-up`, `image-fill`, `push` and `cleanup` (a job whose feature is off isn't there; [Limits and schedules](limits.md#background-jobs) says what each does) |
+| `docker compose exec api admin updates list` | Lists the phone app updates published from this server and the runtimes phones ask about; `publish`, `rollback`, `prune -keep N` and `delete -id ID` manage them ([Apps](devices.md#over-the-air-updates-from-your-own-server)) |
 | `docker compose exec postgres psql -U movienight -c "SELECT max(version) FROM schema_migrations"` | Shows which migration the database is at |
 
 On the website, admins also get Profile → Rescan Jellyfin library and Sync MDBList lists now.

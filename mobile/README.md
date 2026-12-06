@@ -1,13 +1,14 @@
-# Movie Night for Android (and the Expo iPhone app)
+# Reelwise for Android
 
-The Android phone app for Movie Night, built with Expo (SDK 57) and Expo
+The Android phone app for Reelwise, built with Expo (SDK 57) and Expo
 Router. The app is called Reelwise on screen (its name under the icon, Home,
 the sign-in screen and the Android TV sign-in); package names stay as they
-were. It talks only to your Movie Night server's API (`/api/v1`), the
+were. It talks only to your Reelwise server's API (`/api/v1`), the
 same one the website uses, so what you do in one shows up in the other.
 
-The same code builds the Expo iPhone app, which the App Store has until the
-native iPhone app in [`../ios`](../ios) is released. Android TVs have their
+The iPhone app is the native one in [`../ios`](../ios); the Expo iPhone app
+this code used to build is no longer built, and its iPhone-only notes below
+describe that older build. Android TVs have their
 own native app, in [`../tv-android`](../tv-android); this app's TV build is
 no longer released ([Android TV](#android-tv)).
 
@@ -16,7 +17,12 @@ no longer released ([Android TV](#android-tv)).
 - Home: the hero, Up next and your rows.
 - Search: titles, people, or a described film, with the AI's best guess
   when the server has one.
-- Discover, and Lists with filters, list pages and the MDBList finder.
+- Discover, and Lists with filters (All, Starred, Yours, Reelwise,
+  MDBList; smart lists marked as such), list pages and the MDBList finder.
+- Person pages, See all behind each Home row, and Watchlist, Favorites
+  and Ratings grids (`person/[id]`, `browse`, `collection/[kind]`).
+- Requests for a film, a whole show, a season or single episodes from the
+  title and season pages; a kid's request reads Asked a grown-up.
 - Title pages with scores, ratings and comments. A show's Up next has that
   episode's own heart and stars.
 - Season pages with episode ticks, hearts and stars. These like or rate one
@@ -30,7 +36,8 @@ no longer released ([Android TV](#android-tv)).
   more than one profile, with a PIN pad for a profile that has a PIN
   (`components/WhoIsWatching.tsx`, `lib/profiles.ts`).
 - Profile: stats, Recently watched, Switch profile, Connect Jellyfin,
-  subtitles (language and when they show), time zone, signed-in devices,
+  subtitles (language and when they show), emails (weekly digest, month
+  and year in review), time zone, signed-in devices,
   and Sign in a TV (the code a TV
   shows). A kid's profile shows only its numbers, Switch profile and Sign
   out.
@@ -179,7 +186,7 @@ that still work. An admin signs out every device of one person with
   at the next start. An update that is waiting when the app comes back
   after 5 minutes or more goes in at once, but only on a tab's own page
   with nothing in progress: no open sheet, no change
-  still sending. They come from the Movie Night server itself
+  still sending. They come from the Reelwise server itself
   (`updates.url` in `app.json`), signed, and the app takes only updates
   that verify with `certs/updates-certificate.crt`. Builds installed
   before this got them from EAS Update.
@@ -201,7 +208,7 @@ watch API as the website's player and behaves the same way:
   playlist says 6 s a segment, and a seek in it can land a minute off.
   The server must know mkv, dts and truehd (an older one refuses the
   request), so it is deployed before an update with these reaches phones.
-- The stream comes from Movie Night's proxy (`/api/v1/stream/{ticket}/...`)
+- The stream comes from Reelwise's proxy (`/api/v1/stream/{ticket}/...`)
   with the app's token in the request headers.
 - `POST /api/v1/watch/report` gets a start, a progress report every 10
   seconds, pauses and a stop. A stop near the end records the watch.
@@ -294,7 +301,7 @@ change `version` there.
 
 ### Licences
 
-Movie Night is AGPL-3.0. The player brings in:
+Reelwise is AGPL-3.0. The player brings in:
 
 | Part | Licence |
 |---|---|
@@ -361,7 +368,7 @@ To try it locally: `EXPO_TV=1 npx expo prebuild --clean -p android`, then
 ## Privacy, support and accounts
 
 The App Store listing links to `/privacy` and `/support` on the server.
-Movie Night doesn't serve them: the reverse proxy serves static pages
+Reelwise doesn't serve them: the reverse proxy serves static pages
 there. There is no Delete account button. People ask the admin, who
 deletes the account as described in
 [Deleting someone](../docs/operations.md#deleting-someone).
@@ -371,7 +378,7 @@ deletes the account as described in
 When the server has `ERROR_REPORTS_APP_DSN` set, the app sends its
 JavaScript errors there with `@sentry/react-native`. It learns this from
 `GET /api/v1/auth/methods`, for the signed-in server or for the address
-typed on the sign-in screen. Reports go to the Movie Night server
+typed on the sign-in screen. Reports go to the Reelwise server
 (`/api/v1/errors/app`), never straight to the collector, and the app holds
 no collector key. They carry the error, its stack, the OS and app version,
 and no person, token or query string. Development builds report nothing.

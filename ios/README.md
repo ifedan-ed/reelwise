@@ -1,6 +1,6 @@
-# Movie Night for iPhone and Apple TV (native)
+# Reelwise for iPhone and Apple TV (native)
 
-The iPhone and iPad app for Movie Night, written in Swift and SwiftUI, and
+The iPhone and iPad app for Reelwise, written in Swift and SwiftUI, and
 beside it the Apple TV app ([Apple TV](#apple-tv) below). It
 replaces the Expo app on iOS under the same bundle id
 (`com.example.movienight`, App Store Connect app 0000000000, team
@@ -10,7 +10,7 @@ update of the store app.
 On the App Store it is called Reelwise (since 2026-12-02), and every screen,
 message and device name in the iPhone and Apple TV apps says Reelwise (the
 server is Reelwise too; folders, targets and bundle ids keep the old name).
-It talks only to the Movie Night API (`/api/v1`), the same one the website,
+It talks only to the Reelwise API (`/api/v1`), the same one the website,
 the Android phone app and the Android TV app use.
 
 ## What it does
@@ -49,7 +49,7 @@ the Android phone app and the Android TV app use.
   switched off in Profile → Notifications, per profile. The server side is
   `server/internal/push` (settings `APNS_KEY_BASE64`, `APNS_KEY_ID`,
   `APNS_TEAM_ID`, `APNS_TOPIC`; docs/configuration.md).
-- Crash and error reports through the Movie Night server
+- Crash and error reports through the Reelwise server
   (`/api/v1/errors/app`, forwarded to GlitchTip), with no person, token or
   query in them: crashes come from MetricKit at the next launch.
 
@@ -162,7 +162,7 @@ What it does, with the Android TV app as the feature reference
   remote does what it does in every film app (scrub with clicks or swipes,
   left and right for 10 seconds, swipe down for the info panel, Menu to
   hide the controls and leave), and the TV matches the film's frame rate
-  and dynamic range. Movie Night's parts are added through its extension
+  and dynamic range. Reelwise's parts are added through its extension
   points: the transport bar's Subtitles menu (the file's tracks, those
   found online, the delay in steps of a tenth, a half and a whole second,
   Download Subtitles), Audio for a converted

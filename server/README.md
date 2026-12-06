@@ -1,6 +1,6 @@
-# Movie Night server (Go)
+# Reelwise server (Go)
 
-This is Movie Night's server. It serves the JSON API under `/api/v1`, the
+This is Reelwise's server. It serves the JSON API under `/api/v1`, the
 sign-in pages, the website (`web/`) and the add-on downloads. Background
 work runs in a separate process, the worker. It replaced the earlier
 Python app on 2026-11-13.
@@ -62,7 +62,7 @@ reaches `admin` the same way.
 | Subtitles online | `/subtitles/languages`, `/title/{media}/{id}/subtitles` (GET the file's stored tracks, POST to add a search result) and its `/search`, `/subtitles/{id}/file`, `/subtitles/{id}/delay` (PUT), `/subtitles/{id}` (DELETE, by the person who added it or an admin). Each route about a file takes the play's stream ticket | `internal/rw/subtitles`, `internal/subtitles` |
 | Stream proxy | `/stream/{ticket}/...`: the file with Range, HLS playlists and segments, subtitles as WebVTT or ASS, and embedded fonts, from Jellyfin (its playlists rewritten to point back here, keys removed) or from the media service (unless `MEDIA_PUBLIC_URL` sends the browser there directly). Not in the API description: it serves bytes | `internal/stream`, tickets in `internal/ticket` |
 | Libraries (admins) | `/libraries` (list, add), `/libraries/{id}` (change, remove), `/libraries/{id}/scan`, `/libraries/{id}/problems`, `/libraries/files/{id}/match` | `internal/rw/libraries`, `internal/libraries` |
-| Scrobbles | `/scrobble` for Kodi and other players, `/scrobble/jellyfin` for the Webhook plugin, `/scrobble/jellyfin/events` for the Movie Night plugin | `internal/rw/devices`, `internal/scrobble` |
+| Scrobbles | `/scrobble` for Kodi and other players, `/scrobble/jellyfin` for the Webhook plugin, `/scrobble/jellyfin/events` for the Reelwise plugin | `internal/rw/devices`, `internal/scrobble` |
 | Manual syncs | `/sync/plays`, and `/sync/library` and `/sync/lists` for admins | `internal/rw/devices` |
 | Profiles | `/profiles` (list, add), `/profiles/{id}` (change, delete), `/profiles/{id}/select` (the picker, with the PIN), `/profiles/{id}/pin`, `/approvals` and `/approvals/{id}` (kids' requests) | `internal/rw/family`, `internal/profiles` |
 | Digest emails | `/me/emails`, `/me/digests/{kind}`, `/me/digests/{id}/html`, `/me/digests/{id}/send` | `internal/rw/digests`, `internal/digest` |
@@ -123,7 +123,7 @@ alike:
   refresh, paged, with no cap.
 - `internal/settings` holds per-person and install settings as JSON values.
   `MergeApp` merges into a JSON record in one statement.
-- `internal/status` records what Movie Night did by itself: the library and
+- `internal/status` records what Reelwise did by itself: the library and
   plays syncs, the catalog, MDBList refusing, a job being retried after a
   failure. Profile shows it to admins and
   to the person.
@@ -171,7 +171,7 @@ alike:
   made here, or a title page's live read (shared for 5 seconds by everyone
   polling it), updates its title at once, and a pull that brings no titles
   never replaces the map. A season page reads its episodes' statuses from
-  Sonarr live, shared the same way. Who asked for what is Movie Night's
+  Sonarr live, shared the same way. Who asked for what is Reelwise's
   own: the `requests` table, written by `rw.Deps.Request`, with the asked
   seasons and episodes (`internal/asked`).
 - `internal/arrimports` is the worker's `arr-imports` job, every minute:
@@ -193,7 +193,7 @@ alike:
   how an answer is saved (the title page and the worker share it), and the
   worker's `scores-fill` job, which asks for them ahead of time, 200
   titles a request: the library, then what people watched, then every
-  title Movie Night keeps, then the search catalog (`catalog.Service.Keys`).
+  title Reelwise keeps, then the search catalog (`catalog.Service.Keys`).
   It spends only `SCORES_FILL_SHARE` percent of MDBList's daily allowance,
   read from MDBList's own answers, and keeps its count in `app_settings`
   (`scores_fill`), so a restart carries on where it stopped.
@@ -223,7 +223,7 @@ alike:
   Jellyfin's library changed (the library sync marks them). So a watch,
   an untick or a requested episode landing shows in Up next within
   minutes.
-- `internal/playback` runs Movie Night's own players (website, phone app,
+- `internal/playback` runs Reelwise's own players (website, phone app,
   TV): a play session per play, and a stop past 90 % or into the credits
   records the watch (`recordWatch`). Closing a play is a single
   conditional UPDATE, so a double tap records one watch.
