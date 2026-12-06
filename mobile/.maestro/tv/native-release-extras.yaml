@@ -1,8 +1,10 @@
-# The release walk's second part, on the same throwaway test account (a
-# walk on EAS stopped at about 10 minutes, so the release walk is two):
+# The release walk's second part, on a throwaway test account of its own
+# (made, with The Office S1E1 resumable at 89 % on Grown-up, and deleted by
+# scripts/tv-android-walk.sh; a walk on EAS stopped at about 10 minutes,
+# so the release walk is two):
 # Favorite, Add to list, My lists in full, Up next at the end of an
 # episode, and a kid's season and episode requests (native-lists.yaml).
-# Not run by the GitHub walkthrough yet (as native-release.yaml).
+# Run by the GitHub walkthrough's release job, as native-release.yaml.
 appId: com.example.movienight
 ---
 - runFlow: release-signin.yaml

@@ -1,7 +1,9 @@
 # The release build's sign-in, as a TV is set up (shared by native-release.yaml
-# and native-release-extras.yaml): the address typed, the code entered by
-# the flow as a phone would (approve-code.js), "Who's watching?" and the PIN
-# pad (Grown-up, 1234).
+# and native-release-extras.yaml): the address typed (MAESTRO_HOST, the
+# server's host name), the code entered by the flow as a phone would
+# (approve-code.js, as MAESTRO_TV_USER with MAESTRO_TV_PASSWORD), "Who's
+# watching?" and the PIN pad (Grown-up, 1234). The account and its profiles
+# are made for the run by scripts/tv-android-walk.sh.
 appId: com.example.movienight
 ---
 - launchApp:
@@ -11,7 +13,7 @@ appId: com.example.movienight
     timeout: 60000
 - takeScreenshot: rel-01-address
 # The address box has the focus: type, and the keyboard's Go goes on.
-- inputText: "movienight.example.com"
+- inputText: ${MAESTRO_HOST}
 - takeScreenshot: rel-02-address-typed
 - pressKey: Enter
 - extendedWaitUntil:

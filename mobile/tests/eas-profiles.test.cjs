@@ -23,7 +23,7 @@ function resolved(name) {
 }
 
 test('only test profiles are left, and nothing is submitted from EAS', () => {
-  assert.deepEqual(Object.keys(eas.build).sort(), ['android-tv-e2e', 'e2e', 'ios-native-sim']);
+  assert.deepEqual(Object.keys(eas.build).sort(), ['e2e', 'ios-native-sim']);
   assert.equal(eas.submit, undefined, 'store uploads go through fastlane');
 });
 
@@ -35,11 +35,4 @@ test('every profile is an unsigned internal build off the release channels', () 
     assert.ok(p.channel === undefined || p.channel === 'e2e', `${name}: updates only from the test channel`);
     assert.notEqual(p.autoIncrement, true, `${name}: moves no store build number`);
   }
-});
-
-test('android-tv-e2e is the old Expo TV app as a test APK', () => {
-  const p = resolved('android-tv-e2e');
-  assert.equal(p.env.EXPO_TV, '1', 'the TV app');
-  assert.equal(p.env.EXPO_PUBLIC_E2E, '1', 'with the test sign-in (store screenshots)');
-  assert.equal(p.android.buildType, 'apk');
 });

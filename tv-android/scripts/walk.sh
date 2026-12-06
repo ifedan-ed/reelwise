@@ -3,8 +3,9 @@
 #
 # The Android TV walkthrough's steps on the emulator, for the workflow
 # .github/workflows/android-tv-walk.yml (the emulator action runs each line
-# of its script on its own, so the steps live here): installs the test APK
-# and runs each named flow of mobile/.maestro/tv in turn. Every flow runs,
+# of its script on its own, so the steps live here): installs the APK (the
+# test build, or the release build for the native-release flows) and runs
+# each named flow of mobile/.maestro/tv in turn. Every flow runs,
 # even after one failed. OUT gets:
 #
 #   result.txt     one line per flow, "<flow> exit=<code>"
@@ -15,11 +16,27 @@
 #   logcat.txt     the emulator's log (the player's mn-sync and mn-play
 #                  lines, the search's mn-search lines)
 #
-# TOKENS names a file with one line per flow, "<flow> <device token>":
-# each flow signs in as a test account of its own (what one flow leaves
-# behind, such as Up next after a film, would change the next one's Home).
-# The flow gets its token as MAESTRO_E2E_ACCESS, and MAESTRO_SERVER (the
-# server's address, URL-encoded).
+# Each flow signs in as a test account of its own (what one flow leaves
+# behind, such as Up next after a film, would change the next one's Home),
+# found by the flow's name in one of two files:
+#
+#   TOKENS    "<flow> <device token>" lines: a test build's flows sign in
+#             by link, with the token as MAESTRO_E2E_ACCESS and
+#             MAESTRO_SERVER (the server's address, URL-encoded);
+#   ACCOUNTS  "<flow> <username> <password>" lines: a release build's flows
+#             (native-release*) sign in as a TV is set up, the address
+#             typed (MAESTRO_HOST, the server's host name) and the code
+#             entered with the account's password (MAESTRO_TV_USER,
+#             MAESTRO_TV_PASSWORD).
+#
+# Either file may be missing when no flow needs it; a flow found in
+# neither fails (exit=2).
+#
+# APP_ID, when set, is the APK's package where it is not the flows' appId:
+# the release APK carries the install's own id (MN_APP_ID), while the
+# public copy's flows name com.example.movienight. The flows are then
+# walked from a copy with every appId line set to it (subflows too, whose
+# launchApp and killApp use their own appId).
 #
 # An emulator that has just booted can still drop off adb for a moment, so
 # this waits until Android says it has booted, and runs a flow a second
@@ -28,8 +45,18 @@ set -uo pipefail
 apk="${1:?the APK}" out="${2:?the output folder}"
 shift 2
 [ "$#" -gt 0 ] || { echo "name at least one flow" >&2; exit 2; }
-: "${TOKENS:?TOKENS must name the tokens file}" "${MAESTRO_SERVER:?MAESTRO_SERVER must be set}"
+# Two files, one or both: each needs its own address setting.
+[ -n "${TOKENS:-}${ACCOUNTS:-}" ] || { echo "set TOKENS, ACCOUNTS or both" >&2; exit 2; }
+[ -z "${TOKENS:-}" ] || : "${MAESTRO_SERVER:?MAESTRO_SERVER must be set with TOKENS}"
+[ -z "${ACCOUNTS:-}" ] || : "${MAESTRO_HOST:?MAESTRO_HOST must be set with ACCOUNTS}"
 flows="$(cd "$(dirname "$0")/../../mobile/.maestro/tv" && pwd)"
+if [ -n "${APP_ID:-}" ]; then
+  case "$APP_ID" in *[!A-Za-z0-9._]*) echo "APP_ID: a package name" >&2; exit 2 ;; esac
+  copy="$(mktemp -d)/tv"
+  cp -a "$flows" "$copy"
+  sed -i "s/^appId: .*/appId: $APP_ID/" "$copy"/*.yaml
+  flows="$copy"
+fi
 mkdir -p "$out/shots" "$out/maestro"
 out="$(cd "$out" && pwd)"
 
@@ -50,15 +77,26 @@ adb logcat -c || true
 for flow in "$@"; do
   case "$flow" in *[!a-z0-9-]*) echo "$flow: flow names are lower-case letters, digits and dashes" >&2; echo "$flow exit=2" >> "$out/result.txt"; continue ;; esac
   [ -f "$flows/$flow.yaml" ] || { echo "$flow exit=2 (no such flow)" >> "$out/result.txt"; continue; }
-  token=$(awk -v f="$flow" '$1 == f { print $2 }' "$TOKENS")
-  [ -n "$token" ] || { echo "$flow exit=2 (no token)" >> "$out/result.txt"; continue; }
+  # The flow's sign-in, as maestro -e settings (an array: a password may
+  # hold anything awk prints, and nothing of it goes through the shell).
+  signin=()
+  token=$(awk -v f="$flow" '$1 == f { print $2 }' "${TOKENS:-/dev/null}")
+  user=$(awk -v f="$flow" '$1 == f { print $2 }' "${ACCOUNTS:-/dev/null}")
+  if [ -n "$token" ]; then
+    signin=(-e "MAESTRO_E2E_ACCESS=$token" -e "MAESTRO_SERVER=$MAESTRO_SERVER")
+  elif [ -n "$user" ]; then
+    password=$(awk -v f="$flow" '$1 == f { print $3 }' "$ACCOUNTS")
+    signin=(-e "MAESTRO_TV_USER=$user" -e "MAESTRO_TV_PASSWORD=$password" -e "MAESTRO_HOST=$MAESTRO_HOST")
+  else
+    echo "$flow exit=2 (no token or account)" >> "$out/result.txt"; continue
+  fi
   code=1
   for try in 1 2; do
     dir="$out/maestro/$flow"
     rm -rf "$dir"; mkdir -p "$dir"
     # takeScreenshot writes into the folder Maestro runs from: the flow's
     # own folder for each run, so the pictures are found and moved below.
-    (cd "$dir" && maestro test -e MAESTRO_E2E_ACCESS="$token" -e MAESTRO_SERVER="$MAESTRO_SERVER" \
+    (cd "$dir" && maestro test "${signin[@]}" \
       "$flows/$flow.yaml" --test-output-dir "$dir" --format junit --output "$dir/report.xml") > "$out/$flow.log" 2>&1
     code=$?
     [ "$code" = 0 ] && break

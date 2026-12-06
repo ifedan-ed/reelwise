@@ -1,20 +1,32 @@
 # The Android TV app (tv-android/) walked with the remote on an Android TV
 # emulator (1280 x 720) against a real Movie Night server, by the Maestro
-# flows in mobile/.maestro/tv: its test APK (-Pe2e=true, which takes the
-# movienight://e2e-signin link the flows sign in with) built here, then each
-# flow in turn (tv-android/scripts/walk.sh).
+# flows in mobile/.maestro/tv (tv-android/scripts/walk.sh runs each named
+# flow in turn). Two jobs, each on an emulator of its own:
+#
+#   walk          the test APK (-Pe2e=true, which takes the
+#                 movienight://e2e-signin link those flows sign in with),
+#                 built here and signed with a debug key made here;
+#   release-walk  the release APK, built here exactly as release.yml builds
+#                 the sideload APK (fastlane android tv, signed with the
+#                 store key from the release environment, the signer
+#                 checked) and never uploaded anywhere: the native-release
+#                 flows sign in as a TV is set up, the address typed and the
+#                 code shown on the TV entered with a test account's
+#                 password.
 #
 # Only while a walkthrough is set up: the variable MN_TV_WALK_RECIPIENT
-# (the age key the results are sealed to), the secrets MN_TV_WALK_SERVER
-# (the server's address) and MN_TV_WALK_TOKENS (one line per flow, "<flow>
-# <device token>", each flow a temporary account of its own), and the
-# variables MN_TV_WALK_FLOWS (the flows' names, spaces between; native when
-# empty) and MN_TV_WALK_DEVICE (the emulator's screen, tv_720p when empty,
-# or tv_1080p). The maintainer's scripts/tv-android-walk.sh
-# (not in this public copy) sets them, pushes a snapshot to a branch
-# tv-walk/<name>, which starts the run, and removes them all again. The
-# screenshots and the log show that server's catalogue, so they leave the
-# runner only sealed.
+# (the age key the results are sealed to), the secret MN_TV_WALK_SERVER
+# (the server's address), and for each job its flows and their accounts:
+# MN_TV_WALK_FLOWS with the secret MN_TV_WALK_TOKENS (one line per flow,
+# "<flow> <device token>"), MN_TV_WALK_RELEASE_FLOWS with the secret
+# MN_TV_WALK_ACCOUNTS ("<flow> <username> <password>"); each flow is a
+# temporary account of its own. MN_TV_WALK_DEVICE is the emulator's screen
+# (tv_720p when empty, or tv_1080p). The maintainer's
+# scripts/tv-android-walk.sh (not in this public copy) sets them, lets the
+# walk branch use the release environment for the run, pushes a snapshot to
+# a branch tv-walk/<name>, which starts the run, and removes it all again.
+# The screenshots and the log show that server's catalogue, so they leave
+# the runner only sealed.
 name: Android TV walkthrough
 on:
   push:
@@ -24,7 +36,7 @@ env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
 jobs:
   walk:
-    if: vars.MN_TV_WALK_RECIPIENT != ''
+    if: vars.MN_TV_WALK_RECIPIENT != '' && vars.MN_TV_WALK_FLOWS != ''
     timeout-minutes: 120
     runs-on: ubuntu-24.04
     steps:
@@ -88,7 +100,7 @@ jobs:
       - name: Walkthrough on an Android TV emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          FLOWS: ${{ vars.MN_TV_WALK_FLOWS || 'native' }}
+          FLOWS: ${{ vars.MN_TV_WALK_FLOWS }}
         with:
           # API 34's Android TV image is x86, the one the release smoke test
           # (release.yml) uses. tv_720p, a 1280 x 720 TV, by default: on
@@ -112,6 +124,106 @@ jobs:
         with:
           path: out/walk
           name: movienight-tv-android-walk
+          recipient: ${{ vars.MN_TV_WALK_RECIPIENT }}
+      - name: The walkthrough's result
+        run: |
+          cat out/walk/result.txt
+          [ -s out/walk/result.txt ] && ! grep -qv ' exit=0$' out/walk/result.txt
+
+  release-walk:
+    if: vars.MN_TV_WALK_RECIPIENT != '' && vars.MN_TV_WALK_RELEASE_FLOWS != ''
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    # The store key's secrets (as release.yml's tv job). The environment
+    # takes only the branches allowed in its settings: main, and a walk's
+    # tv-walk/<name> branch while that walk runs.
+    environment: release
+    steps:
+      - uses: ifedan-ed/app-release/actions/mask@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f
+        with:
+          words: ${{ secrets.MASK_WORDS }}
+      - name: Keep the server's name out of the log
+        env:
+          MN_TV_WALK_SERVER: ${{ secrets.MN_TV_WALK_SERVER }}
+        run: |
+          host="${MN_TV_WALK_SERVER#https://}"
+          echo "::add-mask::$host"
+      - uses: actions/checkout@v4
+      - run: mkdir -p out/walk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            tv-android/*.gradle*
+            tv-android/gradle/**
+      - uses: ifedan-ed/app-release/actions/setup-fastlane@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f
+      - name: The release APK (unit tests first)
+        # The lane release.yml runs for the sideload APK: unit tests, the
+        # build signed with the store key, the signer checked against
+        # ANDROID_CERT_SHA256. An APK and no Play track: nothing is
+        # uploaded. Version code 1, below every TV code released (the TV
+        # range starts at 1001), so this build can never pass for one. It
+        # stays on the runner: only the walk's results are sealed.
+        env:
+          MN_APP_ID: ${{ secrets.MN_APP_ID }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          bundle exec fastlane android tv artifact:apk version_code:1 play_track:
+          apks=(out/tv/movienight-tv-*.apk)
+          [ "${#apks[@]}" = 1 ] && [ -f "${apks[0]}" ] || { echo "expected one APK in out/tv" >&2; exit 1; }
+          mv "${apks[0]}" "$RUNNER_TEMP/tv-release.apk"
+          rm -rf out/tv
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.13.0 bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: The server's host name, as a TV's owner types it
+        env:
+          MN_TV_WALK_SERVER: ${{ secrets.MN_TV_WALK_SERVER }}
+        run: |
+          host="${MN_TV_WALK_SERVER#https://}"
+          echo "::add-mask::$host"
+          echo "MAESTRO_HOST=$host" >> "$GITHUB_ENV"
+      - name: The flows' accounts, to a file
+        env:
+          MN_TV_WALK_ACCOUNTS: ${{ secrets.MN_TV_WALK_ACCOUNTS }}
+        run: |
+          printf '%s\n' "$MN_TV_WALK_ACCOUNTS" > "$RUNNER_TEMP/accounts"
+          chmod 600 "$RUNNER_TEMP/accounts"
+          awk '{ print "::add-mask::" $3 }' "$RUNNER_TEMP/accounts"
+          echo "ACCOUNTS=$RUNNER_TEMP/accounts" >> "$GITHUB_ENV"
+      - name: Release walkthrough on an Android TV emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          FLOWS: ${{ vars.MN_TV_WALK_RELEASE_FLOWS }}
+          # The release APK's package (the flows name the public copy's).
+          APP_ID: ${{ secrets.MN_APP_ID }}
+        with:
+          # As the walk job's emulator (the reasons are there).
+          api-level: 34
+          arch: x86
+          target: android-tv
+          profile: ${{ vars.MN_TV_WALK_DEVICE || 'tv_720p' }}
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: tv-android/scripts/walk.sh "$RUNNER_TEMP/tv-release.apk" out/walk $FLOWS
+      - if: always()
+        uses: ifedan-ed/app-release/actions/seal@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f
+        with:
+          path: out/walk
+          name: movienight-tv-android-release-walk
           recipient: ${{ vars.MN_TV_WALK_RECIPIENT }}
       - name: The walkthrough's result
         run: |

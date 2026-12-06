@@ -5,9 +5,11 @@
 # in MAESTRO_TV_USER and MAESTRO_TV_PASSWORD), "Who's
 # watching?" and the PIN pad (a profile called Grown-up, PIN 1234), then the
 # same walk as the test build (native-body.yaml). The account exists for
-# the run only. It ran on EAS until 2026-12-06; the GitHub walkthrough
-# (.github/workflows/android-tv-walk.yml) does not run it yet, since it
-# needs a test account's password as well as a token.
+# the run only: scripts/tv-android-walk.sh makes it (a random password, the
+# profiles Grown-up and Kid) and deletes it with everything of its after.
+# Run by the GitHub walkthrough's release job
+# (.github/workflows/android-tv-walk.yml), on a release APK built there
+# with the store key; it ran on EAS until 2026-12-06.
 appId: com.example.movienight
 ---
 - runFlow: release-signin.yaml

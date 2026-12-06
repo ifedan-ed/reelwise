@@ -1,6 +1,6 @@
 # The title page's Favorite and Add to list, and My lists in full (run by
-# native-release.yaml, on the throwaway test account: it leaves a favorite
-# and a list behind, which go with the account).
+# native-release-extras.yaml, on its throwaway test account: it leaves a
+# favorite, a list and a kid's requests behind, which go with the account).
 #
 # Favorite on The Martian; Add to list → New list "TV walk list" (made and
 # the film added), taken out again, added again; My lists then has

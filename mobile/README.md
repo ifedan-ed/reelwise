@@ -351,8 +351,8 @@ On a TV `Platform.isTV` is true; phones never take the TV branches:
 
 This TV build is no longer released: TVs get the native app, whose
 version codes start at 1001 on the Play listing's Android TV track
-([tv-android/README.md](../tv-android/README.md#google-play)). Its test
-APK (`android-tv-e2e`) still takes the Play TV screenshots.
+([tv-android/README.md](../tv-android/README.md#google-play)). Its EAS
+test profile and walks were removed on 2026-12-06.
 
 To try it locally: `EXPO_TV=1 npx expo prebuild --clean -p android`, then
 `npx expo run:android` on an Android TV emulator. Run

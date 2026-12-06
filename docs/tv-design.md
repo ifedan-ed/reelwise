@@ -215,7 +215,7 @@ subtitle check lands on a stretch of dialogue.
 | ![720p](tv/player-720-paused.jpg) | ![Back](tv/native-21-back-to-title.jpg) |
 | The paused panel at 720p | Back from the player: the title again |
 
-The release build (signed with the store key, `tv-native-release`) is
+The release build (signed with the store key; built and walked on GitHub since 2026-12-06) is
 walked the way a TV is set up (`native-release.yaml`): the address typed,
 the code entered by the flow as a phone would, "Who's watching?" and the PIN
 pad, then the same walk, at 1080p and at 720p:

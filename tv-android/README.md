@@ -320,20 +320,36 @@ Maestro output, `shots/` and `logcat.txt`. At the end it removes the
 secrets, the variables, the branch, the subtitles the walk found and the
 users. Nothing of it runs on EAS.
 
-`mobile/.maestro/tv/native-release.yaml` walks a release build the way a TV
-is set up: the address typed, the code entered by the flow as a phone would,
-"Who's watching?" and the PIN pad, then the same walk.
-`native-release-extras.yaml` (a walk on EAS stopped at about 10 minutes, so
-the release walk is two) signs in the same way and
-goes through Favorite, Add to list, My lists, Up next at the end of an
-episode and a kid's requests (`native-lists.yaml`); it expects The Office
-S1E1 resumable near its end on the Grown-up profile. It needs a temporary
-test account with a second profile called Grown-up (PIN 1234), a third
-one called Kid (a kid's profile whose requests wait for a grown-up, no PIN)
-and its username and password in `MAESTRO_TV_USER` and
-`MAESTRO_TV_PASSWORD`. These two ran on EAS until 2026-12-06; the GitHub
-walkthrough does not run them yet, since they need a password as well as a
-token.
+`mobile/.maestro/tv/native-release.yaml` walks the release build the way a
+TV is set up: the address typed, the code shown on the TV entered by the
+flow as a phone would (`approve-code.js`), "Who's watching?" and the PIN
+pad, then the same walk. `native-release-extras.yaml` (a walk on EAS once
+stopped at about 10 minutes, so the release walk is two) signs in the same
+way and goes through Favorite, Add to list, My lists, Up next at the end of
+an episode and a kid's requests (`native-lists.yaml`). Name them like any
+other flow:
+
+```bash
+TV_WALK_FLOWS="native-release native-release-extras" scripts/tv-android-walk.sh /tmp/tv-walk
+```
+
+The workflow's second job, `release-walk`, builds the release APK there
+with the lane `release.yml` uses for the sideload APK (`fastlane android tv
+artifact:apk`, the store key from the `release` environment, the signer
+checked), with version code 1 and no Play track: nothing is uploaded and
+the APK never leaves the runner. The `release` environment takes `main`
+only, so the script adds the walk branch to its deployment branch policies
+for the run and removes it afterwards. Each release flow gets an account of
+its own, `tv-walk-<flow>`: a random password (`admin user add --stdin`,
+handed to the run as the secret `MN_TV_WALK_ACCOUNTS`, never printed), a
+profile Grown-up (PIN 1234) and a profile Kid (a kid's profile, up to 7,
+whose requests wait for a grown-up, no PIN), made through the API; for
+`native-release-extras`, The Office S1E1 resumable at 89 % on Grown-up. At
+the end the accounts go with everything of theirs (profiles, watch state,
+lists, the kid's waiting requests), as do the secret, the variables, the
+policy (with its deployment records) and the branch. The release job's results open into
+`OUT/release`. These two ran on EAS until 2026-12-06; on GitHub both
+passed first in run 47689126443 (2026-12-06, 1280 x 720).
 
 `mobile/.maestro/tv/mkv.yaml` (flow mkv) plays MKV files as they are: Rain Man (a 23 GB file with
 its index at the end, FLAC, an E-AC-3 track and SubRip subtitles) starts as

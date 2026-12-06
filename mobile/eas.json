@@ -20,15 +20,6 @@
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
-    "android-tv-e2e": {
-      "extends": "e2e",
-      "channel": "e2e",
-      "env": {
-        "EXPO_PUBLIC_E2E": "1",
-        "EXPO_TV": "1",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
-      }
-    },
     "ios-native-sim": {
       "distribution": "internal",
       "withoutCredentials": true,
