@@ -36,7 +36,7 @@ func (s *SubSource) call(ctx context.Context, path string, p url.Values, out any
 		return failure(s.Name(), err)
 	}
 	if json.Unmarshal(body, out) != nil {
-		return problem(s.Name(), "sent an answer Movie Night couldn't read")
+		return problem(s.Name(), "sent an answer Reelwise couldn't read")
 	}
 	return nil
 }

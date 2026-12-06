@@ -119,7 +119,7 @@ func PlaysProblem(v Value, whose string, loc *time.Location) string {
 	if l := v.str("last_good_at"); l != "" {
 		last = " (last complete read: " + When(l, loc) + ")"
 	}
-	return fmt.Sprintf("%s Jellyfin plays couldn't be read at %s: %s. Nothing was added; Movie Night tries again every 5 minutes by itself%s.%s",
+	return fmt.Sprintf("%s Jellyfin plays couldn't be read at %s: %s. Nothing was added; Reelwise tries again every 5 minutes by itself%s.%s",
 		whose, When(v.str("at"), loc), v.str("problem"), last, hint)
 }
 
@@ -255,7 +255,7 @@ func (s *Service) Notices(ctx context.Context, loc *time.Location) ([]string, er
 		return nil, err
 	}
 	if lib != nil && lib.failed() {
-		out = append(out, fmt.Sprintf("The Jellyfin library sync at %s didn't finish: %s. Nothing was removed; Movie Night's "+
+		out = append(out, fmt.Sprintf("The Jellyfin library sync at %s didn't finish: %s. Nothing was removed; Reelwise's "+
 			"library was left as it was (%s titles). Last complete sync: %s.",
 			When(lib.str("at"), loc), lib.str("problem"), thousands(lib.num("kept")), When(lib.str("last_good_at"), loc)))
 	}
@@ -305,8 +305,8 @@ func (s *Service) Notices(ctx context.Context, loc *time.Location) ([]string, er
 		return nil, err
 	}
 	if refused != nil {
-		out = append(out, fmt.Sprintf("MDBList refused Movie Night's requests at %s (%s: its own limit for this install's key). "+
-			"Title pages show the scores kept from before, with a note; lists keep their titles. Movie Night asks again every "+
+		out = append(out, fmt.Sprintf("MDBList refused Reelwise's requests at %s (%s: its own limit for this install's key). "+
+			"Title pages show the scores kept from before, with a note; lists keep their titles. Reelwise asks again every "+
 			"10 minutes by itself; this goes away once MDBList answers.", When(refused["at"], loc), refused["why"]))
 	}
 	return out, nil
@@ -343,7 +343,7 @@ func RetryNotice(job, problem string, finished *time.Time, attempts int32, next 
 	if finished == nil {
 		return fmt.Sprintf("%s has failed %s (%s). It is being tried again now.", label, times, problem)
 	}
-	return fmt.Sprintf("%s has failed %s, last at %s (%s). Movie Night tries again by itself at %s; this goes away once it works.",
+	return fmt.Sprintf("%s has failed %s, last at %s (%s). Reelwise tries again by itself at %s; this goes away once it works.",
 		label, times, finished.In(loc).Format("Jan 2, 15:04"), problem, next.In(loc).Format("Jan 2, 15:04"))
 }
 

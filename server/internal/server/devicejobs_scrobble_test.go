@@ -63,7 +63,7 @@ func TestKodiPairsAndReportsAWatch(t *testing.T) {
 	devs := listDevices(t, s.Client("alice", false))
 	want(t, s.Client("alice", true).Do(t, "DELETE", "/api/v1/me/devices/"+itoa(devs[0].ID), nil), 200)
 	r := want(t, tv.Do(t, "POST", "/api/v1/scrobble", `{"media_type":"movie","tmdb_id":603}`), 401)
-	if !strings.Contains(r.Body, "signed out of Movie Night") {
+	if !strings.Contains(r.Body, "signed out of Reelwise") {
 		t.Fatal(r.Body)
 	}
 }

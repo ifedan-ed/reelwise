@@ -38,7 +38,7 @@ import (
 
 // Title and Version are the API description's, as in the Python.
 const (
-	Title   = "Movie Night"
+	Title   = "Reelwise"
 	Version = "2.0"
 )
 
@@ -168,7 +168,7 @@ func (a *API) openapi(w http.ResponseWriter, r *http.Request) {
 }
 
 // The docs page: Swagger UI (as FastAPI served), pinned to one version.
-const docsPage = `<!doctype html><html><head><meta charset="utf-8"><title>Movie Night API</title>
+const docsPage = `<!doctype html><html><head><meta charset="utf-8"><title>Reelwise API</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css"></head>
 <body><div id="swagger-ui"></div>
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>

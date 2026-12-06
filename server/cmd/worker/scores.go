@@ -21,7 +21,7 @@ func scoresFiller(cfg *config.Config, pool *pgxpool.Pool, cl *clients.Set, st *s
 	if cfg.CatalogEnabled {
 		keys = catalog.New(cfg, pool, cl, log).Keys
 	} else if cfg.MDBListEnabled() && cfg.ScoresFillShare > 0 {
-		log.Info("scores fill: the search catalog is off (CATALOG_ENABLED false); the fill stops after the titles Movie Night keeps")
+		log.Info("scores fill: the search catalog is off (CATALOG_ENABLED false); the fill stops after the titles Reelwise keeps")
 	}
 	return scores.NewFiller(pool, cl.MDBList, st, cfg.ScoresFillShare, keys, log)
 }

@@ -66,7 +66,7 @@ func Register(d *rw.Deps) {
 		"Personal Collection", tag, "Watchlist / favourites / ratings as a grid."), r.collection)
 	huma.Register(h, rw.Op("mdblist_explore_api_v1_mdblist_lists_get", http.MethodGet, "/api/v1/mdblist/lists", "Mdblist Explore", tag,
 		"No query: MDBList's top lists. A link or list id: that list. Any other text: list search. Answered from\n"+
-			"Movie Night's own copy while MDBList can't."), r.explore)
+			"Reelwise's own copy while MDBList can't."), r.explore)
 	huma.Register(h, rw.Op("mdblist_preview_api_v1_mdblist_lists__mdblist_id__get", http.MethodGet, "/api/v1/mdblist/lists/{mdblist_id}",
 		"Mdblist Preview", tag, "A list before following it: details and its titles as cards."), r.preview)
 	huma.Register(h, rw.Op("mdblist_follow_api_v1_mdblist_follow_post", http.MethodPost, "/api/v1/mdblist/follow", "Mdblist Follow", tag,
@@ -552,7 +552,7 @@ func (r *routes) explore(ctx context.Context, in *struct {
 	if err != nil {
 		var no *clients.MDBListRefused
 		if errors.As(err, &no) {
-			msg := clients.MDBListRefusedText + ", and Movie Night has no copy of this yet. Try again later."
+			msg := clients.MDBListRefusedText + ", and Reelwise has no copy of this yet. Try again later."
 			return rw.Out(schema.MDBListExploreOut{Mode: "browse", Results: []schema.MDBListSummary{}, Error: &msg, Enabled: true}), nil
 		}
 		r.d.Log.WarnContext(ctx, "MDBList explore failed", "err", err)
@@ -586,7 +586,7 @@ func (r *routes) preview(ctx context.Context, in *struct {
 		return nil, rw.Err(http.StatusServiceUnavailable, "MDBList isn't set up on this install")
 	}
 	listID := fmt.Sprint(in.MDBListID)
-	refused := clients.MDBListRefusedText + ", and Movie Night has no copy of this list yet. Try again later"
+	refused := clients.MDBListRefusedText + ", and Reelwise has no copy of this list yet. Try again later"
 	// Both kept an hour; the preview has every title of the list (docs/limits.md).
 	summary, err := cache.Cached(ctx, r.d.Cache, "mdblist:list:"+listID, cache.Options{TTL: mdbListTTL},
 		func(ctx context.Context) (clients.JSON, error) { return mdb.GetList(ctx, clients.ListRef{ID: listID}) })
@@ -664,7 +664,7 @@ func (r *routes) follow(ctx context.Context, in *rw.Body[schema.FollowIn]) (*rw.
 	}
 	l, err := r.lists.Follow(ctx, mdb, ref)
 	if err != nil {
-		return nil, r.mdbError(ctx, err, clients.MDBListRefusedText+", and Movie Night has no copy of this list yet. Try again later")
+		return nil, r.mdbError(ctx, err, clients.MDBListRefusedText+", and Reelwise has no copy of this list yet. Try again later")
 	}
 	counts, err := r.lists.Counts(ctx, []int32{l.ID})
 	if err != nil {

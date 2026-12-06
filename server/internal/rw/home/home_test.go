@@ -263,7 +263,7 @@ func progress(t *testing.T, s *testenv.Server, user, media string, tmdbID int, s
 	}
 	s.Exec(t, `INSERT INTO watch_progress (user_id, key, media_type, tmdb_id, season, episode, title, episode_title,
 			position_s, duration_s, state, client, device, updated_at)
-		SELECT id, $2, $3, $4, $5, $6, 'As the player named it', 'Pilot', $7, $8, 'stopped', 'Movie Night', 'Browser',
+		SELECT id, $2, $3, $4, $5, $6, 'As the player named it', 'Pilot', $7, $8, 'stopped', 'Reelwise', 'Browser',
 			now() - make_interval(secs => $9)
 		FROM users WHERE username = $1`, user, key, media, tmdbID, season, episode, pos, dur, ago.Seconds())
 }
@@ -422,7 +422,7 @@ func TestUpNextMergesJellyfinsNewestFirstOneCardPerTitle(t *testing.T) {
 		t.Fatal(k)
 	}
 	if got[0]["progress"] != 20.0 || got[0]["jellyfin_id"] != nil {
-		t.Fatal("movie 4 is not Movie Night's own", got[0])
+		t.Fatal("movie 4 is not Reelwise's own", got[0])
 	}
 	if got[1]["progress"] != 10.0 || got[1]["jellyfin_id"] != strings.Repeat("2", 32) {
 		t.Fatal(got[1])

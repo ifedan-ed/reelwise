@@ -339,7 +339,7 @@ func (r *routes) jellyfinUpNext(ctx context.Context, u *store.User, media string
 			return continueData{Resume: resume, Next: next}, err
 		})
 	if err != nil {
-		r.d.Log.WarnContext(ctx, "Jellyfin's Up next couldn't be read; only Movie Night's own is shown", "err", err)
+		r.d.Log.WarnContext(ctx, "Jellyfin's Up next couldn't be read; only Reelwise's own is shown", "err", err)
 		return nil, nil
 	}
 	all := append(append([]clients.JSON{}, got.Resume...), got.Next...)

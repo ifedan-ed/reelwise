@@ -144,7 +144,7 @@ func TestMDBListHelpers(t *testing.T) {
 
 func jellyfinPages(t *testing.T, pages func(start int) (items []string, total int)) *clients.Jellyfin {
 	s := upstream(t, func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.Header.Get("Authorization"), `MediaBrowser Client="Movie Night"`) {
+		if !strings.HasPrefix(r.Header.Get("Authorization"), `MediaBrowser Client="Reelwise"`) {
 			t.Errorf("auth header %q", r.Header.Get("Authorization"))
 		}
 		var start int
@@ -196,7 +196,7 @@ func TestJellyfinWholeListReadsAreWholeOrRefused(t *testing.T) {
 }
 
 func TestJellyfinAuthHeader(t *testing.T) {
-	if got := clients.AuthHeader("t", "dev", "Movie Night"); got != `MediaBrowser Client="Movie Night", Device="Movie Night", DeviceId="dev", Version="2.0", Token="t"` {
+	if got := clients.AuthHeader("t", "dev", "Reelwise"); got != `MediaBrowser Client="Reelwise", Device="Reelwise", DeviceId="dev", Version="2.0", Token="t"` {
 		t.Fatal(got)
 	}
 }

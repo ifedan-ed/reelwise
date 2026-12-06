@@ -180,7 +180,7 @@ func baseline(ctx context.Context, conn *pgx.Conn, log *slog.Logger) error {
 		return err
 	}
 	if users != nil {
-		return errors.New("the database has Movie Night's tables but no alembic_version or schema_migrations; " +
+		return errors.New("the database has Reelwise's tables but no alembic_version or schema_migrations; " +
 			"refusing to guess its schema version")
 	}
 	log.InfoContext(ctx, "creating the schema in an empty database", "baseline", db.BaselineVersion)

@@ -53,7 +53,7 @@ func (j *Jimaku) call(ctx context.Context, path string, p url.Values, out any) e
 		return failure(j.Name(), err)
 	}
 	if json.Unmarshal(body, out) != nil {
-		return problem(j.Name(), "sent an answer Movie Night couldn't read")
+		return problem(j.Name(), "sent an answer Reelwise couldn't read")
 	}
 	return nil
 }

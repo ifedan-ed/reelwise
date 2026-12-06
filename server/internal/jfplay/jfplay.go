@@ -96,7 +96,7 @@ func (c *Client) call(ctx context.Context, a Auth, method, path string, q url.Va
 	if token == "" {
 		token = c.apiKey
 	}
-	req.Header.Set("Authorization", clients.AuthHeader(token, a.Device, "Movie Night"))
+	req.Header.Set("Authorization", clients.AuthHeader(token, a.Device, "Reelwise"))
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return false, &Error{Status: http.StatusBadGateway, Msg: "didn't answer"}

@@ -207,7 +207,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Internal())
 		return
 	}
-	req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Movie Night"))
+	req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Reelwise"))
 	if k != kindPlaylist {
 		// Ranges are what make seeking in the original file work.
 		for _, h := range []string{"Range", "If-Range"} {

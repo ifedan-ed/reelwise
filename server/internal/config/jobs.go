@@ -50,7 +50,7 @@ type JobSettings struct {
 	SMTPPort          int // default 587
 	SMTPUser          string
 	SMTPPassword      string
-	SMTPFrom          string // default "Movie Night <movienight@example.com>", as the Python
+	SMTPFrom          string // default "Reelwise <reelwise@example.com>"
 	SMTPStartTLS      bool   // default true
 	// DIGEST_SEND_TRIES: the schedule's tries per digest and period (3).
 	DigestSendTries int
@@ -97,7 +97,7 @@ func (r *reader) jobSettings() JobSettings {
 	j.SMTPPort = r.positive("SMTP_PORT", 587)
 	j.SMTPUser = r.optional("SMTP_USER")
 	j.SMTPPassword = r.optional("SMTP_PASSWORD")
-	j.SMTPFrom = r.withDefault("SMTP_FROM", "Movie Night <movienight@example.com>")
+	j.SMTPFrom = r.withDefault("SMTP_FROM", "Reelwise <reelwise@example.com>")
 	j.SMTPStartTLS = r.boolean("SMTP_STARTTLS", true)
 	j.DigestSendTries = r.positive("DIGEST_SEND_TRIES", 3)
 	j.KodiAddonDir = r.optional("KODI_ADDON_DIR")

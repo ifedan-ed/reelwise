@@ -96,7 +96,7 @@ func (s *SubDL) Search(ctx context.Context, q Query) ([]Result, error) {
 	}
 	var a subdlAnswer
 	if err := json.Unmarshal(body, &a); err != nil {
-		return nil, problem(s.Name(), "sent an answer Movie Night couldn't read")
+		return nil, problem(s.Name(), "sent an answer Reelwise couldn't read")
 	}
 	if a.Status != nil && !*a.Status {
 		if notFound(a.Error) {

@@ -26,7 +26,7 @@ import (
 )
 
 func smtpMailer(port int) *mail.SMTP {
-	return mail.NewSMTP("127.0.0.1", port, "", "", "Movie Night <mn@example.org>", false, time.Second)
+	return mail.NewSMTP("127.0.0.1", port, "", "", "Reelwise <mn@example.org>", false, time.Second)
 }
 
 func send(m mail.Mailer) (string, error) {
@@ -116,7 +116,7 @@ func TestNotSetUpSendsNothing(t *testing.T) {
 func TestDryRunSendsNoEmail(t *testing.T) {
 	srv := mailtest.Start(t, "ok")
 	cfg := &config.Config{MailSender: "smtp", SMTPHost: "127.0.0.1", SMTPPort: srv.Port,
-		SMTPFrom: "Movie Night <mn@example.org>", DryRun: true}
+		SMTPFrom: "Reelwise <mn@example.org>", DryRun: true}
 	m := mail.New(cfg)
 	id, err := send(m)
 	if err != nil || !m.Enabled() || !strings.Contains(id, "dry-run") || len(srv.Received()) != 0 {
@@ -152,7 +152,7 @@ func TestASMTP2GOSend(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data": {"succeeded": 1, "failed": 0, "email_id": "1abc"}}`))
 	}))
 	defer srv.Close()
-	id, err := send(mail.NewSMTP2GO(keyFile(t, "api-test-key\n"), "Movie Night <mn@example.org>", srv.URL, time.Second))
+	id, err := send(mail.NewSMTP2GO(keyFile(t, "api-test-key\n"), "Reelwise <mn@example.org>", srv.URL, time.Second))
 	if err != nil || !strings.HasSuffix(id, "@example.org>") {
 		t.Fatalf("%q %v", id, err)
 	}
@@ -160,7 +160,7 @@ func TestASMTP2GOSend(t *testing.T) {
 		t.Errorf("key %q", gotKey)
 	}
 	raw, _ := json.Marshal(body)
-	for _, want := range []string{`"to":["alice@example.org"]`, `"sender":"Movie Night \u003cmn@example.org\u003e"`,
+	for _, want := range []string{`"to":["alice@example.org"]`, `"sender":"Reelwise \u003cmn@example.org\u003e"`,
 		`"html_body":"\u003cp\u003eHi\u003c/p\u003e"`, `"text_body":"Hi"`,
 		`{"header":"List-Unsubscribe","value":"\u003chttps://mn.test/settings/emails?off=week\u003e"}`,
 		`{"header":"Message-ID","value":"` + strings.NewReplacer("<", `\u003c`, ">", `\u003e`).Replace(id) + `"}`} {

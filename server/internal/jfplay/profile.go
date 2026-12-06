@@ -108,7 +108,7 @@ func Profile(c Caps, q quality.Preset) map[string]any {
 	}}
 
 	return map[string]any{
-		"Name":                "Movie Night",
+		"Name":                "Reelwise",
 		"MaxStreamingBitrate": maxBitrate(q),
 		"MaxStaticBitrate":    maxBitrate(q),
 		"DirectPlayProfiles":  direct,

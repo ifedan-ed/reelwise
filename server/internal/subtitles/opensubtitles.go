@@ -121,7 +121,7 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Result, error) {
 	}
 	var ans osSearch
 	if err := json.Unmarshal(body, &ans); err != nil {
-		return nil, problem(o.Name(), "sent an answer Movie Night couldn't read")
+		return nil, problem(o.Name(), "sent an answer Reelwise couldn't read")
 	}
 	out := []Result{}
 	for _, d := range ans.Data {
@@ -214,7 +214,7 @@ func (o *OpenSubtitles) logIn(ctx context.Context) (osLogin, error) {
 		BaseURL string `json:"base_url"`
 	}
 	if json.Unmarshal(raw, &ans) != nil || ans.Token == "" {
-		return osLogin{}, problem(o.Name(), "sent a login Movie Night couldn't read")
+		return osLogin{}, problem(o.Name(), "sent a login Reelwise couldn't read")
 	}
 	l := osLogin{Token: ans.Token, Base: ans.BaseURL}
 	if ttl := tokenLife(ans.Token, o.now()); ttl > 0 {
@@ -327,7 +327,7 @@ func (o *OpenSubtitles) Download(ctx context.Context, r Result) ([]byte, error) 
 		}
 		var d osDownload
 		if json.Unmarshal(raw, &d) != nil || d.Link == "" {
-			return nil, problem(o.Name(), "sent a download Movie Night couldn't read")
+			return nil, problem(o.Name(), "sent a download Reelwise couldn't read")
 		}
 		if d.Remaining <= 0 && d.ResetTimeUTC != "" {
 			// This was the last one: say so before the next person tries.

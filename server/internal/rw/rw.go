@@ -142,7 +142,7 @@ func NewDeps(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clien
 	}
 	d.Libraries = NewLibraries(cfg, pool, kv, cl, d.Titles, log)
 	d.Subtitles = subtitles.New(cfg, q, kv, d.Cache,
-		subtitles.Sources(cfg.Subtitles, cl.Upstream(), api.Title+" v"+api.Version, kv), log)
+		subtitles.Sources(cfg.Subtitles, cl.Upstream(), subtitles.UserAgentName+" v"+api.Version, kv), log)
 	d.Playback = playback.New(cfg, pool, cl, keys, playback.Deps{Titles: d.Titles, Cache: d.Cache, SubPrefs: d.SubPrefs,
 		History: d.History, Tickets: d.Tickets, Library: d.Libraries, Online: d.Subtitles,
 		JFPlay: jfplay.New(cl.Upstream(), cfg.JellyfinBaseURL, cfg.JellyfinAPIKey, cfg.DryRun)}, log)

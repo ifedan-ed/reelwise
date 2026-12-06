@@ -26,7 +26,7 @@ const MDBListAPI = "https://api.mdblist.com"
 const MDBListDownFor = 10 * time.Minute
 
 // MDBListRefusedText is what callers say when MDBList refuses, in plain words.
-const MDBListRefusedText = "MDBList refused Movie Night's requests just now (its own limit for this install's key)"
+const MDBListRefusedText = "MDBList refused Reelwise's requests just now (its own limit for this install's key)"
 
 // MDBList is curated lists, outside scores and a search fallback.
 // Movie Night sets no allowance of its own on these calls (the scores fill,
@@ -127,7 +127,7 @@ func (m *MDBList) request(ctx context.Context, path string, params url.Values, b
 		method, payload = http.MethodPost, bytes.NewReader(raw)
 	}
 	req, _ := http.NewRequest(method, m.base+path+"?"+q.Encode(), payload)
-	req.Header.Set("User-Agent", "MovieNight/2.0")
+	req.Header.Set("User-Agent", "Reelwise/2.0")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

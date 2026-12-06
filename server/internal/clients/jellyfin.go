@@ -33,7 +33,7 @@ type Jellyfin struct {
 
 // Jellyfin client identity, sent in the MediaBrowser authorization header.
 const (
-	jellyfinClient  = "Movie Night"
+	jellyfinClient  = "Reelwise"
 	jellyfinVersion = "2.0"
 	serverDeviceID  = "movienight-server"
 )
@@ -120,7 +120,7 @@ func (j *Jellyfin) newRequest(method, path string, params url.Values, body any, 
 	if rd != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Authorization", AuthHeader(token, deviceID, "Movie Night"))
+	req.Header.Set("Authorization", AuthHeader(token, deviceID, "Reelwise"))
 	return req, nil
 }
 

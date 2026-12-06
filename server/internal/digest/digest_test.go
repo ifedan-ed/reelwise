@@ -713,7 +713,7 @@ func TestOnePersonsFailureDoesntStopTheOthersAndIsTriedAgainEachHour(t *testing.
 // Through the real SMTP mailer and a real SMTP conversation.
 func TestASendTheServerMayHaveTakenIsNeverSentAgain(t *testing.T) {
 	srv := mailtest.Start(t, "drop_after_data")
-	m := mail.NewSMTP("127.0.0.1", srv.Port, "", "", "Movie Night <mn@example.org>", false, time.Second)
+	m := mail.NewSMTP("127.0.0.1", srv.Port, "", "", "Reelwise <mn@example.org>", false, time.Second)
 	in := setup(t, nil, m)
 	u := in.user("alice")
 	in.watch(u, 603, inLastWeek())

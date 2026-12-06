@@ -67,7 +67,7 @@ type JellyfinPluginEvent struct {
 // Night's players.
 type PlayInfo struct {
 	Available bool    `json:"available"`
-	InLibrary bool    `json:"in_library" required:"false" doc:"Movie Night's own library has it (the player plays that copy); otherwise Jellyfin's is played"`
+	InLibrary bool    `json:"in_library" required:"false" doc:"Reelwise's own library has it (the player plays that copy); otherwise Jellyfin's is played"`
 	Title     *string `json:"title" required:"false" nullable:"true"`
 	Season    *int    `json:"season" required:"false" nullable:"true"`
 	Episode   *int    `json:"episode" required:"false" nullable:"true"`
@@ -180,7 +180,7 @@ type WatchOut struct {
 	Segments       []WatchSegment   `json:"segments" nullable:"false"`
 	Next           *WatchNext       `json:"next,omitempty" required:"false" doc:"the episode after this one; left out at the end"`
 	Fonts          []string         `json:"fonts" nullable:"false" doc:"fonts embedded in the file, for styled subtitles"`
-	Source         string           `json:"source,omitempty" required:"false" enum:"library,jellyfin" doc:"where the file comes from: Movie Night's own library or Jellyfin"`
+	Source         string           `json:"source,omitempty" required:"false" enum:"library,jellyfin" doc:"where the file comes from: Reelwise's own library or Jellyfin"`
 	Qualities      []WatchQuality   `json:"qualities" nullable:"false" doc:"the Quality presets that shrink this file, largest first; empty for a small file"`
 	Quality        string           `json:"quality" doc:"the preset this stream is shrunk to; empty: the file's own quality (also when the asked preset would not shrink it)"`
 	QualityBusy    bool             `json:"quality_busy,omitempty" required:"false" doc:"a preset was asked for, every transcode slot was taken, and the film plays at its own quality instead"`

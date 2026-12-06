@@ -31,7 +31,7 @@ const maxText = 8 << 20
 // ErrFormat is a download Movie Night cannot turn into a track.
 var (
 	ErrFormat  = errors.New("this subtitle's format can't be shown")
-	ErrArchive = errors.New("the download held no subtitle Movie Night can read")
+	ErrArchive = errors.New("the download held no subtitle Reelwise can read")
 )
 
 // Prepare turns a download into a stored track's text: out of a zip if it

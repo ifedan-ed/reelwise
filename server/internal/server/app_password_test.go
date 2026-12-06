@@ -20,7 +20,7 @@ func appPassword(t *testing.T, s *testenv.Server, c *testenv.Client, username, p
 	if c == nil {
 		c = s.Client("", true)
 	}
-	body, _ := json.Marshal(map[string]string{"username": username, "password": password, "device": "Carol's iPhone (Movie Night app)"})
+	body, _ := json.Marshal(map[string]string{"username": username, "password": password, "device": "Carol's iPhone (Reelwise app)"})
 	return c.Do(t, "POST", "/api/v1/auth/password", string(body))
 }
 
@@ -53,7 +53,7 @@ func TestAppPasswordSignInGivesAWorkingDeviceToken(t *testing.T) {
 	got := phone.Do(t, "GET", "/api/v1/me/devices", nil)
 	var list []device
 	got.JSON(t, &list)
-	if got.StatusCode != 200 || len(list) != 1 || list[0].ID != out.DeviceID || list[0].Name != "Carol's iPhone (Movie Night app)" || list[0].Kind != "app" {
+	if got.StatusCode != 200 || len(list) != 1 || list[0].ID != out.DeviceID || list[0].Name != "Carol's iPhone (Reelwise app)" || list[0].Kind != "app" {
 		t.Fatalf("%d %s", got.StatusCode, got.Body)
 	}
 	// Signing the phone out (the app's Sign out) ends the token.
@@ -73,7 +73,7 @@ func TestAppPasswordSignInNamesAPhoneThatSentNoName(t *testing.T) {
 	r.JSON(t, &out)
 	var list []device
 	bearer(s, out.Token, true).Do(t, "GET", "/api/v1/me/devices", nil).JSON(t, &list)
-	if len(list) != 1 || list[0].Name != "Movie Night app" {
+	if len(list) != 1 || list[0].Name != "Reelwise app" {
 		t.Fatal(list)
 	}
 }

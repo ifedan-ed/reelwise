@@ -200,7 +200,7 @@ func (s *Service) Note(ctx context.Context, userID int32, haveRows bool) (*strin
 		return nil, err
 	}
 	if f != nil {
-		n := fmt.Sprintf("Picked for you couldn't be made just now: %s. Movie Night tries again by itself %s.",
+		n := fmt.Sprintf("Picked for you couldn't be made just now: %s. Reelwise tries again by itself %s.",
 			f.Why, inAWhile(f.Until.Sub(s.now())))
 		return &n, nil
 	}

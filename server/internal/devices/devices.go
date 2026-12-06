@@ -170,7 +170,7 @@ func (s *Service) MakeCode(ctx context.Context, userID int32, profileID *int32, 
 		return "", err
 	}
 	if strings.TrimSpace(device) == "" {
-		device = "Movie Night app"
+		device = "Reelwise app"
 	}
 	code := crypto.NewToken(32)
 	err := s.q.CreateAppCode(ctx, store.CreateAppCodeParams{
@@ -421,7 +421,7 @@ func (s *Service) StartPair(ctx context.Context, scope, device string) (code, po
 	if device == "" {
 		device = "Kodi"
 		if scope == ScopeApp {
-			device = "Movie Night on a TV"
+			device = "Reelwise on a TV"
 		}
 	}
 	code, poll = NewPairCode(), crypto.NewToken(32)

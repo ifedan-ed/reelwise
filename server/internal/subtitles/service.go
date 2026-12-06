@@ -104,6 +104,14 @@ func (s *Service) source(name string) Source {
 	return nil
 }
 
+// UserAgentName is the app name in the User-Agent the subtitle sites get
+// ("<name> v<version>"). It stays "Movie Night" after the rename to
+// Reelwise: OpenSubtitles asks API consumers to send their registered app
+// name, and the key in use was made while the app was called Movie Night,
+// so a new name could get its requests refused. Change it only together
+// with the consumer's name on opensubtitles.com.
+const UserAgentName = "Movie Night"
+
 // Sources builds the sources the settings turn on, in SubtitleSourceNames
 // order, on the shared HTTP client. ua is the User-Agent every site gets.
 func Sources(cfg config.Subtitles, hc *http.Client, ua string, kv valkey.Client) []Source {
@@ -486,7 +494,7 @@ func (s *Service) Add(ctx context.Context, u store.User, it Item, source, id str
 	if err != nil {
 		msg := "This subtitle can't be shown. Try another one."
 		if errors.Is(err, ErrArchive) {
-			msg = "The download held no subtitle Movie Night can read. Try another one."
+			msg = "The download held no subtitle Reelwise can read. Try another one."
 		}
 		return Track{}, apierr.New(http.StatusUnprocessableEntity, msg)
 	}

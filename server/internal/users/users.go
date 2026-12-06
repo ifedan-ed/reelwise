@@ -36,7 +36,7 @@ func New(q *store.Queries, cfg *config.Config) *Service {
 
 // ErrOIDCAccountTaken: the sign-in names a username whose account is
 // already linked to a different OIDC subject.
-var ErrOIDCAccountTaken = errors.New("that username belongs to another sign-in account; ask the person who runs this Movie Night")
+var ErrOIDCAccountTaken = errors.New("that username belongs to another sign-in account; ask the person who runs this Reelwise")
 
 // CleanUsername lower-cases and trims a username, or returns "" when it is
 // empty, too long or holds control characters.

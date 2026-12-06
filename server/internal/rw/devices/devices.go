@@ -117,7 +117,7 @@ func registerScrobble(d *rw.Deps) {
 		OperationID: "jellyfin_plugin_event_api_v1_scrobble_jellyfin_events_post", Method: http.MethodPost,
 		Path: "/api/v1/scrobble/jellyfin/events", Summary: "Jellyfin Plugin Event", Tags: []string{"scrobble"},
 		DefaultStatus: http.StatusAccepted,
-		Description: "Events from the Movie Night plugin for Jellyfin, for every app that\nplays through Jellyfin: " +
+		Description: "Events from the Reelwise plugin for Jellyfin, for every app that\nplays through Jellyfin: " +
 			"playback start, progress, pause and stop keep watch\nprogress; played and unplayed marks keep history. " +
 			"Same shared\nsecret as the webhook (X-MovieNight-Token).",
 	}, func(ctx context.Context, in *rw.Body[schema.JellyfinPluginEvent]) (*accepted, error) {

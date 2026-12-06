@@ -58,7 +58,7 @@ type PasswordSignInIn struct {
 	_        struct{} `additionalProperties:"true"`
 	Username string   `json:"username" minLength:"1" maxLength:"200"`
 	Password string   `json:"password" minLength:"1" maxLength:"1000"`
-	Device   string   `json:"device,omitempty" default:"Movie Night app" maxLength:"500" doc:"Shown in Profile, Signed-in devices"`
+	Device   string   `json:"device,omitempty" default:"Reelwise app" maxLength:"500" doc:"Shown in Profile, Signed-in devices"`
 	// KnownDevice is the card a past password sign-in returned; empty or
 	// not good, the try counts as from an unknown device (never refused).
 	KnownDevice string `json:"known_device,omitempty" maxLength:"512" required:"false" doc:"The known_device a past password sign-in returned"`
@@ -135,7 +135,7 @@ type PairStartOut struct {
 // Signed-in devices.
 type AppPairStartIn struct {
 	_      struct{} `additionalProperties:"true"`
-	Device string   `json:"device,omitempty" default:"Movie Night on a TV" maxLength:"500"`
+	Device string   `json:"device,omitempty" default:"Reelwise on a TV" maxLength:"500"`
 	// User is the account this TV was signed in to before, if any: its
 	// grown-ups' phones are told the TV wants in, with its code, so one tap
 	// signs it in again (internal/push). Nothing else changes: the code
@@ -202,7 +202,7 @@ func (a *API) registerAuth() {
 	huma.Register(a.huma, huma.Operation{
 		OperationID: "sign_in_methods_api_v1_auth_methods_get", Method: http.MethodGet, Path: "/api/v1/auth/methods",
 		Summary: "Sign In Methods", Tags: []string{"auth"},
-		Description: "How this Movie Night lets people sign in (no sign-in needed): the phone app shows its\n" +
+		Description: "How this Reelwise lets people sign in (no sign-in needed): the phone app shows its\n" +
 			"username and password fields only when `password` is true, and starts its crash reports only\n" +
 			"when `error_reports.app` is.",
 	}, func(ctx context.Context, _ *struct{}) (*body[SignInMethodsOut], error) {
@@ -248,7 +248,7 @@ func (a *API) registerAuth() {
 		}
 		device := in.Body.Device
 		if device == "" {
-			device = "Movie Night app"
+			device = "Reelwise app"
 		}
 		got, err := a.Devices.Issue(ctx, *u, device)
 		if err != nil {
@@ -309,7 +309,7 @@ func (a *API) registerDevices() {
 		OperationID: "pair_device_api_v1_me_devices_pair_post", Method: http.MethodPost, Path: "/api/v1/me/devices/pair",
 		Summary: "Pair Device", Tags: []string{"app"},
 		Description: "Confirm the code a TV shows. A Kodi's (`kind` scrobble) can then report what you\n" +
-			"watch, and nothing else; the Movie Night TV app's (`kind` app) is signed in to your account,\n" +
+			"watch, and nothing else; the Reelwise TV app's (`kind` app) is signed in to your account,\n" +
 			"on the profile you are on, as a phone is.",
 	}, func(ctx context.Context, in *body[PairConfirmIn]) (*body[PairConfirmOut], error) {
 		id, err := a.user(ctx)
@@ -378,7 +378,7 @@ func (a *API) registerPush() {
 			return nil, err
 		}
 		if id.Via != auth.ViaApp || id.DeviceID == 0 {
-			return nil, apierr.New(http.StatusBadRequest, "Only the Movie Night app gets notifications")
+			return nil, apierr.New(http.StatusBadRequest, "Only the Reelwise app gets notifications")
 		}
 		return id, nil
 	}

@@ -50,7 +50,7 @@ func (p *Proxy) ReadRange(ctx context.Context, c ticket.Claims, off int64, n int
 	if c.Library() {
 		p.media.Authorize(req)
 	} else {
-		req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Movie Night"))
+		req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Reelwise"))
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, off+int64(n)-1))
 	resp, err := p.client.Do(req)
@@ -88,7 +88,7 @@ func (p *Proxy) FileName(ctx context.Context, c ticket.Claims) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Movie Night"))
+	req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Reelwise"))
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return "", err

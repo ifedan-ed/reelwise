@@ -61,7 +61,7 @@ func StartFaked(t testing.TB, env testbase.Env) (*Server, *Fakes) {
 	s.App.Clients.MDBList = clients.NewMDBList(clients.Upstream(), f.MDBList.URL, env["MDBLIST_API_KEY"], s.KV, quiet)
 	// The subtitle sites' addresses are fixed too: OpenSubtitles (with a
 	// key, no login), Podnapisi and Gestdown, all on the one fake.
-	w := subtitles.NewWeb(clients.Upstream(), "Movie Night test")
+	w := subtitles.NewWeb(clients.Upstream(), "Reelwise test")
 	s.App.RW.Subtitles.SetSources([]subtitles.Source{
 		subtitles.NewOpenSubtitles(w, f.Subtitles.URL+"/opensubtitles/api/v1", "test", "", "", s.KV),
 		subtitles.NewPodnapisi(w, f.Subtitles.URL+"/podnapisi/subtitles"),

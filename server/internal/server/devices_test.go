@@ -419,7 +419,7 @@ func appPollOnce(t *testing.T, tv *testenv.Client, secret string) (*testenv.Resp
 func TestTVAppSignsInWithACodeEnteredOnAPhone(t *testing.T) {
 	s := testenv.Start(t, testbase.BaseEnv(t))
 	tv := s.Client("", true) // the TV app: no sign-in, the app's header
-	start := startAppPair(t, tv, "Movie Night on SHIELD")
+	start := startAppPair(t, tv, "Reelwise on SHIELD")
 	// Shorter-lived than a Kodi's code: it hands over a full token.
 	if !tvCodeRe.MatchString(start.Code) || start.ExpiresIn != 300 || start.Interval != 3 {
 		t.Fatalf("%+v", start)
@@ -431,7 +431,7 @@ func TestTVAppSignsInWithACodeEnteredOnAPhone(t *testing.T) {
 	phone := bearer(s, appToken(t, s, "alice"), true)
 	typed := strings.ToLower(strings.ReplaceAll(start.Code, "-", ""))
 	confirm := phone.Do(t, "POST", "/api/v1/me/devices/pair", `{"code":"`+typed+`"}`)
-	if confirm.StatusCode != 200 || confirm.Body != `{"ok":true,"device":"Movie Night on SHIELD","kind":"app"}` {
+	if confirm.StatusCode != 200 || confirm.Body != `{"ok":true,"device":"Reelwise on SHIELD","kind":"app"}` {
 		t.Fatalf("%d %s", confirm.StatusCode, confirm.Body)
 	}
 	r, got := appPollOnce(t, tv, start.Poll)
@@ -449,7 +449,7 @@ func TestTVAppSignsInWithACodeEnteredOnAPhone(t *testing.T) {
 	}
 	var found bool
 	for _, d := range listDevices(t, tvApp) {
-		found = found || (d.ID == got.DeviceID && d.Name == "Movie Night on SHIELD" && d.Kind == "app")
+		found = found || (d.ID == got.DeviceID && d.Name == "Reelwise on SHIELD" && d.Kind == "app")
 	}
 	if !found {
 		t.Fatalf("the TV is not in Signed-in devices: %+v", listDevices(t, tvApp))
@@ -587,7 +587,7 @@ func TestScrobbleTokensAndTheJellyfinSecret(t *testing.T) {
 	if code, who := probe(t, srv, "/", "X-MovieNight-Token", own); code != 200 || who != "alice" {
 		t.Fatal("own token:", code, who)
 	}
-	if code, msg := probe(t, srv, "/", "X-MovieNight-Token", "mn_kodi_unknown"); code != 401 || !strings.Contains(msg, "signed out of Movie Night") {
+	if code, msg := probe(t, srv, "/", "X-MovieNight-Token", "mn_kodi_unknown"); code != 401 || !strings.Contains(msg, "signed out of Reelwise") {
 		t.Fatal(code, msg)
 	}
 	if code, msg := probe(t, srv, "/"); code != 401 || msg != "Bad or missing token" {

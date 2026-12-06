@@ -119,7 +119,7 @@ func (t *Title) fromMDBList(ctx context.Context, loc *time.Location, media strin
 		why := "MDBList didn't answer"
 		var refused *clients.MDBListRefused
 		if errors.As(err, &refused) {
-			why = "MDBList refused Movie Night's requests (its own limit for this install's key)"
+			why = "MDBList refused Reelwise's requests (its own limit for this install's key)"
 		} else {
 			t.d.Log.WarnContext(ctx, "MDBList scores failed", "err", err)
 		}

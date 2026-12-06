@@ -134,7 +134,7 @@ source next to the media libraries; a title in both plays from the library.
 | `SMTP_PORT` | `587` | `465` uses SSL from the start; anything else plain SMTP, upgraded with STARTTLS |
 | `SMTP_STARTTLS` | `true` | STARTTLS on ports other than 465 |
 | `SMTP_USER`, `SMTP_PASSWORD` | (empty) | Mail server login, if it needs one |
-| `SMTP_FROM` | `Movie Night <movienight@example.com>` | The sender, for either `MAIL_SENDER` |
+| `SMTP_FROM` | `Reelwise <reelwise@example.com>` | The sender, for either `MAIL_SENDER` |
 | `DIGEST_SEND_TRIES` | `3` | How many times the schedule (and its hourly catch-up) tries one person's digest of one period when the mail server clearly fails (no connection, a refusal with an error code); then it is given up on for that period, with an ERROR in the log ("Send it to me now" still works). A send whose fate is unknown (the connection broke after the email was handed over, or the app stopped midway) counts as sent and is never repeated ([limits](limits.md#background-jobs)) |
 | `JELLYFIN_WEBHOOK_SECRET` | (empty) | The shared secret for the Jellyfin Webhook plugin and the Reelwise plugin for Jellyfin (sent as `X-MovieNight-Token`). Empty: both are refused with 503 |
 

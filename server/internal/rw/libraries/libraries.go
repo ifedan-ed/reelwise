@@ -33,7 +33,7 @@ func Register(d *rw.Deps) {
 	}
 
 	huma.Register(d.Huma(), rw.Op("libraries_api_v1_libraries_get", http.MethodGet, "/api/v1/libraries", "Libraries", "libraries",
-		"Movie Night's own media libraries, each with its counts and any scan under way."),
+		"Reelwise's own media libraries, each with its counts and any scan under way."),
 		func(ctx context.Context, _ *struct{}) (*rw.Body[schema.LibrariesOut], error) {
 			if err := admin(ctx); err != nil {
 				return nil, err
@@ -92,7 +92,7 @@ func Register(d *rw.Deps) {
 		})
 
 	huma.Register(d.Huma(), rw.Op("library_delete_api_v1_libraries__library_id__delete", http.MethodDelete, "/api/v1/libraries/{library_id}",
-		"Remove Library", "libraries", "Removes a library from Movie Night. The files stay where they are."),
+		"Remove Library", "libraries", "Removes a library from Reelwise. The files stay where they are."),
 		func(ctx context.Context, in *libraryPath) (*rw.Body[schema.Ok], error) {
 			if err := admin(ctx); err != nil {
 				return nil, err

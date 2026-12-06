@@ -138,7 +138,7 @@ export interface paths {
         };
         /**
          * Sign In Methods
-         * @description How this Movie Night lets people sign in (no sign-in needed): the phone app shows its
+         * @description How this Reelwise lets people sign in (no sign-in needed): the phone app shows its
          *     username and password fields only when `password` is true, and starts its crash reports only
          *     when `error_reports.app` is.
          */
@@ -331,7 +331,7 @@ export interface paths {
         };
         /**
          * Export
-         * @description Everything Movie Night keeps for you, as one JSON file.
+         * @description Everything Reelwise keeps for you, as one JSON file.
          */
         get: operations["export_api_v1_export_get"];
         put?: never;
@@ -474,7 +474,7 @@ export interface paths {
         };
         /**
          * Libraries
-         * @description Movie Night's own media libraries, each with its counts and any scan under way.
+         * @description Reelwise's own media libraries, each with its counts and any scan under way.
          */
         get: operations["libraries_api_v1_libraries_get"];
         put?: never;
@@ -525,7 +525,7 @@ export interface paths {
         post?: never;
         /**
          * Remove Library
-         * @description Removes a library from Movie Night. The files stay where they are.
+         * @description Removes a library from Reelwise. The files stay where they are.
          */
         delete: operations["library_delete_api_v1_libraries__library_id__delete"];
         options?: never;
@@ -731,7 +731,7 @@ export interface paths {
         /**
          * Mdblist Explore
          * @description No query: MDBList's top lists. A link or list id: that list. Any other text: list search. Answered from
-         *     Movie Night's own copy while MDBList can't.
+         *     Reelwise's own copy while MDBList can't.
          */
         get: operations["mdblist_explore_api_v1_mdblist_lists_get"];
         put?: never;
@@ -808,7 +808,7 @@ export interface paths {
         /**
          * Pair Device
          * @description Confirm the code a TV shows. A Kodi's (`kind` scrobble) can then report what you
-         *     watch, and nothing else; the Movie Night TV app's (`kind` app) is signed in to your account,
+         *     watch, and nothing else; the Reelwise TV app's (`kind` app) is signed in to your account,
          *     on the profile you are on, as a phone is.
          */
         post: operations["pair_device_api_v1_me_devices_pair_post"];
@@ -1384,7 +1384,7 @@ export interface paths {
         put?: never;
         /**
          * Jellyfin Plugin Event
-         * @description Events from the Movie Night plugin for Jellyfin, for every app that
+         * @description Events from the Reelwise plugin for Jellyfin, for every app that
          *     plays through Jellyfin: playback start, progress, pause and stop keep watch
          *     progress; played and unplayed marks keep history. Same shared
          *     secret as the webhook (X-MovieNight-Token).
@@ -2105,7 +2105,7 @@ export interface components {
             user?: string;
         };
         AppPairStartIn: {
-            /** @default Movie Night on a TV */
+            /** @default Reelwise on a TV */
             device: string;
             user?: string;
         } & {
@@ -2947,7 +2947,7 @@ export interface components {
         PasswordSignInIn: {
             /**
              * @description Shown in Profile, Signed-in devices
-             * @default Movie Night app
+             * @default Reelwise app
              */
             device: string;
             /** @description The known_device a past password sign-in returned */
@@ -2986,7 +2986,7 @@ export interface components {
             episode?: number | null;
             /** @description always false (app builds before 2026-11-28 then open their own player) */
             in_jellyfin: boolean;
-            /** @description Movie Night's own library has it (the player plays that copy); otherwise Jellyfin's is played */
+            /** @description Reelwise's own library has it (the player plays that copy); otherwise Jellyfin's is played */
             in_library?: boolean;
             /** @description always empty (app builds before 2026-11-28 read it) */
             players: string[];
@@ -3814,7 +3814,7 @@ export interface components {
             season?: number | null;
             segments: components["schemas"]["WatchSegment"][];
             /**
-             * @description where the file comes from: Movie Night's own library or Jellyfin
+             * @description where the file comes from: Reelwise's own library or Jellyfin
              * @enum {string}
              */
             source?: "library" | "jellyfin";

@@ -90,7 +90,7 @@
     "additionalProperties": true,
     "properties": {
      "device": {
-      "default": "Movie Night on a TV",
+      "default": "Reelwise on a TV",
       "maxLength": 500,
       "type": "string"
      },
@@ -2988,7 +2988,7 @@
     "additionalProperties": true,
     "properties": {
      "device": {
-      "default": "Movie Night app",
+      "default": "Reelwise app",
       "description": "Shown in Profile, Signed-in devices",
       "maxLength": 500,
       "type": "string"
@@ -3142,7 +3142,7 @@
       "type": "boolean"
      },
      "in_library": {
-      "description": "Movie Night's own library has it (the player plays that copy); otherwise Jellyfin's is played",
+      "description": "Reelwise's own library has it (the player plays that copy); otherwise Jellyfin's is played",
       "type": "boolean"
      },
      "players": {
@@ -5913,7 +5913,7 @@
       "type": "array"
      },
      "source": {
-      "description": "where the file comes from: Movie Night's own library or Jellyfin",
+      "description": "where the file comes from: Reelwise's own library or Jellyfin",
       "enum": [
        "library",
        "jellyfin"
@@ -6243,7 +6243,7 @@
   }
  },
  "info": {
-  "title": "Movie Night",
+  "title": "Reelwise",
   "version": "2.0"
  },
  "openapi": "3.1.0",
@@ -6494,7 +6494,7 @@
   },
   "/api/v1/auth/methods": {
    "get": {
-    "description": "How this Movie Night lets people sign in (no sign-in needed): the phone app shows its\nusername and password fields only when `password` is true, and starts its crash reports only\nwhen `error_reports.app` is.",
+    "description": "How this Reelwise lets people sign in (no sign-in needed): the phone app shows its\nusername and password fields only when `password` is true, and starts its crash reports only\nwhen `error_reports.app` is.",
     "operationId": "sign_in_methods_api_v1_auth_methods_get",
     "responses": {
      "200": {
@@ -6956,7 +6956,7 @@
   },
   "/api/v1/export": {
    "get": {
-    "description": "Everything Movie Night keeps for you, as one JSON file.",
+    "description": "Everything Reelwise keeps for you, as one JSON file.",
     "operationId": "export_api_v1_export_get",
     "responses": {
      "200": {
@@ -7420,7 +7420,7 @@
   },
   "/api/v1/libraries": {
    "get": {
-    "description": "Movie Night's own media libraries, each with its counts and any scan under way.",
+    "description": "Reelwise's own media libraries, each with its counts and any scan under way.",
     "operationId": "libraries_api_v1_libraries_get",
     "responses": {
      "200": {
@@ -7546,7 +7546,7 @@
   },
   "/api/v1/libraries/{library_id}": {
    "delete": {
-    "description": "Removes a library from Movie Night. The files stay where they are.",
+    "description": "Removes a library from Reelwise. The files stay where they are.",
     "operationId": "library_delete_api_v1_libraries__library_id__delete",
     "parameters": [
      {
@@ -8259,7 +8259,7 @@
   },
   "/api/v1/mdblist/lists": {
    "get": {
-    "description": "No query: MDBList's top lists. A link or list id: that list. Any other text: list search. Answered from\nMovie Night's own copy while MDBList can't.",
+    "description": "No query: MDBList's top lists. A link or list id: that list. Any other text: list search. Answered from\nReelwise's own copy while MDBList can't.",
     "operationId": "mdblist_explore_api_v1_mdblist_lists_get",
     "parameters": [
      {
@@ -8412,7 +8412,7 @@
   },
   "/api/v1/me/devices/pair": {
    "post": {
-    "description": "Confirm the code a TV shows. A Kodi's (`kind` scrobble) can then report what you\nwatch, and nothing else; the Movie Night TV app's (`kind` app) is signed in to your account,\non the profile you are on, as a phone is.",
+    "description": "Confirm the code a TV shows. A Kodi's (`kind` scrobble) can then report what you\nwatch, and nothing else; the Reelwise TV app's (`kind` app) is signed in to your account,\non the profile you are on, as a phone is.",
     "operationId": "pair_device_api_v1_me_devices_pair_post",
     "requestBody": {
      "content": {
@@ -9923,7 +9923,7 @@
   },
   "/api/v1/scrobble/jellyfin/events": {
    "post": {
-    "description": "Events from the Movie Night plugin for Jellyfin, for every app that\nplays through Jellyfin: playback start, progress, pause and stop keep watch\nprogress; played and unplayed marks keep history. Same shared\nsecret as the webhook (X-MovieNight-Token).",
+    "description": "Events from the Reelwise plugin for Jellyfin, for every app that\nplays through Jellyfin: playback start, progress, pause and stop keep watch\nprogress; played and unplayed marks keep history. Same shared\nsecret as the webhook (X-MovieNight-Token).",
     "operationId": "jellyfin_plugin_event_api_v1_scrobble_jellyfin_events_post",
     "requestBody": {
      "content": {

@@ -651,7 +651,7 @@ func (w *Web) connectPage(rw http.ResponseWriter, r *http.Request) {
 	challenge, redirect := q.Get("challenge"), q.Get("redirect")
 	device := q.Get("device")
 	if device == "" {
-		device = "Movie Night app"
+		device = "Reelwise app"
 	}
 	if len(challenge) > maxChallengeField || len(redirect) > maxRedirectField || len([]rune(device)) > w.Config.ReportedMaxChars ||
 		!devices.ChallengeRe.MatchString(challenge) || !w.Devices.RedirectOK(redirect) {
@@ -680,7 +680,7 @@ func (w *Web) connect(rw http.ResponseWriter, r *http.Request) {
 	redirect, ok2 := field(r, "redirect", maxRedirectField)
 	device := r.PostFormValue("device")
 	if device == "" {
-		device = "Movie Night app"
+		device = "Reelwise app"
 	}
 	sig, ok3 := field(r, "sig", maxSigField)
 	ts, tsErr := parseInt(r.PostFormValue("ts"))

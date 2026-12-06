@@ -26,7 +26,7 @@ type ref struct {
 // export, with the lists' items read in one query, not per list).
 func registerExport(d *rw.Deps) {
 	huma.Register(d.Huma(), rw.Op("export_api_v1_export_get", http.MethodGet, "/api/v1/export", "Export", "profile",
-		"Everything Movie Night keeps for you, as one JSON file."),
+		"Everything Reelwise keeps for you, as one JSON file."),
 		func(ctx context.Context, _ *struct{}) (*exportOut, error) {
 			id, err := d.User(ctx)
 			if err != nil {

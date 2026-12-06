@@ -63,7 +63,7 @@ func (s *SMTPServer) Received() []string {
 // Env is the settings that point the mailer here.
 func (s *SMTPServer) Env() map[string]string {
 	return map[string]string{"SMTP_HOST": "127.0.0.1", "SMTP_PORT": strconv.Itoa(s.Port), "SMTP_STARTTLS": "false",
-		"SMTP_FROM": "Movie Night <mn@example.org>"}
+		"SMTP_FROM": "Reelwise <mn@example.org>"}
 }
 
 func (s *SMTPServer) serve() {

@@ -63,7 +63,7 @@ func (g *Gestdown) call(ctx context.Context, path string, out any) (bool, error)
 		return false, failure(g.Name(), err)
 	}
 	if json.Unmarshal(body, out) != nil {
-		return false, problem(g.Name(), "sent an answer Movie Night couldn't read")
+		return false, problem(g.Name(), "sent an answer Reelwise couldn't read")
 	}
 	return true, nil
 }

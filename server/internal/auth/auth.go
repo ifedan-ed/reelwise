@@ -286,7 +286,7 @@ func (a *Authenticator) Scrobbler(ctx context.Context) (*store.User, error) {
 		return nil, err
 	}
 	if b == nil {
-		return nil, apierr.Unauthorized("This device was signed out of Movie Night; sign in again")
+		return nil, apierr.Unauthorized("This device was signed out of Reelwise; sign in again")
 	}
 	logging.SetUser(ctx, int64(b.User.ID))
 	return &b.User, nil

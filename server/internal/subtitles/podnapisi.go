@@ -67,7 +67,7 @@ func (p *Podnapisi) Search(ctx context.Context, q Query) ([]Result, error) {
 	}
 	var a podnapisiAnswer
 	if err := json.Unmarshal(body, &a); err != nil {
-		return nil, problem(p.Name(), "sent an answer Movie Night couldn't read")
+		return nil, problem(p.Name(), "sent an answer Reelwise couldn't read")
 	}
 	out := []Result{}
 	for _, x := range a.Data {

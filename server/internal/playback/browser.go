@@ -829,7 +829,7 @@ func (s *Service) WatchReport(ctx context.Context, u store.User, r Report) (bool
 		d := int32(runtime)
 		dur = &d
 	}
-	client, device := "Movie Night", "Browser"
+	client, device := "Reelwise", "Browser"
 	var item *string
 	if !c.Library() {
 		id := jfsync.NormalizeID(c.Item)
