@@ -111,7 +111,12 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   its own key, when the server says it takes them (`GET
   /api/v1/auth/methods`). A crash is written down as it happens and sent on
   the next start (`crash/`): the exception, its stack and the versions,
-  never the person, a token or an address's query.
+  never the person, a token, a stream's ticket or an address's query.
+  Player errors go the same way, at once, as handled errors (level error)
+  tagged `kind=playback` with Media3's error code, the stream (direct or
+  hls), the file's type, the audio codec, the renderer that failed and the
+  format it was given with the size of its setup data, and what the player
+  did next (`after`: converted, fresh or fail).
 
 The device token goes only to the server's own API (`<server>/api/...`):
 the player's stream, segments and subtitle files are fetched without it,
@@ -127,7 +132,21 @@ without a receiver), or when a picture subtitle is burnt in. In a file
 played as it is, picking another audio track switches it in the player, or
 asks the server for HLS with that track when the TV can't play it. A file
 without an index (a few MKVs) can't seek, so the player swaps it for HLS
-from the same second. A file played as it is has an HTTP/1.1 connection of
+from the same second. A file the player fails on for any reason goes the
+same way: the error is reported and the server's HLS plays from the second
+it was at, for the rest of the play, so a file the TV can't open never ends
+in "The stream stopped" (`player/PlayerErrors.kt`; a stream from the
+server still gets one fresh copy, then the failure shows).
+
+A FLAC track in an MKV reaches the decoder as a .flac file's does: Media3's
+Matroska reader hands the decoder the track's whole FLAC header, and some
+Blu-ray remuxes keep a seek table and padding in it (The Office (US)'s
+first season: 105,896 bytes). Android 11's FLAC decoder
+(`OMX.google.flac.decoder`, on the NVIDIA SHIELD) can't take a header larger
+than its input buffer: MediaCodec fails with -22 before the first frame
+("The stream stopped" in 2.2.2; Android 14's decoder grows to fit). The app cuts it to the 34-byte stream
+info, as Media3's own FLAC reader does, and sets the decoder's input size
+from the stream info's largest frame (`player/FlacHeader.kt`). A file played as it is has an HTTP/1.1 connection of
 its own: on the media host's shared HTTP/2 connection, the paused read of
 the film held up the subtitle file behind it.
 
@@ -193,8 +212,10 @@ The walkthrough's test APK is built by the walkthrough itself on GitHub
 Without signing settings both sign with the debug key, which doesn't
 install over a signed install: uninstall that first. A test build
 (`-Pe2e=true`) also accepts `movienight://e2e-signin?token=&server=`, which
-the walkthrough signs in with, and `movienight://e2e-crash`, a crash on
-purpose for the crash report check; other builds ignore both links.
+the walkthrough signs in with, `movienight://e2e-crash`, a crash on
+purpose for the crash report check, and `movienight://e2e-break-file`,
+which makes the next file played as it is fail (the fallback's check);
+other builds ignore these links.
 
 ### Google Play
 
@@ -264,7 +285,10 @@ about fifteen seconds, then `native-return.yaml`.
 The unit tests (`app/src/test`, run by every release and test build before it packs:
 `:app:testReleaseUnitTest`) cover the player's words and numbers, which
 subtitle lines show at a moment, the timestamp rule above, the codec caps
-and which audio tracks play in the player (`CapsTest`), and which saved
+and which audio tracks play in the player (`CapsTest`), a FLAC header cut
+to its stream info, in the format and through the extractors' wrapper
+(`FlacHeaderTest`), what follows a player error and what its report says,
+with no ticket in it (`PlayerErrorsTest`), and which saved
 screens come back (`SavedNavTest`), Search's keyboard: its layout, what
 each key types and where the D-pad goes from each key (`SearchKeysTest`),
 and the best guess's rules: when it is asked, where its row goes, its
@@ -359,6 +383,17 @@ plays on, shows the file's own subtitle, goes to HLS for the E-AC-3 track
 Resume at the right second on the title page; Hail, Caesar! shows the
 subtitle file beside it over the file played as it is. The log's `mn-play`
 lines name each stream's mode and file type.
+
+`mobile/.maestro/tv/office-flac.yaml` (flow office-flac) plays The Office
+(US) S01E05, an MKV whose FLAC header is 105 KB, with a PGS subtitle: it
+starts as the file (Direct), seeks to Chapter 03 and plays on, burns the
+PGS subtitle in (HLS) and goes back to the file, then leaves and resumes
+mid-episode as the file. `TV_WALK_API=30` walks on Android 11, the SHIELD's
+Android, instead of 14. `mobile/.maestro/tv/file-fallback.yaml` (flow
+file-fallback) breaks the next file on purpose (a test build's
+`movienight://e2e-break-file`): the player goes on as HLS from the same
+second, the time moves, and the error is reported (logcat `mn-play` "player
+error ... converted", `mn-crash` "crash report sent: 200").
 
 `mobile/.maestro/tv/crash.yaml` (flow crash) crashes
 the app on purpose and opens it again, which sends the report; the event

@@ -15,8 +15,10 @@ import com.example.movienight.tv.ui.MovieNightTheme
 /**
  * The one activity. Links (movienight://...) open a title or a place in the
  * app; test builds (E2E) also take movienight://e2e-signin?token=&server=,
- * which the walkthroughs sign in with, and movienight://e2e-crash, a crash
- * on purpose (the crash report walk). Every other build ignores both.
+ * which the walkthroughs sign in with, movienight://e2e-crash, a crash on
+ * purpose (the crash report walk), and movienight://e2e-break-file, which
+ * makes the next file played as it is fail to load (the walk of the
+ * player's fallback to HLS). Every other build ignores them.
  */
 class MainActivity : ComponentActivity() {
     private val link = mutableStateOf<Link?>(null)
@@ -42,6 +44,10 @@ class MainActivity : ComponentActivity() {
             // Test builds: a crash on purpose, for the walk that checks a
             // crash report reaches the collector. Other builds ignore it.
             if (BuildConfig.E2E) Handler(Looper.getMainLooper()).post { throw IllegalStateException("Test crash from the TV walk (e2e build)") }
+            return
+        }
+        if (parts.firstOrNull() == "e2e-break-file") {
+            if (BuildConfig.E2E) com.example.movienight.tv.player.E2eFaults.breakNextFile()
             return
         }
         if (parts.firstOrNull() == "e2e-signin") {

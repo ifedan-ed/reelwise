@@ -21,7 +21,9 @@
 # "<flow> <device token>"), MN_TV_WALK_RELEASE_FLOWS with the secret
 # MN_TV_WALK_ACCOUNTS ("<flow> <username> <password>"); each flow is a
 # temporary account of its own. MN_TV_WALK_DEVICE is the emulator's screen
-# (tv_720p when empty, or tv_1080p). The maintainer's
+# (tv_720p when empty, or tv_1080p), MN_TV_WALK_API the emulator's Android
+# (34 when empty, or 30: Android 11, which the NVIDIA SHIELD runs). The
+# maintainer's
 # scripts/tv-android-walk.sh (not in this public copy) sets them, lets the
 # walk branch use the release environment for the run, pushes a snapshot to
 # a branch tv-walk/<name>, which starts the run, and removes it all again.
@@ -108,7 +110,10 @@ jobs:
           # take seconds while a film played, so the player's controls had
           # hidden again (after their 5 s) before the walk could read them
           # (2026-12-06).
-          api-level: 34
+          # Android 11 (API 30) on request: the NVIDIA SHIELD's Android,
+          # whose decoders differ from 14's (a FLAC header too large for
+          # its decoder's input buffer failed only there, 2026-12-06).
+          api-level: ${{ vars.MN_TV_WALK_API || 34 }}
           arch: x86
           target: android-tv
           profile: ${{ vars.MN_TV_WALK_DEVICE || 'tv_720p' }}

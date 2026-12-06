@@ -105,7 +105,9 @@ func SetUser(ctx context.Context, id int64) {
 var (
 	// A URL or an absolute path followed by a query string: keep the path.
 	queryRe = regexp.MustCompile(`((?:https?://|/)[^\s'"<>?]*)\?[^\s'"<>]*`)
-	emailRe = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
+	// An address's last label starts with a letter (a top-level domain), so
+	// a release name such as "movienight-tv@2.2.3+1016" is not taken for one.
+	emailRe = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z][\w-]*`)
 	// "Key (username)=(alice) already exists".
 	keyValuesRe = regexp.MustCompile(`((?i:key) \([^)]*\)=)\((?:[^()]|\([^()]*\))*\)`)
 	// "Failing row contains (1, alice, ...)": pgx puts DETAIL on its own

@@ -22,10 +22,12 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.MediaSession
 import com.example.movienight.tv.BuildConfig
 import com.example.movienight.tv.api.Api
@@ -47,6 +49,7 @@ import com.example.movienight.tv.api.WatchOut
 import com.example.movienight.tv.api.WatchReportIn
 import com.example.movienight.tv.api.WatchReportOut
 import com.example.movienight.tv.api.await
+import com.example.movienight.tv.crash.CrashReports
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,7 +112,8 @@ val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
  * service is read on the file's own clock (FileClockHlsExtractorFactory),
  * so the position is the file's time wherever playback started. A file
  * that turns out not to seek (no index) is swapped for HLS from the same
- * second ([checkSeekable]).
+ * second ([checkSeekable]), and so is a file the player fails on
+ * ([onError]): it is reported, and HLS plays from that second.
  *
  * Text subtitles are drawn by the player itself ([SubtitleTrack]): the file
  * is fetched and parsed once, and the lines on screen are chosen from the
@@ -292,11 +296,7 @@ class PlaySession(
             audioFormat = selected(tracks, C.TRACK_TYPE_AUDIO)
             applyAudio(tracks)
         }
-        override fun onPlayerError(e: PlaybackException) {
-            // An expired ticket or a dropped connection gets one fresh stream
-            // from the same second; a second failure is shown.
-            if (watch != null && retry.failed()) restart(audio = null, burn = watch?.burntSubtitle) else fail("The stream stopped")
-        }
+        override fun onPlayerError(e: PlaybackException) = onError(e)
     }
 
     fun start() {
@@ -386,8 +386,56 @@ class PlaySession(
             if (w.source != "jellyfin") f.setExtractorFactory(FileClockHlsExtractorFactory(BuildConfig.E2E))
             f.createMediaSource(MediaItem.Builder().setUri(uri).setMimeType(MimeTypes.APPLICATION_M3U8).build())
         } else {
-            ProgressiveMediaSource.Factory(fileSource).createMediaSource(MediaItem.fromUri(uri))
+            // The file's FLAC header cut to what the decoder needs (FlacHeader.kt).
+            val file = if (BuildConfig.E2E && E2eFaults.takeBrokenFile()) brokenFileUri(uri) else uri
+            ProgressiveMediaSource.Factory(fileSource, DecoderReadyExtractorsFactory(DefaultExtractorsFactory()))
+                .createMediaSource(MediaItem.fromUri(file))
         }
+    }
+
+    /**
+     * A playback error. A file played as it is goes on as the server's
+     * converted stream (HLS) from the second it was at, for the rest of the
+     * play, since the same file would fail the same way; a stream from the
+     * server gets one fresh copy (an expired ticket, a dropped connection),
+     * and a second failure is shown (afterError, PlayerErrors.kt). Every
+     * error is reported (the crash reports' route), with what failed.
+     */
+    private fun onError(e: PlaybackException) {
+        val w = watch ?: return fail("The stream stopped")
+        val after = afterError(direct = w.mode != "hls", retry = retry)
+        // A stream that never got ready was asked for loadAt; Media3 may
+        // not have moved its position there yet.
+        val at = if (seekChecked) player.currentPosition.coerceAtLeast(0) else loadAt
+        Log.w("mn-play", "player error ${e.errorCodeName} on ${w.mode} ${fileTypeOf(w.url)} at $at ms: ${after.name.lowercase()}")
+        report(e, w, after)
+        when (after) {
+            AfterError.Converted -> {
+                caps = caps.withoutFiles()
+                // Opening paused stays paused; the new stream primes itself again.
+                restart(audio = audio, burn = null, from = at, play = if (priming) false else null)
+            }
+            AfterError.Fresh -> restart(audio = null, burn = w.burntSubtitle)
+            AfterError.Fail -> fail("The stream stopped")
+        }
+    }
+
+    /** [e] to the server's error reports, with the stream's kind and codecs (no address). */
+    private fun report(e: PlaybackException, w: WatchOut, after: AfterError) {
+        val failed = (e as? ExoPlaybackException)?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }
+        val ff = failed?.rendererFormat
+        val track = w.audio.firstOrNull { it.index == audio } ?: w.audio.firstOrNull { it.default }
+        val caught = playbackCaught(
+            errorCode = e.errorCodeName, mode = w.mode, source = w.source, fileType = fileTypeOf(w.url),
+            audioCodec = track?.codec,
+            videoFormat = videoFormat?.let { formatTag(it.sampleMimeType, it.codecs, it.initializationData.sumOf { b -> b.size }) },
+            audioFormat = audioFormat?.let { formatTag(it.sampleMimeType, it.codecs, it.initializationData.sumOf { b -> b.size }) },
+            renderer = failed?.rendererName,
+            failedFormat = ff?.let { formatTag(it.sampleMimeType, it.codecs, it.initializationData.sumOf { b -> b.size }) },
+            after = after,
+        )
+        // Not on the screen's scope: it goes out even if the player closes now.
+        CoroutineScope(Dispatchers.IO).launch { CrashReports.reportHandled(context, api, e, caught) }
     }
 
     /** Plays [w] from [atMs]; paused there (its frame shown) unless [play]. */

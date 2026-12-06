@@ -33,6 +33,9 @@ appId: com.example.movienight
 - extendedWaitUntil:
     visible: "Featured"
     timeout: 60000
+# Android 11's emulator leaves its keyboard up after the address field;
+# over the player it takes the remote's keys.
+- hideKeyboard
 # ---------------------------------------------------------------- Rain Man
 - openLink: "movienight://title/movie/380"
 - extendedWaitUntil:

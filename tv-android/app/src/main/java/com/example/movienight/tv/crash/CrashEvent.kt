@@ -32,40 +32,57 @@ private const val MAX_TEXT = 2000
 private val tokenRe = Regex("""mn_(app|kodi|scr)_[A-Za-z0-9_\-]+""")
 private val bearerRe = Regex("""(?i)bearer\s+\S+""")
 private val queryRe = Regex("""(https?://[^\s?#"']+)[?#][^\s"']*""")
+/** A library file's address on the media host carries its ticket in the path (/stream/<ticket>/...). */
+private val streamRe = Regex("""/stream/[^\s/"']+""")
 
-/** A message with no secret in it: device tokens and Bearer values go, and
- * an address keeps no query (a stream's ticket, search words). */
+/** A message with no secret in it: device tokens and Bearer values go, an
+ * address keeps no query (search words) and a stream's address no ticket. */
 fun scrub(text: String): String =
-    text.replace(tokenRe, "[token]").replace(bearerRe, "Bearer [token]").replace(queryRe, "$1").take(MAX_TEXT)
+    text.replace(tokenRe, "[token]").replace(bearerRe, "Bearer [token]").replace(queryRe, "$1")
+        .replace(streamRe, "/stream/[ticket]").take(MAX_TEXT)
+
+/**
+ * How an error was caught: a crash ([CRASH], the app ended), or one the app
+ * handled and went on from (a player error: level "error", handled, with
+ * tags naming the stream; PlaybackReport.kt).
+ */
+data class Caught(val level: String, val mechanism: String, val handled: Boolean, val tags: Map<String, String> = emptyMap())
+
+val CRASH = Caught("fatal", "UncaughtExceptionHandler", handled = false)
 
 /**
  * The event for [t]: Sentry's format, the innermost cause first and the
- * thrown exception last, each stack oldest call first.
+ * thrown exception last, each stack oldest call first. [caught] says how
+ * it was caught (a crash by default); its tags join the app's own and are
+ * scrubbed like the messages.
  */
-fun crashEvent(t: Throwable, id: String, atSeconds: Double, release: String, osVersion: String, model: String): JsonObject {
+fun crashEvent(t: Throwable, id: String, atSeconds: Double, release: String, osVersion: String, model: String, caught: Caught = CRASH): JsonObject {
     val chain = generateSequence(t) { it.cause?.takeIf { c -> c !== it } }.take(MAX_CAUSES).toList().asReversed()
     return buildJsonObject {
         put("event_id", id)
         put("timestamp", atSeconds)
         put("platform", "java")
-        put("level", "fatal")
+        put("level", caught.level)
         put("release", release)
-        putJsonObject("tags") { put("app", "tv"); put("os", "android"); put("os_version", osVersion) }
+        putJsonObject("tags") {
+            caught.tags.forEach { (k, v) -> put(k, scrub(v)) }
+            put("app", "tv"); put("os", "android"); put("os_version", osVersion)
+        }
         putJsonObject("contexts") {
             putJsonObject("os") { put("name", "Android"); put("version", osVersion) }
             putJsonObject("device") { put("model", model) }
         }
         putJsonObject("exception") {
-            put("values", buildJsonArray { chain.forEachIndexed { i, e -> add(exceptionValue(e, outermost = i == chain.lastIndex)) } })
+            put("values", buildJsonArray { chain.forEachIndexed { i, e -> add(exceptionValue(e, if (i == chain.lastIndex) caught else null)) } })
         }
     }
 }
 
-private fun exceptionValue(e: Throwable, outermost: Boolean): JsonObject = buildJsonObject {
+private fun exceptionValue(e: Throwable, caught: Caught?): JsonObject = buildJsonObject {
     put("type", e.javaClass.simpleName)
     put("module", e.javaClass.`package`?.name ?: "")
     put("value", scrub(e.message ?: ""))
-    if (outermost) putJsonObject("mechanism") { put("type", "UncaughtExceptionHandler"); put("handled", false) }
+    if (caught != null) putJsonObject("mechanism") { put("type", caught.mechanism); put("handled", caught.handled) }
     putJsonObject("stacktrace") {
         putJsonArray("frames") {
             e.stackTrace.take(MAX_FRAMES).asReversed().forEach { f ->

@@ -1,0 +1,289 @@
+# An MKV with FLAC, a picture subtitle and a resume, played as the file on
+# the native Android TV app, against the live server as a temporary test
+# user of its own (its device token in MAESTRO_E2E_ACCESS). Flow
+# office-flac of the Android TV walkthrough workflow
+# (.github/workflows/android-tv-walk.yml); TV_WALK_API=30 walks it on
+# Android 11, the NVIDIA SHIELD's Android.
+#
+# The Office (US) S01E05: a 2.6 GB Blu-ray MKV (mkvmerge, "-xpost") with
+# H.264 at 1914 x 1080, FLAC stereo by default whose header in the file
+# (the track's CodecPrivate) is 105,896 bytes (a 40 KB seek table and 64 KB
+# of padding after the stream info), commentary in AAC, a PGS subtitle and
+# a SubRip file beside it. Version 2.2.2 handed that header to Android's
+# FLAC decoder as it was, which on Android 11 doesn't fit the decoder's
+# 32 KB input buffer: "The stream stopped" (2026-12-06). It must:
+# - start as the file (the info screen says Direct, not HLS);
+# - seek by a chapter (Chapter 03 at 10:05) and play on from there;
+# - burn the PGS subtitle in (HLS) and go back to the file when it's off;
+# - resume at the second it left, from the title page.
+# The log (logcat.txt, tag mn-play) has each stream's mode and file type.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+# Android 11's emulator leaves its keyboard up after the address field;
+# over the player it takes the remote's keys.
+- hideKeyboard
+- openLink: "movienight://title/tv/2316"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
+# Season 1's episodes: down to the row, right to episode 5.
+- repeat:
+    while:
+      notVisible:
+        id: "episode-1"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Down
+- repeat:
+    while:
+      notVisible:
+        id: "episode-5"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 15000
+    optional: true
+- assertNotVisible: "The stream stopped"
+- takeScreenshot: office-01-playing
+# The info screen: the stream is the file.
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "player-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Direct"
+    timeout: 20000
+- takeScreenshot: office-02-info-direct
+- pressKey: Back
+- extendedWaitUntil:
+    notVisible:
+      id: "player-info"
+    timeout: 10000
+# A seek by the file's index: Chapters, Chapter 03 at 10:05.
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible:
+      id: "player-toggle"
+      focused: true
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "player-chapters"
+        focused: true
+    times: 8
+    commands:
+      - pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- repeat:
+    while:
+      notVisible:
+        id: "chapter-2"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 8000
+    optional: true
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 10000
+- copyTextFrom:
+    id: "player-time"
+- evalScript: ${output.s1 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
+- assertTrue: ${output.s1 >= 600 && output.s1 <= 680}
+- takeScreenshot: office-03-after-seek
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 10000
+    optional: true
+# Playing on from there.
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 10000
+- copyTextFrom:
+    id: "player-time"
+- evalScript: ${output.s2 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
+- assertTrue: ${output.s2 > output.s1}
+- assertNotVisible: "The stream stopped"
+# The PGS subtitle (the file's first: menu-1, below Off): burnt in by the
+# server, so the stream is HLS from the same second.
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible:
+      id: "player-toggle"
+      focused: true
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "player-subs"
+        focused: true
+    times: 8
+    commands:
+      - pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- repeat:
+    while:
+      notVisible:
+        id: "menu-1"
+        focused: true
+    times: 30
+    commands:
+      - pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 20000
+    optional: true
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- takeScreenshot: office-04-pgs-burnt
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "player-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "HLS"
+    timeout: 20000
+- pressKey: Back
+- extendedWaitUntil:
+    notVisible:
+      id: "player-info"
+    timeout: 10000
+# Subtitles off: the file as it is again.
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible:
+      id: "player-toggle"
+      focused: true
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "player-subs"
+        focused: true
+    times: 8
+    commands:
+      - pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- repeat:
+    while:
+      notVisible:
+        id: "menu-0"
+        focused: true
+    times: 30
+    commands:
+      - pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Center
+- pressKey: Remote Media Play Pause
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 15000
+    optional: true
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "player-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Direct"
+    timeout: 20000
+- takeScreenshot: office-05-direct-again
+- pressKey: Back
+- extendedWaitUntil:
+    notVisible:
+      id: "player-info"
+    timeout: 10000
+- assertNotVisible: "The stream stopped"
+# Out to the title page and back in: the episode resumes as the file at
+# the second it left (a resume mid-episode, as on the SHIELD).
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
+- takeScreenshot: office-06-title
+- repeat:
+    while:
+      notVisible:
+        id: "episode-5"
+        focused: true
+    times: 8
+    commands:
+      - pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 15000
+    optional: true
+- assertNotVisible: "The stream stopped"
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 10000
+- copyTextFrom:
+    id: "player-time"
+- evalScript: ${output.s3 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
+- assertTrue: ${output.s3 >= output.s2}
+- takeScreenshot: office-07-resumed
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "player-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Direct"
+    timeout: 20000
+- takeScreenshot: office-08-resumed-direct
+- pressKey: Back
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000

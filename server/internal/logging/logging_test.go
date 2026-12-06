@@ -21,6 +21,13 @@ func TestRedactCutsQueriesEmailsAndRowValues(t *testing.T) {
 	if got := Redact("digest sent to alice@example.org"); got != "digest sent to [email]" {
 		t.Errorf("email: %s", got)
 	}
+	if got := Redact("mail to bob.smith+tv@mail.example.co.uk failed"); got != "mail to [email] failed" {
+		t.Errorf("email with subdomains: %s", got)
+	}
+	// An app's release name keeps its version.
+	if got := Redact("release movienight-tv@2.2.3+1016"); got != "release movienight-tv@2.2.3+1016" {
+		t.Errorf("release name: %s", got)
+	}
 	if got := Redact(`duplicate key: Key (username)=(alice) already exists`); strings.Contains(got, "alice") {
 		t.Errorf("key values: %s", got)
 	}

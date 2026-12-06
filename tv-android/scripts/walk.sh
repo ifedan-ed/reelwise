@@ -72,6 +72,19 @@ booted() {
 booted || { echo "boot exit=1" > "$out/result.txt"; exit 0; }
 adb install -r "$apk" || { booted && adb install -r "$apk"; } || { echo "install exit=1" > "$out/result.txt"; exit 0; }
 adb logcat -c || true
+# Android 11's TV image keeps the keyboard the address field opened at
+# launch over the player and hands it the remote's keys, so every later
+# key press is lost. The flows enter nothing by keyboard on a test build
+# (the sign-in is a link), so the on-screen keyboards are switched off
+# there; Android 12 and later close it by themselves.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -le 30 ]; then
+  # The keyboard app itself is turned off: disabling only its input method
+  # does not hold, as the system brings its one keyboard straight back.
+  for pkg in $(adb shell pm list packages | tr -d '\r' | sed -n 's/^package://p' | grep -iE 'inputmethod|leanback\.ime|\.ime$'); do
+    echo "keyboard app off: $pkg"; adb shell pm disable-user --user 0 "$pkg" || true
+  done
+  adb shell settings put secure show_ime_with_hard_keyboard 0 || true
+fi
 : > "$out/result.txt"
 
 for flow in "$@"; do

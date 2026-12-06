@@ -101,13 +101,30 @@ Walked on the Android TV emulator by `mobile/.maestro/tv/native-see-all.yaml`
 | ![A list](tv/see-all-05-second-row.jpg) | ![My lists](tv/see-all-08-my-lists-past-20.jpg) |
 | A pinned list's row: See all opens the list | My lists past the 20th row, which had been the last |
 
+2.2.3 (2026-12-06) fixes The Office (US)'s first season on the NVIDIA
+SHIELD, which 2.2.2 stopped at once ("The stream stopped") where earlier
+builds, which got HLS, had played it. Those MKVs keep a 105 KB FLAC header
+(a seek table and 64 KB of padding after the stream info), and Media3
+passes all of it to the decoder as its setup data. Android 11's FLAC
+decoder (`OMX.google.flac.decoder`) has smaller input buffers, so MediaCodec
+refused the setup (`queueCSDInputBuffer failed w/ error -22`) before the
+first frame; Android 14's decoder grows its buffers to fit, so the
+Android 14 walks had played such files (Rain Man's header is 80 KB). The
+walk `office-flac` on the Android 11 emulator showed the same failure with
+2.2.2. The app now gives the decoder only the stream info, as Media3 does
+for a .flac file. Two safety nets came with it: a file the player fails on
+for any reason goes on as the server's HLS from the same second instead of
+being tried again, and every player error reaches the error reports
+(GlitchTip) with its code, the stream's mode and the codecs, so the next
+one is seen without a log from the TV.
+
 ### Google Play and the package name
 
 the owner chose (2026-11-28): the native app replaces the TV app under the same
 package, `com.example.movienight`, and `/tv` points at it. How it is set up
 is in [tv-android/README.md](https://github.com/ifedan-ed/reelwise/blob/main/tv-android/README.md#google-play). 2.1.5 is
 on Google Play's Android TV track, 2.2.0 in Google Play's review, and `/tv`
-serves the newest APK (2.2.2). The
+serves the newest APK (2.2.3). The
 options as they were weighed:
 
 The Play listing `com.example.movienight` has a TV form factor with the

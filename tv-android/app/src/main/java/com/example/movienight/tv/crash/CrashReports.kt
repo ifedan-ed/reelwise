@@ -34,8 +34,10 @@ private data class MethodsOut(@SerialName("error_reports") val errorReports: Err
  *
  * A crash is written to the app's private storage as it happens (no
  * network at that moment: the process is ending) and sent on the next
- * start. Only crashes go: the exception, its stack and the versions
- * (CrashEvent.kt), never the person, a token or an address's query.
+ * start. Besides crashes, the player's errors go (reportHandled, sent at
+ * once: player/PlaybackReport.kt). Only the exception, its stack, the
+ * versions and the stream's kind go (CrashEvent.kt), never the person, a
+ * token, a ticket or an address's query.
  */
 object CrashReports {
     private const val PREFS = "crash"
@@ -56,14 +58,30 @@ object CrashReports {
         }
     }
 
-    private fun record(context: Context, session: Session, e: Throwable) {
+    private fun record(context: Context, session: Session, e: Throwable) = write(context, session.server, e, CRASH)
+
+    /** Writes [e] down as an event to send, while reports are on for [server]. */
+    private fun write(context: Context, server: String, e: Throwable, caught: Caught) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (session.server.isEmpty() || prefs.getString(ON_FOR, null) != session.server) return
+        if (server.isEmpty() || prefs.getString(ON_FOR, null) != server) return
         val files = dir(context)
         if ((files.list()?.size ?: 0) >= MAX_WAITING) return // a crash loop: the first few say enough
         val id = UUID.randomUUID().toString().replace("-", "")
-        val event = crashEvent(e, id, System.currentTimeMillis() / 1000.0, release(), Build.VERSION.RELEASE ?: "", Build.MODEL ?: "")
+        val event = crashEvent(e, id, System.currentTimeMillis() / 1000.0, release(), Build.VERSION.RELEASE ?: "", Build.MODEL ?: "", caught)
         File(files, "$id.json").writeText(event.toString())
+    }
+
+    /**
+     * An error the app handled and went on from (a stream the player
+     * couldn't play): written down as a crash is, and sent at once rather
+     * than on the next start, since the app is still running. Quiet on
+     * every failure, as the rest.
+     */
+    suspend fun reportHandled(context: Context, api: Api, e: Throwable, caught: Caught) = withContext(Dispatchers.IO) {
+        val server = api.server
+        attempt { write(context.applicationContext, server, e, caught) }
+        attempt { sendWaiting(context.applicationContext, api, server) }
+        Unit
     }
 
     private fun release() = "movienight-tv@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
@@ -79,8 +97,17 @@ object CrashReports {
         val on = attempt { readJson<MethodsOut>(api.open("GET", server, "/api/v1/auth/methods", null)).errorReports.app }.getOrNull()
             ?: return@withContext // offline: decide next time
         prefs.edit().apply { if (on) putString(ON_FOR, server) else remove(ON_FOR) }.apply()
+        if (!on) { dir(context).listFiles().orEmpty().forEach { it.delete() }; return@withContext }
+        sendWaiting(context, api, server)
+    }
+
+    /** Sends the reports waiting, while reports are on for [server]. One
+     * sender at a time (the start's and a player error's), so none goes twice. */
+    @Synchronized
+    private fun sendWaiting(context: Context, api: Api, server: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (server.isEmpty() || prefs.getString(ON_FOR, null) != server) return
         val waiting = dir(context).listFiles().orEmpty().filter { it.name.endsWith(".json") }
-        if (!on) { waiting.forEach { it.delete() }; return@withContext }
         for (f in waiting) {
             val event = attempt { readJson<kotlinx.serialization.json.JsonObject>(f.readText()) }.getOrNull()
             if (event == null) { f.delete(); continue }

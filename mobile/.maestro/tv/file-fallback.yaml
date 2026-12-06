@@ -1,0 +1,104 @@
+# The player's fallback when a file played as it is fails, on the native
+# Android TV app (player/PlayerErrors.kt, afterError), against the live
+# server as a temporary test user of its own. Flow file-fallback of the
+# Android TV walkthrough workflow (.github/workflows/android-tv-walk.yml).
+#
+# A test build's movienight://e2e-break-file makes the next file played as
+# it is fail to load (its address swapped for one the media host answers
+# 404 to), as a file the TV can't open would. The player must report the
+# error (logcat: mn-play "player error ... converted", then mn-crash
+# "crash report sent: 200"; the event shows in the collector, tagged
+# kind=playback, after=converted), ask the server for HLS from the same
+# second and play on: the info screen says HLS, the time moves, and "The
+# stream stopped" never shows.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+# Android 11's emulator leaves its keyboard up after the address field;
+# over the player it takes the remote's keys.
+- hideKeyboard
+- openLink: "movienight://e2e-break-file"
+- openLink: "movienight://title/tv/2316"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
+- repeat:
+    while:
+      notVisible:
+        id: "episode-1"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Down
+- repeat:
+    while:
+      notVisible:
+        id: "episode-5"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 20000
+    optional: true
+- assertNotVisible: "The stream stopped"
+- takeScreenshot: fallback-01-playing
+- extendedWaitUntil:
+    notVisible:
+      id: "player-toggle"
+    timeout: 20000
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "player-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "HLS"
+    timeout: 20000
+- takeScreenshot: fallback-02-info-hls
+- pressKey: Back
+- extendedWaitUntil:
+    notVisible:
+      id: "player-info"
+    timeout: 10000
+# It plays: the time moves.
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 10000
+- copyTextFrom:
+    id: "player-time"
+- evalScript: ${output.f1 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 10000
+    optional: true
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 10000
+- copyTextFrom:
+    id: "player-time"
+- evalScript: ${output.f2 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
+- assertTrue: ${output.f2 > output.f1}
+- assertNotVisible: "The stream stopped"
+- takeScreenshot: fallback-03-plays-on
+- pressKey: Back
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
