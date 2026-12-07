@@ -60,7 +60,10 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
 - A title page with Resume or Play focused, Start over, Watchlist,
   Favorite, Add to list (the person's own lists with a check on those that
   have it, and New list), Request for a title no library has, a show's
-  seasons and episodes, More like this.
+  seasons and episodes, More like this. Request (a film's, a season's or an
+  episode's) is disabled while it is on its way ("Requesting…"); a request
+  Radarr or Sonarr refused shows on the title as "The last request failed:"
+  with their reason.
 - Back to a page lands where you left it: Home, Search, Movies, Shows, My
   lists, Profile and the title page keep the row, the card or button with
   the focus and the scroll (and Search its words, its key or result and
@@ -232,7 +235,7 @@ well above the phone's:
 | | Version codes |
 |---|---|
 | Phone (Expo app) | 1, 2, 3, ... (8 on production; 7 was the Expo TV bundle; 9 is the first fastlane APK) |
-| This app | 1001 and up (1007 on the TV track; 1008 is the first fastlane APK): `--tv-version-code` of the release script, above every TV build |
+| This app | 1001 and up (1008 is the first fastlane APK; 2.2.4 is 1018 as the APK at `/tv`, 1019 on `tv:production`): `--tv-version-code` of the release script, above every TV build |
 
 `--tv-play-track tv:internal` (or `tv:production`) puts the bundle on that
 track; `--play-status draft` leaves it for Play Console, `completed`

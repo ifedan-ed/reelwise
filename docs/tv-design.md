@@ -118,13 +118,21 @@ being tried again, and every player error reaches the error reports
 (GlitchTip) with its code, the stream's mode and the codecs, so the next
 one is seen without a log from the TV.
 
+2.2.4 (2026-12-07) goes with the server keeping a request first and
+handing it to Radarr or Sonarr after, so Request answers at once
+("Requested") even while they are slow. The TV app disables Request while
+a request is on its way ("Requesting…"), for a film, a season and an
+episode alike, so a second press can't send it again, and a request
+Radarr or Sonarr refused shows on the title as "The last request failed:"
+with their reason (the server's `request_error`).
+
 ### Google Play and the package name
 
 the owner chose (2026-11-28): the native app replaces the TV app under the same
 package, `com.example.movienight`, and `/tv` points at it. How it is set up
-is in [tv-android/README.md](https://github.com/ifedan-ed/reelwise/blob/main/tv-android/README.md#google-play). 2.1.5 is
-on Google Play's Android TV track, 2.2.0 in Google Play's review, and `/tv`
-serves the newest APK (2.2.3). The
+is in [tv-android/README.md](https://github.com/ifedan-ed/reelwise/blob/main/tv-android/README.md#google-play). 2.2.4 is
+on Google Play's Android TV production track, and `/tv` serves the same
+version's APK. The
 options as they were weighed:
 
 The Play listing `com.example.movienight` has a TV form factor with the
