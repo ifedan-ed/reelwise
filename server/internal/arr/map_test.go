@@ -17,10 +17,17 @@ func TestAnEmptyPullKeepsTheMapAndJustRequestedTitles(t *testing.T) {
 	f.Radarr.Have(603, false, true)
 	ctx := context.Background()
 	m := s.App.RW.Arr.Map
-	m.LibraryTTL = 0 // every read pulls again (in the background once a map exists)
+	m.LibraryTTL = 0 // every read pulls again (always in the background)
+	// No map yet: the page is served without statuses at once, and the
+	// pull it started lands for the next read.
+	if got := m.Get(ctx, []string{"movie:603"}); len(got) != 0 {
+		t.Fatalf("a read waited for the first pull: %v", got)
+	}
+	m.Settle()
 	if got := m.Get(ctx, []string{"movie:603"}); got["movie:603"].Status != arr.Requested {
 		t.Fatalf("first pull: %v", got)
 	}
+	m.Settle()
 	// A request made here, then Radarr answers with no films at all.
 	m.Put(ctx, "movie:604", arr.Media{ID: 77, Status: arr.Requested})
 	f.Radarr.Forget(603)
@@ -42,6 +49,7 @@ func TestTheQueueIsPulledOnItsOwn(t *testing.T) {
 	f.Sonarr.Have(1399, []int{2}, []int{1})
 	ctx := context.Background()
 	m := s.App.RW.Arr.Map
+	m.Pull(ctx)
 	if got := m.Get(ctx, []string{"tv:1399"})["tv:1399"]; got.Status != arr.Partial || got.Season(2) != arr.Requested {
 		t.Fatalf("%+v", got)
 	}

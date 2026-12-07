@@ -82,8 +82,16 @@ func TestRadarrAndSonarrStatusIsPulledOnceAndSharedByEveryPage(t *testing.T) {
 	f.Sonarr.Have(1399, []int{1, 2, 3}, []int{1, 2, 3})
 	f.Sonarr.Have(1400, []int{2}, []int{1})
 	ctx := context.Background()
+	keys := []string{"movie:603", "tv:1399", "tv:1400", "movie:1"}
+	// No map yet: the first page is served at once (without statuses
+	// unless the pull it starts is quicker than its read, as the fakes'
+	// are), and that one pull is what the later pages read.
+	if _, err := s.App.RW.State.Load(ctx, store.User{ID: 1}, keys); err != nil {
+		t.Fatal(err)
+	}
+	s.App.RW.Arr.Map.Settle()
 	for i := 0; i < 5; i++ {
-		st, err := s.App.RW.State.Load(ctx, store.User{ID: 1}, []string{"movie:603", "tv:1399", "tv:1400", "movie:1"})
+		st, err := s.App.RW.State.Load(ctx, store.User{ID: 1}, keys)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +108,7 @@ func TestRadarrAndSonarrStatusIsPulledOnceAndSharedByEveryPage(t *testing.T) {
 			t.Fatalf("1400: %+v, 1: %+v", part, none)
 		}
 	}
-	// One pull of each list and each queue for five pages.
+	// One pull of each list and each queue for six pages.
 	if n := f.Radarr.Count("GET /api/v3/movie"); n != 1 {
 		t.Fatalf("Radarr's films were read %d times for five pages", n)
 	}

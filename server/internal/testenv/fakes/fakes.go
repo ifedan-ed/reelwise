@@ -34,6 +34,10 @@ type Server struct {
 	calls     []string
 	overrides map[string]http.HandlerFunc
 	route     func(w http.ResponseWriter, r *http.Request)
+	// delay is how long every answer takes (Slow); release ends the waits
+	// under way when Slow(0) turns it off.
+	delay   time.Duration
+	release chan struct{}
 }
 
 func newServer(t testing.TB, route func(s *Server, w http.ResponseWriter, r *http.Request)) *Server {
@@ -47,7 +51,18 @@ func newServer(t testing.TB, route func(s *Server, w http.ResponseWriter, r *htt
 		if h == nil {
 			h = s.overrides[r.URL.Path]
 		}
+		delay, release := s.delay, s.release
 		s.mu.Unlock()
+		if delay > 0 {
+			// A busy service: the answer comes late, or never to a caller
+			// that gave up first.
+			select {
+			case <-time.After(delay):
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if h != nil {
 			h(w, r)
 			return
@@ -64,6 +79,18 @@ func (s *Server) Override(pattern string, h http.HandlerFunc) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.overrides[pattern] = h
+}
+
+// Slow makes every answer take d, as Radarr did with its disks saturated
+// by downloads (13 to 19 s a call). Slow(0) answers at once again, the
+// calls still waiting included.
+func (s *Server) Slow(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.release != nil {
+		close(s.release)
+	}
+	s.delay, s.release = d, make(chan struct{})
 }
 
 // Fail makes pattern answer status with an empty body.

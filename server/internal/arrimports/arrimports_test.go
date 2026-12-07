@@ -121,6 +121,10 @@ func (e *env) counts() (int, int) {
 // status is a title's state as its page reads it.
 func (e *env) status(t *testing.T, path string) map[string]any {
 	t.Helper()
+	// The page answers from the last known state and reads Radarr in the
+	// background: one look to start the read, then the one that shows it.
+	e.admin.Do(t, http.MethodGet, "/api/v1/title/"+path+"/status", nil)
+	e.s.App.RW.Settle()
 	r := e.admin.Do(t, http.MethodGet, "/api/v1/title/"+path+"/status", nil)
 	if r.StatusCode != 200 {
 		t.Fatal(r.Body)

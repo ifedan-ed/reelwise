@@ -40,7 +40,7 @@ func (r *Radarr) Enabled() bool { return r.enabled() }
 // never per page view.
 func (r *Radarr) Movies(ctx context.Context) ([]RadarrMovie, error) {
 	var out []RadarrMovie
-	return out, r.get(ctx, "/movie", nil, &out)
+	return out, r.getList(ctx, "/movie", &out)
 }
 
 // MovieByTMDB is Radarr's film with this TMDB id, as its raw resource (a

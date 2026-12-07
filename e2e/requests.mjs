@@ -6,6 +6,8 @@
 // requested from its season page and reads Requested, and a single episode
 // of another season is requested from its own row. A desktop (Chromium,
 // 1280 wide) and an iPhone (WebKit, 390 wide), each with its own titles.
+// With Radarr busy (15 s a call) a press is still answered at once, and a
+// request Radarr refuses says why on its title.
 // Run with E2E_SUITE=requests e2e/run.sh; E2E_SHOTS=<folder> keeps the
 // screenshots.
 import { createRequire } from "module";
@@ -146,6 +148,48 @@ async function run(name, browserType, device, film, show) {
     expect(await page.locator("#e4 button.ep-req").count() === 1, "episode 4 lost its Request");
     await page.locator("button.chip", { hasText: "Request season 1" }).waitFor({ timeout: 5000 });
     await shot(page, `${name}-6b-episode`, row);
+  });
+
+  // Radarr as busy as on 2026-12-07 (15 s a call, for this film only: the
+  // e2e server's fake): the press is answered at once and reads Requested,
+  // and the title page still opens at once. The hand-over goes on behind.
+  await step("with Radarr busy, Request answers at once and reads Requested", async () => {
+    const slow = film + 10;
+    const b = page.locator(`[data-poll='movie:${slow}']`);
+    await page.goto(`${BASE}/title/movie/${slow}`, { waitUntil: "domcontentloaded" });
+    await b.locator(".btn-request", { hasText: "Request" }).waitFor({ timeout: 10000 });
+    const started = Date.now();
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/api/v1/title/movie/${slow}/request`) && r.request().method() === "POST"),
+      b.locator(".btn-request").click(),
+    ]);
+    const took = Date.now() - started;
+    const body = await res.json();
+    expect(res.status() === 200 && body.state.request === "pending" && took < 2000, `answered ${res.status()} in ${took} ms: ${JSON.stringify(body)}`);
+    console.log(`    the press, Radarr answering in 15 s: ${took} ms`);
+    await b.locator(".btn-status", { hasText: "Requested" }).waitFor({ timeout: 2000 });
+    const again = Date.now();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await b.locator(".btn-status", { hasText: "Requested" }).waitFor({ timeout: 3000 });
+    console.log(`    the title page again, still Requested: ${Date.now() - again} ms`);
+    await shot(page, `${name}-8-busy`, b);
+  });
+
+  await step("a request Radarr refuses says why on the title, and can be asked for again", async () => {
+    const refused = film + 20;
+    const b = page.locator(`[data-poll='movie:${refused}']`);
+    await page.goto(`${BASE}/title/movie/${refused}`, { waitUntil: "domcontentloaded" });
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/api/v1/title/movie/${refused}/request`) && r.request().method() === "POST"),
+      b.locator(".btn-request", { hasText: "Request" }).click(),
+    ]);
+    expect((await res.json()).state.request === "pending", "not answered Requested");
+    // Handed over straight after; the refusal shows on the next look.
+    await page.waitForTimeout(1500);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await b.locator(".btn-note", { hasText: "The last request failed: Radarr: Folder is not writable by user abc" }).waitFor({ timeout: 5000 });
+    await b.locator(".btn-request", { hasText: "Request" }).waitFor({ timeout: 2000 });
+    await shot(page, `${name}-9-refused`, b);
   });
 
   await step("no horizontal scroll and no script errors", async () => {

@@ -50,6 +50,11 @@ func Start(t testing.TB, env testbase.Env) *Server {
 	}
 	s := httptest.NewServer(app.Handler)
 	t.Cleanup(s.Close)
+	// Run first (cleanups run last-registered first): the background work
+	// the routes started (requests handed over, status reads, map pulls)
+	// ends before the server, the fakes and the connections go, so none of
+	// it writes into the next test's emptied database or Valkey.
+	t.Cleanup(app.RW.Settle)
 	return &Server{Server: s, App: app, Pool: p, KV: k, Logs: logs}
 }
 

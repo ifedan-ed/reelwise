@@ -2,6 +2,8 @@
 
 A film or show that isn't in your library has a Request button. Reelwise adds a film to Radarr and a show to Sonarr, has them search for it, and follows it until it can be played. Reelwise keeps who asked for what itself; Radarr and Sonarr say how far each title is.
 
+A request never waits on Radarr or Sonarr. Pressing Request keeps it in Reelwise at once and the button says Requested; Reelwise hands it to Radarr or Sonarr straight after, in the background. When they are slow or down (a download burst saturating their disks makes every call take many seconds), it tries again after 30 seconds, then a minute, 2, 5, 15 and 30 minutes, then every hour, until they take it. Pressing again meanwhile, or asking for more seasons of the same show, adds to the same request. When Radarr or Sonarr refuses it (a folder it can't write, a show TheTVDB doesn't know), the title page says so in their words and offers Request again. Title pages, season pages and Home don't wait for them either: they show the last status Reelwise knows and read a fresh one in the background, which shows on the next look.
+
 ![How a request goes: Reelwise adds the title to Radarr or Sonarr, which send the release to the download client; Reelwise reads back the queue, their lists and their history, and scans its library after an import.](images/request-flow.svg)
 
 ## What people see
@@ -32,9 +34,9 @@ How the kinds of request fit together, all in Sonarr's own settings:
 | Single episodes of a show Sonarr doesn't have | Added with nothing monitored, then those episodes monitored and searched for. Nothing else of the show downloads by itself |
 | Seasons of a show Sonarr has | Those seasons monitored (which takes in all their episodes) and searched for |
 | Episodes of a show Sonarr has | Those episodes monitored and searched for |
-| An episode Sonarr wants already (its season is monitored, or it was asked for) or has the file of | Nothing: "Already requested", and no new request is kept |
+| An episode Sonarr wants already (its season is monitored, or it was asked for) or has the file of | Nothing, and no new request is kept |
 
-A show Sonarr has just added lists its episodes a few seconds later, once it has read them; a request for single episodes waits up to 20 seconds for that. Reelwise numbers episodes as TMDB does and Sonarr as TheTVDB does. They agree for nearly every show; an episode Sonarr doesn't list under that number is refused by name ("Sonarr: doesn't list S01E13 of this show; ask for the season instead"), and no episode is monitored.
+A show Sonarr has just added lists its episodes a few seconds later, once it has read them; a request for single episodes waits up to 20 seconds for that. Reelwise numbers episodes as TMDB does and Sonarr as TheTVDB does. They agree for nearly every show; an episode Sonarr doesn't list under that number is refused by name ("Sonarr: doesn't list S01E13 of this show; ask for the season instead", shown on the title), and no episode is monitored.
 
 On the Requests page an episode request names its episodes (S1 E3, E4) and opens its season page. It reads Available once every asked episode can be played here: the worker checks open episode requests every minute (the arr-imports job, after its scan and sync), against Reelwise's own libraries and Jellyfin's. A film or season request reads its title's status in Radarr or Sonarr, as before.
 
@@ -88,8 +90,8 @@ The website, the iPhone and Android apps and the TV app send requests the same w
 | `{"episodes": [{"season": 1, "episode": 3}]}` | Those episodes (TMDB's numbering, as the season page lists them) |
 | both | Both |
 
-The answer is `{"ok": true, "already": false, "state": {...}, "episodes": [{"season": 1, "episode": 3, "request": "pending"}]}`: `already` is true when Sonarr wanted or had everything asked for; `state` is the title's, as `GET .../status` gives it; `episodes` is there only when episodes were asked for, each with its status. Refusals come as `{"detail": "..."}`: 422 for an episode Sonarr doesn't list, 503 when Sonarr isn't set up, 403 on a kid's profile whose requests are off.
+The answer comes at once, before Radarr or Sonarr is asked: `{"ok": true, "already": false, "state": {...}, "episodes": [{"season": 1, "episode": 3, "request": "pending"}]}`. `already` is true for a film Radarr wants or has already; `state` is the title's, as `GET .../status` gives it, with `request` "pending" (Requested) from now on; `episodes` is there only when episodes were asked for, each with its status. Asking again before the request was handed over is one request. When Radarr or Sonarr later refuses it, `GET .../status` and the title page's `state` carry `request_error` (their words) and `request` is null again. Refusals that come at once are `{"detail": "..."}`: 503 when that service isn't set up, 403 on a kid's profile whose requests are off.
 
-`GET /api/v1/title/tv/{tmdb_id}/season/{n}` gives each episode a `request` (`pending`, `processing`, `available`, `approval` for a kid's ask waiting for a grown-up, or null), read from Sonarr live and shared by everyone for 5 seconds, and the season `can_request` (Sonarr is set up and this profile may ask). An episode with `in_library` false and `request` null can be requested.
+`GET /api/v1/title/tv/{tmdb_id}/season/{n}` gives each episode a `request` (`pending`, `processing`, `available`, `approval` for a kid's ask waiting for a grown-up, or null), read from Sonarr in the background and shared by everyone for 5 seconds (an episode asked for here and not handed over yet reads `pending`), and the season `can_request` (Sonarr is set up and this profile may ask). An episode with `in_library` false and `request` null can be requested.
 
 `GET /api/v1/requests` gives each request's `request_seasons` and `request_episodes` (left out when empty: the whole show, or a film). `GET /api/v1/approvals` gives each waiting kid's request its `seasons` and `episodes`.

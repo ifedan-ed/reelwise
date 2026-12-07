@@ -1827,9 +1827,12 @@ export interface paths {
         put?: never;
         /**
          * Request Title
-         * @description Add the title to Radarr (a film) or Sonarr (a show) and search for it,
-         *     kept as this profile's request. One they want already is not an error
-         *     (already): the button moves to its status. Shows can ask for some
+         * @description Keep the title as this profile's request and answer at once: it is
+         *     handed to Radarr (a film) or Sonarr (a show) in the background, tried
+         *     again until they take it, and the state reads "pending" meanwhile. A
+         *     refusal of theirs shows later as the state's request_error. Asking again
+         *     before it went is one request. A film Radarr wants or has already is not
+         *     an error (already): the button moves to its status. Shows can ask for some
          *     seasons, some single episodes (season and episode, as the season page
          *     numbers them), or both; neither is the whole show. A show Sonarr has
          *     gets those seasons and episodes added; an episode Sonarr wants or has
@@ -1890,8 +1893,9 @@ export interface paths {
         };
         /**
          * Get Status
-         * @description Fresh request and download state, for the polling request button. Radarr's or Sonarr's
-         *     answer is shared by every poller for a few seconds (one read per title per window).
+         * @description Request and download state, for the polling request button. Answered at once from the
+         *     last known state; Radarr or Sonarr is read in the background, at most once per title
+         *     every few seconds however many poll, and the next poll shows what it read.
          */
         get: operations["get_status_api_v1_title__media___tmdb_id__status_get"];
         put?: never;
@@ -2182,6 +2186,7 @@ export interface components {
             /** @enum {string|null} */
             request?: "pending" | "processing" | "partial" | "available" | "dry_run" | "approval" | null;
             request_episodes?: components["schemas"]["EpisodeMark"][];
+            request_error?: string;
             request_seasons?: number[];
             /** @enum {string|null} */
             request_status?: "requested" | "dry_run" | "declined" | "failed" | null;
@@ -3641,6 +3646,7 @@ export interface components {
             rating?: number | null;
             /** @enum {string|null} */
             request?: "pending" | "processing" | "partial" | "available" | "dry_run" | "approval" | null;
+            request_error?: string;
             requested_at?: string | null;
             /**
              * Format: int64
@@ -3765,6 +3771,11 @@ export interface components {
             replace?: string | null;
             /** Format: int64 */
             season?: number | null;
+            /**
+             * Format: double
+             * @description where the player will start, in seconds (0: from the beginning, as Start over); omitted, the resume point when the play resumes. The media service starts converting there
+             */
+            start_s?: number | null;
         } & {
             [key: string]: unknown;
         };

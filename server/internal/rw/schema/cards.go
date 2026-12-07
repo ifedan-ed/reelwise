@@ -49,10 +49,14 @@ type TitleState struct {
 	// still sent as null when there is none.
 	Progress    *Progress `json:"progress" required:"false"`
 	RequestedAt *string   `json:"requested_at" required:"false" nullable:"true"`
-	Watchlist   bool      `json:"watchlist" required:"false" default:"false"`
-	Watched     int       `json:"watched" required:"false" default:"0"`
-	Rating      *int      `json:"rating" required:"false" nullable:"true"`
-	Favorite    bool      `json:"favorite" required:"false" default:"false"`
+	// RequestError is why the title's latest request failed: Radarr's or
+	// Sonarr's refusal, in their words (title page and its status only;
+	// left out otherwise). The title can be requested again.
+	RequestError *string `json:"request_error,omitempty" required:"false"`
+	Watchlist    bool    `json:"watchlist" required:"false" default:"false"`
+	Watched      int     `json:"watched" required:"false" default:"0"`
+	Rating       *int    `json:"rating" required:"false" nullable:"true"`
+	Favorite     bool    `json:"favorite" required:"false" default:"false"`
 }
 
 // Card is a title as every grid and row shows it: its state (embedded, so

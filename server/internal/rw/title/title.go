@@ -18,6 +18,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"movienight/server/internal/arr"
 	"movienight/server/internal/cache"
 	"movienight/server/internal/clients"
 	"movienight/server/internal/episodes"
@@ -115,8 +116,9 @@ func (t *Title) register() {
 		})
 
 	huma.Register(a, op("get_status_api_v1_title__media___tmdb_id__status_get", http.MethodGet, "/status", "Get Status",
-		"Fresh request and download state, for the polling request button. Radarr's or Sonarr's\n"+
-			"answer is shared by every poller for a few seconds (one read per title per window)."),
+		"Request and download state, for the polling request button. Answered at once from the\n"+
+			"last known state; Radarr or Sonarr is read in the background, at most once per title\n"+
+			"every few seconds however many poll, and the next poll shows what it read."),
 		func(ctx context.Context, in *TitleIn) (*rw.Body[schema.TitleState], error) {
 			u, err := t.user(ctx)
 			if err != nil {
@@ -158,7 +160,7 @@ func (t *Title) register() {
 		})
 
 	huma.Register(a, op("request_title_api_v1_title__media___tmdb_id__request_post", http.MethodPost, "/request", "Request Title",
-		"Add the title to Radarr (a film) or Sonarr (a show) and search for it,\nkept as this profile's request. One they want already is not an error\n(already): the button moves to its status. Shows can ask for some\nseasons, some single episodes (season and episode, as the season page\nnumbers them), or both; neither is the whole show. A show Sonarr has\ngets those seasons and episodes added; an episode Sonarr wants or has\nalready is no new request."),
+		"Keep the title as this profile's request and answer at once: it is\nhanded to Radarr (a film) or Sonarr (a show) in the background, tried\nagain until they take it, and the state reads \"pending\" meanwhile. A\nrefusal of theirs shows later as the state's request_error. Asking again\nbefore it went is one request. A film Radarr wants or has already is not\nan error (already): the button moves to its status. Shows can ask for some\nseasons, some single episodes (season and episode, as the season page\nnumbers them), or both; neither is the whole show. A show Sonarr has\ngets those seasons and episodes added; an episode Sonarr wants or has\nalready is no new request."),
 		func(ctx context.Context, in *struct {
 			TitleIn
 			Body *schema.RequestIn `required:"false"`
@@ -178,13 +180,19 @@ func (t *Title) register() {
 			if err != nil {
 				return nil, t.d.Fail(ctx, err)
 			}
-			// Add wrote the new status into the shared map and forgot the
-			// live reads, so these reads are Radarr's or Sonarr's answer now.
+			// The request is kept: the state reads "pending" from it until
+			// Radarr or Sonarr has it (never waiting on them here).
 			state, err := t.liveState(ctx, u, in.Media, in.TMDBID)
 			if err != nil {
 				return nil, t.d.Fail(ctx, err)
 			}
 			out := schema.RequestOut{Ok: true, Already: res.Already, State: state}
+			if res.Queued && out.State.Request == nil && !out.State.InLibrary {
+				// Just kept: "Requested", whatever the hand-over already
+				// did meanwhile (a refusal shows on the next load).
+				s := arr.Requested
+				out.State.Request, out.State.RequestError = &s, nil
+			}
 			if res.DryRun {
 				s := "dry_run"
 				out.State.Request = &s

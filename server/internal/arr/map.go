@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -28,6 +29,11 @@ const QueueTTL = 20 * time.Second
 
 // lockTTL bounds a pull that died half way: another replica may pull after.
 const lockTTL = 2 * time.Minute
+
+// pullBound bounds one whole pull, inside lockTTL so the lock never lapses
+// while its holder is still writing. Pulls run in the background (nothing
+// waits for them), so this is room for a busy Radarr, not a page's wait.
+const pullBound = lockTTL - 15*time.Second
 
 // part is one of the two maps: its hash, the hash a pull fills before it
 // replaces the map in one step (so a page never reads half a pull), the
@@ -56,6 +62,8 @@ type Map struct {
 	// LibraryTTL and QueueTTL are the two maps' ages (the constants; a
 	// test sets 0 to pull on every read).
 	LibraryTTL, QueueTTL time.Duration
+	// pulls counts the background pulls under way (Settle waits).
+	pulls sync.WaitGroup
 }
 
 // NewMap makes the map.
@@ -66,18 +74,19 @@ func NewMap(kv valkey.Client, cl *clients.Set, log *slog.Logger) *Map {
 func (m *Map) enabled() bool { return m.clients.Radarr.Enabled() || m.clients.Sonarr.Enabled() }
 
 // Get is the status of the titles with these keys ("movie:603"); a title
-// neither has is left out. Either map older than its TTL is pulled again by
-// one replica: in the background when a map exists (this page is served
-// from the one before), now when there is none yet. Radarr, Sonarr or
-// Valkey trouble leaves cards without a status (logged): the page still
-// loads.
+// neither has is left out. Either map older than its TTL, or missing (a
+// Valkey restart: it keeps nothing on disk), is pulled again by one
+// replica, always in the background: the page is served from the map as it
+// is, and never waits on Radarr or Sonarr (a busy Radarr took 19 s to send
+// its list). With no map yet, cards show no status until the pull lands.
+// Radarr, Sonarr or Valkey trouble leaves cards without a status (logged):
+// the page still loads.
 func (m *Map) Get(ctx context.Context, keys []string) map[string]Media {
 	out := map[string]Media{}
 	if !m.enabled() || len(keys) == 0 {
 		return out
 	}
-	m.maybeRefresh(ctx, libraryPart, m.LibraryTTL, m.pullLibrary)
-	m.maybeRefresh(ctx, queuePart, m.QueueTTL, m.pullQueue)
+	m.maybeRefresh(ctx)
 	cmds := valkey.Commands{
 		m.kv.B().Hmget().Key(libraryPart.hash).Field(keys...).Build(),
 		m.kv.B().Hmget().Key(queuePart.hash).Field(keys...).Build(),
@@ -132,18 +141,54 @@ func withQueue(md Media, raw string) Media {
 	return md
 }
 
-func (m *Map) maybeRefresh(ctx context.Context, p part, ttl time.Duration, pull func(context.Context) (map[string]string, error)) {
-	at, err := m.kv.Do(ctx, m.kv.B().Get().Key(p.at).Build()).AsInt64()
-	missing := err != nil
-	if !missing && m.now().Sub(time.UnixMilli(at)) <= ttl {
+// maybeRefresh starts a background pull of each map older than its TTL
+// or never pulled. The pulls are detached from the page's context (a page
+// that gave up must not cancel them), each bounded by pullBound. The library
+// goes first: the queue's entries are keyed through it, so a queue pulled
+// beside a first library pull would find no titles to key them to.
+func (m *Map) maybeRefresh(ctx context.Context) {
+	stale := func(p part, ttl time.Duration) bool {
+		at, err := m.kv.Do(ctx, m.kv.B().Get().Key(p.at).Build()).AsInt64()
+		return err != nil || m.now().Sub(time.UnixMilli(at)) > ttl
+	}
+	lib, queue := stale(libraryPart, m.LibraryTTL), stale(queuePart, m.QueueTTL)
+	if !lib && !queue {
 		return
 	}
-	if missing {
-		m.refresh(ctx, p, pull)
-		return
-	}
-	go m.refresh(context.WithoutCancel(ctx), p, pull)
+	m.pulls.Add(1)
+	go func() {
+		defer m.pulls.Done()
+		bg := context.WithoutCancel(ctx)
+		pull := func(p part, fn func(context.Context) (map[string]string, error)) {
+			ctx, cancel := context.WithTimeout(bg, pullBound)
+			defer cancel()
+			m.refresh(ctx, p, fn)
+		}
+		if lib {
+			pull(libraryPart, m.pullLibrary)
+		}
+		if queue {
+			pull(queuePart, m.pullQueue)
+		}
+	}()
 }
+
+// Pull pulls both maps now and waits for them (the tests, after changing
+// what the fakes have; pages never call it). It waits for this replica's
+// background pulls first; one under way in another replica is not
+// repeated (Pull then returns at once).
+func (m *Map) Pull(ctx context.Context) {
+	if !m.enabled() {
+		return
+	}
+	m.Settle()
+	m.refresh(ctx, libraryPart, m.pullLibrary)
+	m.refresh(ctx, queuePart, m.pullQueue)
+}
+
+// Settle waits for the background pulls under way (a shutdown, and the
+// tests, so no pull writes after its caller is gone).
+func (m *Map) Settle() { m.pulls.Wait() }
 
 // refresh pulls one map, if no other replica is at it, into a new hash
 // renamed over the old one when complete.

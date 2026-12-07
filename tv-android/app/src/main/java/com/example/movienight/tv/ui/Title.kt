@@ -89,7 +89,10 @@ fun TitleScreen(s: Screen.Title) {
     }
     var state by remember(d) { mutableStateOf(d.state) }
     val scope = rememberCoroutineScope()
-    var note by remember { mutableStateOf<String?>(null) }
+    // A refused last request says why (it can be asked for again).
+    var note by remember(d) { mutableStateOf(d.state.requestError?.let { "The last request failed: $it" }) }
+    // A request on its way: the button waits, and more presses send nothing.
+    var requesting by remember { mutableStateOf(false) }
     var listsOpen by remember { mutableStateOf(false) }
     val listsFocus = remember { FocusRequester() }
 
@@ -171,17 +174,22 @@ fun TitleScreen(s: Screen.Title) {
                             // A film: Request. A show: Request all (its seasons one by
                             // one are under the season chips).
                             val ask = if (s.media == "tv") "Request all" else "Request"
-                            TvButton(status ?: if (canRequest) ask else "Not in the library", {
-                                if (status == null && canRequest) scope.launch {
-                                    try {
-                                        val res = api.post<RequestOut, JsonObject>("$base/request", JsonObject(emptyMap()))
-                                        state = res.state
-                                        note = when {
-                                            res.state.request == "approval" -> "Asked a grown-up"
-                                            res.already -> "Already requested"
-                                            else -> "Requested"
-                                        }
-                                    } catch (e: ApiError) { note = e.message }
+                            TvButton(status ?: if (requesting) "Requesting…" else if (canRequest) ask else "Not in the library", {
+                                if (status == null && canRequest && !requesting) {
+                                    requesting = true
+                                    scope.launch {
+                                        try {
+                                            // The server keeps the request and answers at once
+                                            // ("pending": Requested); Radarr or Sonarr gets it after.
+                                            val res = api.post<RequestOut, JsonObject>("$base/request", JsonObject(emptyMap()))
+                                            state = res.state
+                                            note = when {
+                                                res.state.request == "approval" -> "Asked a grown-up"
+                                                res.already -> "Already requested"
+                                                else -> "Requested"
+                                            }
+                                        } catch (e: ApiError) { note = e.message } finally { requesting = false }
+                                    }
                                 }
                             }, Modifier.focusRequester(playFocus).then(keepFocus("title-request")), icon = if (status == null && canRequest) "download" else "clock", accent = status == null && canRequest, tag = "title-request")
                         }
@@ -239,13 +247,16 @@ private fun Episodes(d: TitleDetail, startSeason: Int, focusEpisode: Int?) {
     // What was asked from this page, per episode, on top of what the season said.
     val asked = remember(d.key) { mutableStateMapOf<Pair<Int, Int>, String>() }
     var note by remember(season) { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
     val requestOf = { e: Episode -> asked[season to e.number] ?: e.request }
     val requestable = { e: Episode -> eps?.canRequest == true && !e.inLibrary && requestOf(e) == null }
     // A request (whole season, or one episode): what it asked is shown at
     // once as the server answered it (or Requested / Asked a grown-up).
     val send: (ShowRequestIn, List<Int>) -> Unit = { body, numbers ->
-        scope.launch {
-            try {
+        // One request at a time: presses while one is on its way send nothing.
+        if (!sending) {
+            sending = true
+            scope.launch { try {
                 val res = api.post<RequestOut, ShowRequestIn>("/api/v1/title/tv/${d.tmdbId}/request", body)
                 val fallback = if (res.state.request == "approval") "approval" else "pending"
                 numbers.forEach { n -> asked[season to n] = res.episodes.firstOrNull { it.season == season && it.episode == n }?.request ?: fallback }
@@ -254,7 +265,7 @@ private fun Episodes(d: TitleDetail, startSeason: Int, focusEpisode: Int?) {
                     res.already -> "Already requested"
                     else -> null
                 }
-            } catch (e: ApiError) { note = e.message }
+            } catch (e: ApiError) { note = e.message } finally { sending = false } }
         }
     }
     val focusEp = remember { FocusRequester() }

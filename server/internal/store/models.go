@@ -333,6 +333,10 @@ type Request struct {
 	Episodes       []byte
 	DoneAt         *time.Time
 	NotifiedAt     *time.Time
+	Pending        bool
+	Attempts       int32
+	NextTryAt      *time.Time
+	Error          *string
 }
 
 type RequestApproval struct {

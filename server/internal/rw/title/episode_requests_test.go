@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"testing"
 	"time"
 
@@ -63,7 +62,7 @@ func TestAnEpisodeRequestAddsTheShowWithOnlyThoseEpisodesWanted(t *testing.T) {
 	// request waits for them.
 	f.Sonarr.RefreshReads = 3
 	alice := s.Client("alice", true)
-	r := ok(t, alice, "POST", "/api/v1/title/tv/1399/request",
+	r := requested(t, s, alice, "/api/v1/title/tv/1399/request",
 		`{"episodes": [{"season": 1, "episode": 4}, {"season": 1, "episode": 3}, {"season": 1, "episode": 3}]}`)
 	if r["already"] != false || r["state"].(map[string]any)["request"] != "pending" {
 		t.Fatal(r)
@@ -112,12 +111,13 @@ func TestAnEpisodeRequestAddsTheShowWithOnlyThoseEpisodesWanted(t *testing.T) {
 		}
 	}
 
-	// Asking again for 1x3 is no new request; with 1x5 beside it, only 1x5
-	// is new, and only it is kept and searched for.
-	if again := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}]}`); again["already"] != true {
-		t.Fatal(again)
+	// Asking again for 1x3 is no new request (handed over, not kept); with
+	// 1x5 beside it, only 1x5 is new, and only it is kept and searched for.
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}]}`)
+	if got := keptEpisodes(t, s, 1399); len(got) != 1 {
+		t.Fatal(got)
 	}
-	ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}, {"season": 1, "episode": 5}]}`)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}, {"season": 1, "episode": 5}]}`)
 	if got := keptEpisodes(t, s, 1399); len(got) != 2 || got[1] != "[[1, 5]]" {
 		t.Fatal(got)
 	}
@@ -130,14 +130,15 @@ func TestAnEpisodeRequestAddsTheShowWithOnlyThoseEpisodesWanted(t *testing.T) {
 
 	// The season asked for after: monitored whole, and an episode of it
 	// asked for after that is no new request.
-	ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"seasons": [1]}`)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"seasons": [1]}`)
 	for e := 1; e <= 10; e++ {
 		if on, _ := f.Sonarr.Episode(1399, 1, e); !on {
 			t.Fatalf("1x%d not wanted after the season was asked for", e)
 		}
 	}
-	if again := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 9}]}`); again["already"] != true {
-		t.Fatal(again)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 9}]}`)
+	if got := keptEpisodes(t, s, 1399); len(got) != 3 {
+		t.Fatal("an episode of a season asked for was kept again", got)
 	}
 }
 
@@ -146,14 +147,12 @@ func TestAnEpisodeOfAShowSonarrHasIsMonitoredWithoutAddingIt(t *testing.T) {
 	f.Sonarr.Have(1399, nil, []int{1}) // season 1 here, nothing wanted
 	alice := s.Client("alice", true)
 	// 1x2 has its file: nothing to do, nothing kept, nothing searched.
-	if r := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 2}]}`); r["already"] != true {
-		t.Fatal(r)
-	}
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 2}]}`)
 	if len(f.Sonarr.Commands) != 0 || len(keptEpisodes(t, s, 1399)) != 0 {
 		t.Fatal(f.Sonarr.Commands)
 	}
 	// 2x1 isn't: monitored and searched for, the show not added again.
-	r := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 2, "episode": 1}]}`)
+	r := requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 2, "episode": 1}]}`)
 	if r["already"] != false || f.Sonarr.Count("POST /api/v3/series") != 0 {
 		t.Fatal(r, f.Sonarr.Calls())
 	}
@@ -170,7 +169,7 @@ func TestAnEpisodeOfAShowSonarrHasIsMonitoredWithoutAddingIt(t *testing.T) {
 	// Downloading shows per episode (the request forgot the season's
 	// live read, so this is Sonarr's answer now).
 	f.Sonarr.DownloadAfterSearch = true
-	ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 2, "episode": 7}]}`)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 2, "episode": 7}]}`)
 	st, _ = episodeStatuses(t, alice, 1399, 2)
 	if st[7] != "processing" || st[1] != "pending" || st[2] != nil {
 		t.Fatal(st)
@@ -180,14 +179,18 @@ func TestAnEpisodeOfAShowSonarrHasIsMonitoredWithoutAddingIt(t *testing.T) {
 func TestAnEpisodeSonarrDoesntListIsRefusedByName(t *testing.T) {
 	s, f := liveQuick(t)
 	f.Sonarr.Have(1399, nil, nil)
-	r := call(t, s.Client("alice", true), http.StatusUnprocessableEntity, "POST", "/api/v1/title/tv/1399/request",
+	alice := s.Client("alice", true)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request",
 		`{"episodes": [{"season": 1, "episode": 2}, {"season": 1, "episode": 30}]}`)
-	if r["detail"] != "Sonarr: doesn't list S01E30 of this show; ask for the season instead" {
-		t.Fatal(r)
+	st := ok(t, alice, "GET", "/api/v1/title/tv/1399/status")
+	if st["request_error"] != "Sonarr: doesn't list S01E30 of this show; ask for the season instead" {
+		t.Fatal(st)
 	}
-	// Nothing was monitored, nothing kept.
-	if on, _ := f.Sonarr.Episode(1399, 1, 2); on || len(keptEpisodes(t, s, 1399)) != 0 {
-		t.Fatal("a refused request changed something")
+	// Nothing was monitored; the request is kept as failed.
+	var status string
+	_ = s.Pool.QueryRow(context.Background(), `SELECT status FROM requests WHERE tmdb_id = 1399`).Scan(&status)
+	if on, _ := f.Sonarr.Episode(1399, 1, 2); on || status != "failed" {
+		t.Fatal("a refused request changed something", status)
 	}
 }
 
@@ -209,7 +212,7 @@ func TestAnEpisodeRequestInDryRunIsKeptAndNothingSent(t *testing.T) {
 func TestAnEpisodeRequestIsDoneOnceEveryEpisodePlays(t *testing.T) {
 	s, _ := liveQuick(t)
 	alice := s.Client("alice", true)
-	ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}, {"season": 1, "episode": 4}]}`)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}, {"season": 1, "episode": 4}]}`)
 	mediaStatus := func() any {
 		t.Helper()
 		items := ok(t, alice, "GET", "/api/v1/requests")["items"].([]any)
@@ -253,10 +256,10 @@ func TestAnEpisodeRequestIsDoneOnceEveryEpisodePlays(t *testing.T) {
 
 func TestTheShowsPageStillRequestsTheWholeShow(t *testing.T) {
 	s, f := liveQuick(t)
-	ok(t, s.Client("alice", true), "POST", "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}]}`)
+	requested(t, s, s.Client("alice", true), "/api/v1/title/tv/1399/request", `{"episodes": [{"season": 1, "episode": 3}]}`)
 	// "Request all" after: every season but the specials, and every one
 	// of their episodes, wanted.
-	ok(t, s.Client("alice", true), "POST", "/api/v1/title/tv/1399/request")
+	requested(t, s, s.Client("alice", true), "/api/v1/title/tv/1399/request")
 	for _, x := range f.Sonarr.Show(1399)["seasons"].([]any) {
 		season := x.(map[string]any)
 		if (season["seasonNumber"].(float64) > 0) != (season["monitored"] == true) {

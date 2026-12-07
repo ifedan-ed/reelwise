@@ -20,6 +20,7 @@ import (
 
 	"movienight/server/internal/airows"
 	"movienight/server/internal/arrimports"
+	"movienight/server/internal/arrqueue"
 	"movienight/server/internal/cache"
 	"movienight/server/internal/catalog"
 	"movienight/server/internal/clients"
@@ -59,10 +60,12 @@ type services struct {
 	libs    *libraries.Service
 	upNext  *upnext.Service
 	imports *arrimports.Watcher
-	images  *images.Filler
-	notify  *push.Notifier // nil while APNS_* are not set
-	q       *store.Queries
-	clients *clients.Set
+	// requests hands kept requests to Radarr and Sonarr (internal/arrqueue).
+	requests *arrqueue.Queue
+	images   *images.Filler
+	notify   *push.Notifier // nil while APNS_* are not set
+	q        *store.Queries
+	clients  *clients.Set
 }
 
 func build(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clients.Set, log *slog.Logger) *services {
@@ -71,19 +74,20 @@ func build(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clients
 	st := settings.New(q)
 	t := titles.New(q, func() titles.Fetcher { return cl.TMDB }, cfg.WatchRegion, log)
 	s := &services{
-		sync:    jfsync.New(pool, kv, cl, status.New(st, func() *clients.MDBList { return cl.MDBList }, log), c, cfg.JellyfinUserID, log),
-		ai:      airows.New(cfg, pool, kv, cl, t, log),
-		imdb:    imdb.New(pool, cl.Upstream(), imdb.URL),
-		catalog: catalog.New(cfg, pool, cl, log),
-		scores:  scoresFiller(cfg, pool, cl, st, log),
-		lists:   lists.New(pool, q, t, st, homecfg.New(q, st), log),
-		digests: digest.New(cfg, pool, cl, mail.New(cfg), log),
-		titles:  t,
-		libs:    rw.NewLibraries(cfg, pool, kv, cl, t, log),
-		upNext:  upnext.New(q, t, c, cl, cfg, log),
-		images:  imageFiller(cfg, q, st, cl, log),
-		q:       q,
-		clients: cl,
+		sync:     jfsync.New(pool, kv, cl, status.New(st, func() *clients.MDBList { return cl.MDBList }, log), c, cfg.JellyfinUserID, log),
+		ai:       airows.New(cfg, pool, kv, cl, t, log),
+		imdb:     imdb.New(pool, cl.Upstream(), imdb.URL),
+		catalog:  catalog.New(cfg, pool, cl, log),
+		scores:   scoresFiller(cfg, pool, cl, st, log),
+		lists:    lists.New(pool, q, t, st, homecfg.New(q, st), log),
+		digests:  digest.New(cfg, pool, cl, mail.New(cfg), log),
+		titles:   t,
+		libs:     rw.NewLibraries(cfg, pool, kv, cl, t, log),
+		upNext:   upnext.New(q, t, c, cl, cfg, log),
+		images:   imageFiller(cfg, q, st, cl, log),
+		requests: arrqueue.New(q, rw.NewArr(kv, cl, c, log), log),
+		q:        q,
+		clients:  cl,
 	}
 	// An import in Radarr or Sonarr sets going the same scan and sync as
 	// the media-scan and library jobs, each part only where it is set up.
@@ -165,6 +169,25 @@ func schedule(cfg *config.Config, s *services, log *slog.Logger) []jobs.Job {
 			}})
 	} else {
 		off("arr-imports", "neither Radarr nor Sonarr is set up, or there is no media library and no Jellyfin to refresh")
+	}
+	// Every minute: requests kept and not handed to Radarr or Sonarr yet
+	// (internal/arrqueue). The API that kept one hands it over at once;
+	// this takes up the rest: a Radarr that was down or too slow (each
+	// request waits its own growing time between tries), an API that
+	// restarted mid-try. Not caught up: the next minute's run is the
+	// catch-up.
+	if (cfg.Radarr.Enabled() || cfg.Sonarr.Enabled()) && !cfg.DryRun {
+		list = append(list, jobs.Job{Name: "requests", Schedule: jobs.Every{Interval: time.Minute, Offset: 25 * time.Second},
+			Run: func(ctx context.Context) error {
+				sum, err := s.requests.Run(ctx)
+				if sum.Did() {
+					log.InfoContext(ctx, "requests handed to Radarr/Sonarr", "delivered", sum.Delivered, "already", sum.Already,
+						"refused", sum.Refused, "retrying", sum.Retrying)
+				}
+				return err
+			}})
+	} else {
+		off("requests", "neither Radarr nor Sonarr is set up, or DRY_RUN is on")
 	}
 	if !cfg.JellyfinEnabled() {
 		off("plays, library", "Jellyfin is not set up")

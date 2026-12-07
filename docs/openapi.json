@@ -351,6 +351,9 @@
       },
       "type": "array"
      },
+     "request_error": {
+      "type": "string"
+     },
      "request_seasons": {
       "items": {
        "format": "int64",
@@ -5288,6 +5291,9 @@
        "string",
        "null"
       ]
+     },
+     "request_error": {
+      "type": "string"
      },
      "requested_at": {
       "type": [
@@ -11371,7 +11377,7 @@
   },
   "/api/v1/title/{media}/{tmdb_id}/request": {
    "post": {
-    "description": "Add the title to Radarr (a film) or Sonarr (a show) and search for it,\nkept as this profile's request. One they want already is not an error\n(already): the button moves to its status. Shows can ask for some\nseasons, some single episodes (season and episode, as the season page\nnumbers them), or both; neither is the whole show. A show Sonarr has\ngets those seasons and episodes added; an episode Sonarr wants or has\nalready is no new request.",
+    "description": "Keep the title as this profile's request and answer at once: it is\nhanded to Radarr (a film) or Sonarr (a show) in the background, tried\nagain until they take it, and the state reads \"pending\" meanwhile. A\nrefusal of theirs shows later as the state's request_error. Asking again\nbefore it went is one request. A film Radarr wants or has already is not\nan error (already): the button moves to its status. Shows can ask for some\nseasons, some single episodes (season and episode, as the season page\nnumbers them), or both; neither is the whole show. A show Sonarr has\ngets those seasons and episodes added; an episode Sonarr wants or has\nalready is no new request.",
     "operationId": "request_title_api_v1_title__media___tmdb_id__request_post",
     "parameters": [
      {
@@ -11561,7 +11567,7 @@
   },
   "/api/v1/title/{media}/{tmdb_id}/status": {
    "get": {
-    "description": "Fresh request and download state, for the polling request button. Radarr's or Sonarr's\nanswer is shared by every poller for a few seconds (one read per title per window).",
+    "description": "Request and download state, for the polling request button. Answered at once from the\nlast known state; Radarr or Sonarr is read in the background, at most once per title\nevery few seconds however many poll, and the next poll shows what it read.",
     "operationId": "get_status_api_v1_title__media___tmdb_id__status_get",
     "parameters": [
      {

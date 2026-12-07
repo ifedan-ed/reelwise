@@ -29,6 +29,9 @@ export function remember(c) {
     if (edits && edits[f] && now - edits[f] < LOCAL_WINS_MS) continue;
     next[f] = c[f];
   }
+  // Why the last request failed comes only with the title page's state,
+  // and only when it did: any other state with a request word clears it.
+  if ("request" in c && !(edits && edits.request && now - edits.request < LOCAL_WINS_MS)) next.request_error = c.request_error || null;
   states.set(c.key, next);
   return c;
 }

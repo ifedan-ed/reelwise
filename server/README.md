@@ -167,13 +167,26 @@ alike:
   available) from Radarr's and Sonarr's own lists and queues. Their lists
   sit in one Valkey hash and their queues in another, shared by all
   replicas; one replica at a time pulls the lists every 2 minutes and the
-  queues every 20 seconds, and a page reads only its own titles. A request
-  made here, or a title page's live read (shared for 5 seconds by everyone
-  polling it), updates its title at once, and a pull that brings no titles
-  never replaces the map. A season page reads its episodes' statuses from
-  Sonarr live, shared the same way. Who asked for what is Reelwise's
-  own: the `requests` table, written by `rw.Deps.Request`, with the asked
-  seasons and episodes (`internal/asked`).
+  queues every 20 seconds, always in the background, and a page reads only
+  its own titles. A request handed over, or a title's live read (shared for
+  5 seconds by everyone polling it), updates its title at once, and a pull
+  that brings no titles never replaces the map. A season page reads its
+  episodes' statuses from Sonarr the same way. No page waits on Radarr or
+  Sonarr: the live reads are stale-while-revalidate (`cache.Revalidate`),
+  so a page shows the last known state and the next one shows the new
+  read. Who asked for what is Reelwise's own: the `requests` table, written
+  by `rw.Deps.Request`, with the asked seasons and episodes
+  (`internal/asked`).
+- `internal/arrqueue` hands requests over. `rw.Deps.Request` keeps a
+  request as a pending row (one per profile and title: pressing again
+  merges into it) and answers at once; the API that kept it hands it to
+  `arr.Service.Add` straight after in the background (`Kick`), and the
+  worker's `requests` job, every minute, takes up whatever is still due. A
+  try is claimed in Postgres (`FOR UPDATE SKIP LOCKED`, held 3 minutes), so
+  replicas never hand one request over twice at once. Radarr's or Sonarr's
+  own 4xx refusal ends it as `failed` with their words (the title page's
+  `request_error`); anything else waits 30 s, 1, 2, 5, 15, 30 minutes,
+  then hourly, and is tried again.
 - `internal/arrimports` is the worker's `arr-imports` job, every minute:
   it reads Radarr's and Sonarr's history since the newest event it has
   seen (`/history/since`, a few hundred bytes when nothing happened), and
@@ -362,7 +375,7 @@ person joined.
 
 | Key | Written by | Read by |
 | --- | --- | --- |
-| `c:jf:*` | Cached Jellyfin answers: `c:jf:continue:<user id>` (Home's Up next, 60 s), a season's episodes | Dropped by whatever makes them stale. `c:jf:continue:<id>` by ticks (after the worker's marks), a recorded watch, a plays sync that added plays and plugin events. Every `c:jf:*` by a library sync |
+| `c:jf:*` | Cached Jellyfin answers: `c:jf:continue:<user id>` (Home's Up next, 60 s, the last kept 30 min and shown while read again in the background), a season's episodes | Dropped by whatever makes them stale. `c:jf:continue:<id>` by ticks (after the worker's marks), a recorded watch, a plays sync that added plays and plugin events. Every `c:jf:*` by a library sync |
 | `task:jf-plays`, `task:jf-plays:pending:<id>` | The webhook and the plugin, asking for a person's plays soon | The worker |
 | `task:jf-marks`, `task:jf-marks:items:<id>` | Episode ticks: item id to the latest played or unplayed | The worker, which marks them in Jellyfin |
 | `task:ai-rows`, `task:ai-rows:pending:<id>` | Home, when "Picked for you" is missing or stale | The worker, which rebuilds them. Home says "being made" meanwhile |
@@ -370,7 +383,7 @@ person joined.
 | `media:scan:<id>` | The worker, while a scan runs (state, files seen, to read, read) | The Libraries page |
 | `ai-rows:fail:<id>` | The worker, after a failed rebuild (back-off from 10 min, doubling to 6 h) | Home, which asks for nothing and says why |
 | `arr:library` (hash), `arr:queue` (hash), their `:at`, `:lock` and `:new` keys | `internal/arr` | Every card |
-| `c:arr-live:*` | `internal/arr`: one title read live from Radarr or Sonarr (5 s, a copy kept 10 min for when they don't answer) | The title page's polling button |
+| `c:arr-live:*`, `c:arr-eps:*` | `internal/arr`: one title, or one season's episodes, read from Radarr or Sonarr in the background (fresh 5 s, a copy kept 10 min) | The title page, its polling button, the season page |
 | `c:subs:search:*`, `subs:pick:*`, `subs:file:*` | `internal/subtitles`: a search's answer (an hour), each result's download address (an hour), a file's name and moviehash (a day) | The next search, the pick that follows it |
 | `lock:<kind>:<hash>`, `lock-wait:<kind>:<hash>` | `internal/lockout`: one count of wrong tries per account and kind (`password`, `password-known` per known device, `pin`, `tv-code`) and the time its wait ends; the key is a hash of the username or id, and lives a day from the last try | Every replica's sign-in, PIN check and TV code |
 | `rl:signin-checks:<hash>` | `internal/passwords`: password checks per network in the last minute (`SIGNIN_CHECKS_PER_MINUTE`) | Every replica's sign-in |

@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -47,6 +48,8 @@ type Cache struct {
 	flight singleflight.Group
 	log    *slog.Logger
 	now    func() time.Time
+	// bg counts the background fills Revalidate started (Settle waits).
+	bg sync.WaitGroup
 }
 
 // New makes the cache on the shared Valkey client.
@@ -130,6 +133,89 @@ func CachedOrCopy[T any](ctx context.Context, c *Cache, key string, o Options, f
 	}
 	return v, false, err
 }
+
+// Revalidate is a cached answer for a page that must not wait on a slow
+// upstream (Radarr or Sonarr under load, a busy Jellyfin): stale while
+// revalidate.
+//
+//   - fresh within TTL: returned as is (fresh true);
+//   - past TTL but kept (Options.Keep): the kept copy is returned at once
+//     (fresh false), and fn runs in the background to refresh it for the
+//     next caller;
+//   - nothing kept: fn runs in the background, and the caller waits for it
+//     at most wait (0: not at all). ok false when it is not done by then;
+//     the answer, when it comes, is stored for the next caller.
+//
+// fn runs once per key per replica at a time (singleflight), detached from
+// the caller's context and bounded by bound (0: its own deadlines only), so
+// a page that gave up never cancels a fill others will read. A failed fill
+// is logged and stores nothing: the kept copy, if any, stays.
+func Revalidate[T any](ctx context.Context, c *Cache, key string, o Options, wait, bound time.Duration,
+	fn func(context.Context) (T, error)) (v T, fresh, ok bool) {
+	raw, isFresh, rerr := c.read(ctx, key)
+	if rerr == nil && json.Unmarshal(raw, &v) == nil {
+		if isFresh {
+			return v, true, true
+		}
+		ok = true
+	}
+	done := c.background(ctx, key, o, bound, func(ctx context.Context) (any, error) { return fn(ctx) })
+	if ok || wait <= 0 {
+		return v, false, ok
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case r := <-done:
+		if r.Err == nil {
+			return r.Val.(T), true, true
+		}
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	var zero T
+	return zero, false, false
+}
+
+// background starts fn for key (or joins the one under way in this
+// replica) off the caller's context, stores a good answer and logs a
+// failure. The channel gets the result; nobody has to read it (it is
+// buffered).
+func (c *Cache) background(ctx context.Context, key string, o Options, bound time.Duration,
+	fn func(context.Context) (any, error)) <-chan singleflight.Result {
+	// Counted per caller, not per fill (singleflight runs one fill for
+	// many callers): each caller's count ends when its result arrives.
+	c.bg.Add(1)
+	in := c.flight.DoChan(key, func() (any, error) {
+		ctx := context.WithoutCancel(ctx)
+		if bound > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, bound)
+			defer cancel()
+		}
+		v, err := fn(ctx)
+		if err != nil {
+			c.log.WarnContext(ctx, "background refresh failed; the kept copy stays", "key", key, "err", err)
+			return nil, err
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		c.store(ctx, key, raw, o)
+		return v, nil
+	})
+	out := make(chan singleflight.Result, 1)
+	go func() {
+		defer c.bg.Done()
+		out <- <-in
+	}()
+	return out
+}
+
+// Settle waits for the background fills Revalidate started (a shutdown,
+// and the tests, so no fill writes after its caller is gone).
+func (c *Cache) Settle() { c.bg.Wait() }
 
 // fill runs fn once per key in this replica at a time and stores a good
 // answer. Valkey trouble while storing is logged, not returned: the answer

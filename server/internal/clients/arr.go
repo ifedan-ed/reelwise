@@ -48,10 +48,21 @@ func newArrAPI(name string, c *http.Client, base, apiKey string) arrAPI {
 
 func (a *arrAPI) enabled() bool { return a.base != "" && a.apiKey != "" }
 
+// ListTimeout bounds the read of a whole library (Radarr's /movie, Sonarr's
+// /series): several megabytes that a busy Radarr (its disks saturated by
+// downloads) took 19 s to send. Only the shared status map reads them, in
+// the background, so a longer wait than DefaultTimeout holds up no page.
+const ListTimeout = 90 * time.Second
+
 // call sends one request and decodes a 2xx answer into out (nil: ignore
 // the body). found is false for a 404, which is not an error: "no such
 // movie" is an answer.
 func (a *arrAPI) call(ctx context.Context, method, path string, q url.Values, body, out any) (found bool, err error) {
+	return a.callWithin(ctx, 0, method, path, q, body, out)
+}
+
+// callWithin is call bounded by timeout (0: DefaultTimeout).
+func (a *arrAPI) callWithin(ctx context.Context, timeout time.Duration, method, path string, q url.Values, body, out any) (found bool, err error) {
 	if !a.enabled() {
 		return false, &ArrError{Service: a.name, Status: http.StatusServiceUnavailable, Msg: "isn't set up on this install"}
 	}
@@ -81,7 +92,7 @@ func (a *arrAPI) call(ctx context.Context, method, path string, q url.Values, bo
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := do(ctx, a.http, req, 0, maxBody)
+	resp, err := do(ctx, a.http, req, timeout, maxBody)
 	if err != nil {
 		return false, &ArrError{Service: a.name, Status: http.StatusBadGateway, Msg: "didn't answer (" + err.Error() + ")"}
 	}
@@ -102,6 +113,15 @@ func (a *arrAPI) call(ctx context.Context, method, path string, q url.Values, bo
 // get is call for a read that must find something: a 404 is an error.
 func (a *arrAPI) get(ctx context.Context, path string, q url.Values, out any) error {
 	found, err := a.call(ctx, http.MethodGet, path, q, nil, out)
+	if err == nil && !found {
+		return &ArrError{Service: a.name, Status: http.StatusBadGateway, Msg: path + " wasn't found (is this the v3 API?)"}
+	}
+	return err
+}
+
+// getList is get for a whole library (ListTimeout).
+func (a *arrAPI) getList(ctx context.Context, path string, out any) error {
+	found, err := a.callWithin(ctx, ListTimeout, http.MethodGet, path, nil, nil, out)
 	if err == nil && !found {
 		return &ArrError{Service: a.name, Status: http.StatusBadGateway, Msg: path + " wasn't found (is this the v3 API?)"}
 	}

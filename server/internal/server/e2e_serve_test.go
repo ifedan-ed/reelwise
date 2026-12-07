@@ -93,6 +93,10 @@ func seedRequests(f *testenv.Fakes) {
 	// The fake Jellyfin lists a film as soon as Radarr has its file, as a
 	// real one watching its folders does.
 	f.Radarr.OnImport = f.Jellyfin.AddFilm
+	// Films 560 and 561 meet a Radarr as busy as on 2026-12-07 (15 s a
+	// call); 570 and 571 one that refuses them (e2e/requests.mjs).
+	f.Radarr.SlowFor = map[int]time.Duration{560: 15 * time.Second, 561: 15 * time.Second}
+	f.Radarr.Refuse = map[int]string{570: "Folder is not writable by user abc", 571: "Folder is not writable by user abc"}
 }
 
 // watchImports runs the worker's arr-imports job (package arrimports) every

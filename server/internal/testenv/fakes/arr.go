@@ -229,6 +229,12 @@ type Radarr struct {
 	// fake Jellyfin list it then, as a real Jellyfin watching its folders
 	// picks up the file Radarr moved in.
 	OnImport func(tmdbID int)
+	// SlowFor makes every call naming one of these TMDB ids (its tmdbId
+	// query: the film's read and lookup) take that long, the rest of the
+	// fake answering meanwhile; Refuse makes adding one of them fail with
+	// that validation message (a 400). Set before the fake is used.
+	SlowFor map[int]time.Duration
+	Refuse  map[int]string
 }
 
 // NewRadarr starts it, with nothing in its library.
@@ -328,6 +334,14 @@ func (r *Radarr) route(w http.ResponseWriter, req *http.Request) {
 	if !r.authorised(w, req) {
 		return
 	}
+	if id, err := strconv.Atoi(req.URL.Query().Get("tmdbId")); err == nil && r.SlowFor[id] > 0 {
+		// Before the lock: only this film's calls wait.
+		select {
+		case <-time.After(r.SlowFor[id]):
+		case <-req.Context().Done():
+			return
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tick()
@@ -361,6 +375,10 @@ func (r *Radarr) route(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		tmdb, _ := body["tmdbId"].(float64)
+		if msg, ok := r.Refuse[int(tmdb)]; ok {
+			refuse(w, "Path", msg)
+			return
+		}
 		if r.Movies[int(tmdb)] != nil {
 			refuse(w, "TmdbId", "This movie has already been added")
 			return

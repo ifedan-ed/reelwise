@@ -10,6 +10,44 @@ import (
 	"time"
 )
 
+const claimRequest = `-- name: ClaimRequest :one
+UPDATE requests r SET attempts = r.attempts + 1, next_try_at = now() + make_interval(secs => $1::integer)
+WHERE r.id = (SELECT q.id FROM requests q WHERE q.pending AND q.next_try_at <= now()
+              ORDER BY q.next_try_at, q.id LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING r.id, r.user_id, r.media_type, r.tmdb_id, r.seasons, r.episodes, r.attempts, r.created_at
+`
+
+type ClaimRequestRow struct {
+	ID        int32
+	UserID    int32
+	MediaType string
+	TmdbID    int32
+	Seasons   []int32
+	Episodes  []byte
+	Attempts  int32
+	CreatedAt time.Time
+}
+
+// ClaimRequest takes the pending request due first, if any, for one try:
+// counted, and pushed lease_s seconds ahead, so no other API replica or
+// worker takes it meanwhile, and a try that died (a restart) is taken up
+// again after. SKIP LOCKED: two claimers at once take two rows.
+func (q *Queries) ClaimRequest(ctx context.Context, leaseS int32) (ClaimRequestRow, error) {
+	row := q.db.QueryRow(ctx, claimRequest, leaseS)
+	var i ClaimRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.MediaType,
+		&i.TmdbID,
+		&i.Seasons,
+		&i.Episodes,
+		&i.Attempts,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const importSeerrRequest = `-- name: ImportSeerrRequest :one
 INSERT INTO requests (user_id, media_type, tmdb_id, seasons, status, seerr_request_id, created_at)
 VALUES ($1, $2, $3, $4::integer[], $5, $6, $7)
@@ -46,26 +84,6 @@ func (q *Queries) ImportSeerrRequest(ctx context.Context, arg ImportSeerrRequest
 	return inserted, err
 }
 
-const latestRequestAt = `-- name: LatestRequestAt :one
-SELECT created_at FROM requests
-WHERE media_type = $1 AND tmdb_id = $2 AND status <> 'dry_run'
-ORDER BY created_at DESC LIMIT 1
-`
-
-type LatestRequestAtParams struct {
-	MediaType string
-	TmdbID    int32
-}
-
-// LatestRequestAt is when a title was last asked for here, by anyone (the
-// title page's "requested on"); no row when never.
-func (q *Queries) LatestRequestAt(ctx context.Context, arg LatestRequestAtParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, latestRequestAt, arg.MediaType, arg.TmdbID)
-	var created_at time.Time
-	err := row.Scan(&created_at)
-	return created_at, err
-}
-
 const markRequestsDone = `-- name: MarkRequestsDone :exec
 UPDATE requests SET done_at = now() WHERE id = ANY($1::integer[]) AND done_at IS NULL
 `
@@ -77,7 +95,7 @@ func (q *Queries) MarkRequestsDone(ctx context.Context, ids []int32) error {
 
 const openEpisodeRequests = `-- name: OpenEpisodeRequests :many
 SELECT id, tmdb_id, episodes FROM requests
-WHERE done_at IS NULL AND episodes <> '[]'::jsonb AND status = 'requested'
+WHERE done_at IS NULL AND episodes <> '[]'::jsonb AND status = 'requested' AND NOT pending
   AND media_type = 'tv' AND created_at > now() - interval '60 days'
 ORDER BY created_at
 LIMIT 500
@@ -111,6 +129,194 @@ func (q *Queries) OpenEpisodeRequests(ctx context.Context) ([]OpenEpisodeRequest
 		return nil, err
 	}
 	return items, nil
+}
+
+const pendingAsks = `-- name: PendingAsks :many
+SELECT seasons, episodes FROM requests WHERE media_type = 'tv' AND tmdb_id = $1 AND pending
+`
+
+type PendingAsksRow struct {
+	Seasons  []int32
+	Episodes []byte
+}
+
+// PendingAsks is what of a show the requests waiting to be handed over ask
+// for (the show and season pages read "Requested" from them).
+func (q *Queries) PendingAsks(ctx context.Context, tmdbID int32) ([]PendingAsksRow, error) {
+	rows, err := q.db.Query(ctx, pendingAsks, tmdbID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingAsksRow
+	for rows.Next() {
+		var i PendingAsksRow
+		if err := rows.Scan(&i.Seasons, &i.Episodes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingCount = `-- name: PendingCount :one
+SELECT count(*)::integer FROM requests WHERE pending
+`
+
+// PendingCount is how many requests wait to be handed over (the worker's
+// log, the tests).
+func (q *Queries) PendingCount(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, pendingCount)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const queueRequest = `-- name: QueueRequest :one
+
+INSERT INTO requests AS a (user_id, approved_by, media_type, tmdb_id, seasons, episodes, status, pending, next_try_at)
+VALUES ($1, $2, $3, $4, $5::integer[], $6::jsonb, 'requested', true, now())
+ON CONFLICT (user_id, media_type, tmdb_id) WHERE pending DO UPDATE SET
+    approved_by = coalesce(a.approved_by, EXCLUDED.approved_by),
+    seasons = CASE
+        WHEN (cardinality(a.seasons) = 0 AND a.episodes = '[]'::jsonb)
+          OR (cardinality(EXCLUDED.seasons) = 0 AND EXCLUDED.episodes = '[]'::jsonb) THEN '{}'::integer[]
+        ELSE ARRAY(SELECT DISTINCT n FROM unnest(a.seasons || EXCLUDED.seasons) n ORDER BY n) END,
+    episodes = CASE
+        WHEN (cardinality(a.seasons) = 0 AND a.episodes = '[]'::jsonb)
+          OR (cardinality(EXCLUDED.seasons) = 0 AND EXCLUDED.episodes = '[]'::jsonb) THEN '[]'::jsonb
+        ELSE (SELECT coalesce(jsonb_agg(e ORDER BY (e->>0)::int, (e->>1)::int), '[]'::jsonb)
+              FROM (SELECT DISTINCT e FROM jsonb_array_elements(a.episodes || EXCLUDED.episodes) e) u) END
+RETURNING id
+`
+
+type QueueRequestParams struct {
+	UserID     int32
+	ApprovedBy *int32
+	MediaType  string
+	TmdbID     int32
+	Seasons    []int32
+	Episodes   []byte
+}
+
+// ---- The request queue (migration 0038, internal/arrqueue) ----
+// QueueRequest keeps a request to hand to Radarr or Sonarr (pending, due
+// now). Pressing Request again for a title that the profile's pending
+// request is for merges into it (AddApproval's rule): the whole show when either
+// ask was the whole show (no seasons and no episodes), else the seasons
+// and the episodes of both; it keeps its date, its tries and when it is
+// tried next (a press does not hurry a Radarr that is down).
+func (q *Queries) QueueRequest(ctx context.Context, arg QueueRequestParams) (int32, error) {
+	row := q.db.QueryRow(ctx, queueRequest,
+		arg.UserID,
+		arg.ApprovedBy,
+		arg.MediaType,
+		arg.TmdbID,
+		arg.Seasons,
+		arg.Episodes,
+	)
+	var id int32
+	err := row.Scan(&id)
+	return id, err
+}
+
+const requestDelivered = `-- name: RequestDelivered :execrows
+
+UPDATE requests SET pending = false, next_try_at = NULL, error = NULL, episodes = $1::jsonb
+WHERE id = $2 AND pending AND seasons = $3::integer[] AND episodes = $4::jsonb
+`
+
+type RequestDeliveredParams struct {
+	Kept     []byte
+	ID       int32
+	Seasons  []int32
+	Episodes []byte
+}
+
+// The ends of a try. Each names the ask it handed over (seasons and
+// episodes as claimed): a press merged into the row meanwhile changes it,
+// no row is touched, and the row is tried again soon for the new ask.
+// RequestDelivered: Radarr or Sonarr took it. episodes becomes the asked
+// episodes it did not want yet (nobody's new request otherwise).
+func (q *Queries) RequestDelivered(ctx context.Context, arg RequestDeliveredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestDelivered,
+		arg.Kept,
+		arg.ID,
+		arg.Seasons,
+		arg.Episodes,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const requestDropped = `-- name: RequestDropped :execrows
+DELETE FROM requests
+WHERE id = $1 AND pending AND seasons = $2::integer[] AND episodes = $3::jsonb
+`
+
+type RequestDroppedParams struct {
+	ID       int32
+	Seasons  []int32
+	Episodes []byte
+}
+
+// RequestDropped: they had everything asked for already, on the first
+// try: nobody's new request, so not kept (as a request answered "already"
+// never was).
+func (q *Queries) RequestDropped(ctx context.Context, arg RequestDroppedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestDropped, arg.ID, arg.Seasons, arg.Episodes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const requestRefused = `-- name: RequestRefused :execrows
+UPDATE requests SET pending = false, next_try_at = NULL, status = 'failed', error = $1
+WHERE id = $2 AND pending AND seasons = $3::integer[] AND episodes = $4::jsonb
+`
+
+type RequestRefusedParams struct {
+	Error    *string
+	ID       int32
+	Seasons  []int32
+	Episodes []byte
+}
+
+// RequestRefused: they refused it for good; the title page shows why.
+func (q *Queries) RequestRefused(ctx context.Context, arg RequestRefusedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestRefused,
+		arg.Error,
+		arg.ID,
+		arg.Seasons,
+		arg.Episodes,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const requestRetry = `-- name: RequestRetry :exec
+UPDATE requests SET next_try_at = $1, error = $2 WHERE id = $3 AND pending
+`
+
+type RequestRetryParams struct {
+	NextTryAt *time.Time
+	Error     *string
+	ID        int32
+}
+
+// RequestRetry: tried again at next_try_at (a failed try's wait, or now
+// for an ask that changed under a try).
+func (q *Queries) RequestRetry(ctx context.Context, arg RequestRetryParams) error {
+	_, err := q.db.Exec(ctx, requestRetry, arg.NextTryAt, arg.Error, arg.ID)
+	return err
 }
 
 const requestsCount = `-- name: RequestsCount :one
@@ -224,4 +430,40 @@ func (q *Queries) SeerrUserMap(ctx context.Context) ([]SeerrUserMap, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const titleRequest = `-- name: TitleRequest :one
+SELECT r.created_at, r.status, r.error,
+       EXISTS (SELECT 1 FROM requests p WHERE p.media_type = r.media_type AND p.tmdb_id = r.tmdb_id AND p.pending)::boolean AS pending
+FROM requests r
+WHERE r.media_type = $1 AND r.tmdb_id = $2 AND r.status <> 'dry_run'
+ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+`
+
+type TitleRequestParams struct {
+	MediaType string
+	TmdbID    int32
+}
+
+type TitleRequestRow struct {
+	CreatedAt time.Time
+	Status    string
+	Error     *string
+	Pending   bool
+}
+
+// TitleRequest is a title's latest request here (by anyone; not DRY_RUN's)
+// and whether one waits to be handed over: the title page's "requested
+// on", its "Requested" before Radarr or Sonarr has it, and why the latest
+// failed. No row when never asked for.
+func (q *Queries) TitleRequest(ctx context.Context, arg TitleRequestParams) (TitleRequestRow, error) {
+	row := q.db.QueryRow(ctx, titleRequest, arg.MediaType, arg.TmdbID)
+	var i TitleRequestRow
+	err := row.Scan(
+		&i.CreatedAt,
+		&i.Status,
+		&i.Error,
+		&i.Pending,
+	)
+	return i, err
 }

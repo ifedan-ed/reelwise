@@ -437,6 +437,7 @@ func TestKidsRequestsAreOffOrWaitForAParent(t *testing.T) {
 	}
 	r = c.Do(t, "POST", fmt.Sprintf("/api/v1/approvals/%d", waiting.Items[0].ID), `{"approve":true}`)
 	ok(t, r, 200)
+	f.s.App.RW.Settle() // handed to Radarr in the background
 	// Approved: Radarr has it, and the request is kept as the kid's, with
 	// the parent who approved it.
 	_ = f.s.Pool.QueryRow(context.Background(), `SELECT count(*) FROM requests
@@ -513,6 +514,7 @@ func TestAKidsEpisodeRequestWaitsAndGoesToSonarrWhenApproved(t *testing.T) {
 		t.Fatalf("%+v", waiting)
 	}
 	ok(t, c.Do(t, "POST", fmt.Sprintf("/api/v1/approvals/%d", waiting.Items[0].ID), `{"approve":true}`), 200)
+	f.s.App.RW.Settle() // handed to Sonarr in the background
 	// Approved: those two episodes, and only they, are wanted in Sonarr,
 	// and the request is the kid's, with who approved it.
 	for e := 1; e <= 10; e++ {

@@ -38,6 +38,7 @@ import (
 	"movienight/server/internal/api"
 	"movienight/server/internal/apierr"
 	"movienight/server/internal/arr"
+	"movienight/server/internal/arrqueue"
 	"movienight/server/internal/auth"
 	"movienight/server/internal/cache"
 	"movienight/server/internal/clients"
@@ -79,7 +80,10 @@ type Deps struct {
 	State   *userstate.Service
 	// Arr adds requests to Radarr and Sonarr and reads how far titles are
 	// (its Map is the one State reads for every card).
-	Arr      *arr.Service
+	Arr *arr.Service
+	// Requests keeps requests and hands them to Arr in the background
+	// (internal/arrqueue): asking never waits on Radarr or Sonarr.
+	Requests *arrqueue.Queue
 	Settings *settings.Service
 	Log      *slog.Logger
 	API      *api.API
@@ -116,15 +120,16 @@ func NewDeps(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clien
 	q := store.New(pool)
 	t := titles.New(q, func() titles.Fetcher { return cl.TMDB }, cfg.WatchRegion, log)
 	c := cache.New(kv, log)
-	arrMap := arr.NewMap(kv, cl, log)
+	arrs := NewArr(kv, cl, c, log)
 	d := &Deps{
 		Cfg: cfg, Pool: pool, Q: q, KV: kv, Clients: cl, Log: log, API: a, Keys: keys,
 		Cache:    c,
 		Titles:   t,
-		State:    userstate.New(q, cfg, arrMap, t, log),
-		Arr:      arr.New(arrMap, cl, c, tvdbOf(c, cl), log),
+		State:    userstate.New(q, cfg, arrs.Map, t, log),
+		Arr:      arrs,
 		Settings: settings.New(q),
 	}
+	d.Requests = arrqueue.New(q, d.Arr, log)
 	d.Status = status.New(d.Settings, func() *clients.MDBList { return cl.MDBList }, log)
 	d.SubPrefs = subprefs.New(d.Settings)
 	d.History = history.New(q, d.Settings)
@@ -149,6 +154,12 @@ func NewDeps(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clien
 	d.AIRows = airows.New(cfg, pool, kv, cl, d.Titles, log)
 	d.Digests = digest.New(cfg, pool, cl, mail.New(cfg), log)
 	return d
+}
+
+// NewArr builds the Radarr/Sonarr service (with its shared status map) the
+// API and the worker share: the worker hands requests over with it too.
+func NewArr(kv valkey.Client, cl *clients.Set, c *cache.Cache, log *slog.Logger) *arr.Service {
+	return arr.New(arr.NewMap(kv, cl, log), cl, c, tvdbOf(c, cl), log)
 }
 
 // tvdbOf reads a show's TheTVDB id from TMDB's details (cached: the title
@@ -177,6 +188,15 @@ func NewLibraries(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *
 	}
 	return libraries.New(pool, kv, media, func() libraries.Finder { return cl.TMDB },
 		func() *clients.Meili { return cl.Meili }, t, log)
+}
+
+// Settle waits for the background work the routes started: requests being
+// handed to Radarr or Sonarr, status reads and map pulls (a shutdown, and
+// the tests, so none of it writes after its caller is gone).
+func (d *Deps) Settle() {
+	d.Requests.Settle()
+	d.Arr.Map.Settle()
+	d.Cache.Settle()
 }
 
 // Huma is the API to register operations on.

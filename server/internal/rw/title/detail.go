@@ -32,11 +32,14 @@ func (t *Title) live(ctx context.Context, media string, id int) (arr.Media, bool
 	return t.d.Arr.Live(ctx, media, id)
 }
 
-// withArr folds the live status and the title's latest request into the
-// state the request button reads.
+// withArr folds the status and the title's latest request into the state
+// the request button reads: Radarr's or Sonarr's word (arr.Service.Live),
+// else "Requested" while a request kept here waits to be handed to them
+// (internal/arrqueue), and why the latest request failed when it was
+// refused.
 func (t *Title) withArr(ctx context.Context, st schema.TitleState, md arr.Media, found bool, media string, id int) (schema.TitleState, error) {
-	// The live read wins over the shared map's (up to a couple of minutes
-	// old); "neither has it" too, once that kind can be requested here.
+	// Live's word wins over the cards' (up to a couple of minutes old);
+	// "neither has it" too, once that kind can be requested here.
 	if found || t.d.Arr.Ready(media) {
 		var status *string
 		if md.Status != "" {
@@ -46,15 +49,24 @@ func (t *Title) withArr(ctx context.Context, st schema.TitleState, md arr.Media,
 		st.Request = userstate.RequestWord(st.InLibrary, status)
 		st.Progress = md.Progress
 	}
-	at, err := t.d.Q.LatestRequestAt(ctx, store.LatestRequestAtParams{MediaType: media, TmdbID: int32(id)})
+	r, err := t.d.Q.TitleRequest(ctx, store.TitleRequestParams{MediaType: media, TmdbID: int32(id)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}
 	if err != nil {
 		return st, err
 	}
-	iso := rw.ISOTime(at)
+	iso := rw.ISOTime(r.CreatedAt)
 	st.RequestedAt = &iso
+	if st.Request == nil && !st.InLibrary {
+		switch {
+		case r.Pending:
+			s := arr.Requested
+			st.Request = &s
+		case r.Status == "failed" && r.Error != nil:
+			st.RequestError = r.Error
+		}
+	}
 	return st, nil
 }
 
@@ -347,6 +359,7 @@ func (t *Title) build(ctx context.Context, u store.User, media string, id int) (
 	seasons := []schema.Season{}
 	if media == "tv" {
 		directors = names(d["created_by"], "name")
+		pending := t.pendingAsks(ctx, id)
 		watched, err := t.history.EpisodeWatches(ctx, u.ID, t.d.Zone(u), id)
 		if err != nil {
 			return nil, err
@@ -360,8 +373,14 @@ func (t *Title) build(ctx context.Context, u store.User, media string, id int) (
 			if n == nil {
 				continue
 			}
+			status := seasonStatus(info, *n)
+			if status == nil && pending.season(*n) {
+				// Asked for here, not handed to Sonarr yet.
+				word := arr.Requested
+				status = &word
+			}
 			seasons = append(seasons, schema.Season{Number: *n, Name: sp(s, "name"), Episodes: ip(s, "episode_count"),
-				AirDate: sp(s, "air_date"), Poster: sp(s, "poster_path"), Status: seasonStatus(info, *n),
+				AirDate: sp(s, "air_date"), Poster: sp(s, "poster_path"), Status: status,
 				Watched: perSeason[*n]})
 		}
 		// Specials last, as Jellyfin and Wako show them.

@@ -59,7 +59,7 @@ func (s *Sonarr) Enabled() bool { return s.enabled() }
 // read by the shared status map every few minutes, never per page view.
 func (s *Sonarr) AllSeries(ctx context.Context) ([]SonarrSeries, error) {
 	var out []SonarrSeries
-	return out, s.get(ctx, "/series", nil, &out)
+	return out, s.getList(ctx, "/series", &out)
 }
 
 // Series is one show by Sonarr's id; nil when it has gone.

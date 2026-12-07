@@ -344,6 +344,16 @@ func TestARequestInDryRun(t *testing.T) {
 	}
 }
 
+// requested is a POST /request followed by the end of its hand-over to
+// Radarr or Sonarr (in the background since internal/arrqueue), for tests
+// of what reached them.
+func requested(t *testing.T, s *testenv.Server, c *testenv.Client, path string, body ...string) map[string]any {
+	t.Helper()
+	r := ok(t, c, "POST", path, body...)
+	s.App.RW.Settle()
+	return r
+}
+
 // live is an install that sends requests (DRY_RUN off) to the fakes.
 func live(t *testing.T) (*testenv.Server, *testenv.Fakes) {
 	ev := testbase.BaseEnv(t)
@@ -359,7 +369,7 @@ func TestAFilmRequestAddsItToRadarrAndShowsAtOnce(t *testing.T) {
 	if _, err := s.App.RW.State.Load(context.Background(), store.User{ID: 2}, []string{"movie:550"}); err != nil {
 		t.Fatal(err)
 	}
-	r := ok(t, alice, "POST", "/api/v1/title/movie/550/request")
+	r := requested(t, s, alice, "/api/v1/title/movie/550/request")
 	st := r["state"].(map[string]any)
 	if st["request"] != "pending" || r["already"] != false || st["requested_at"] == nil {
 		t.Fatal(r)
@@ -385,7 +395,7 @@ func TestAFilmRequestAddsItToRadarrAndShowsAtOnce(t *testing.T) {
 		t.Fatal("not kept", n)
 	}
 	// Asking again changes nothing and keeps nothing more.
-	if again := ok(t, alice, "POST", "/api/v1/title/movie/550/request"); again["already"] != true {
+	if again := requested(t, s, alice, "/api/v1/title/movie/550/request"); again["already"] != true {
 		t.Fatal(again)
 	}
 	_ = s.Pool.QueryRow(context.Background(), `SELECT count(*) FROM requests WHERE tmdb_id = 550`).Scan(&n)
@@ -397,7 +407,7 @@ func TestAFilmRequestAddsItToRadarrAndShowsAtOnce(t *testing.T) {
 func TestAFilmRadarrStoppedWantingIsWantedAgain(t *testing.T) {
 	s, f := live(t)
 	f.Radarr.Have(603, false, false)
-	r := ok(t, s.Client("alice", true), "POST", "/api/v1/title/movie/603/request")
+	r := requested(t, s, s.Client("alice", true), "/api/v1/title/movie/603/request")
 	if r["already"] != false || r["state"].(map[string]any)["request"] != "pending" {
 		t.Fatal(r)
 	}
@@ -412,7 +422,7 @@ func TestAFilmRadarrStoppedWantingIsWantedAgain(t *testing.T) {
 func TestAShowRequestMonitorsTheAskedSeasonsInSonarr(t *testing.T) {
 	s, f := live(t)
 	alice := s.Client("alice", true)
-	r := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"seasons": [2]}`)
+	r := requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"seasons": [2]}`)
 	if r["already"] != false || r["state"].(map[string]any)["request"] != "pending" {
 		t.Fatal(r)
 	}
@@ -438,19 +448,22 @@ func TestAShowRequestMonitorsTheAskedSeasonsInSonarr(t *testing.T) {
 		}
 	}
 	// Asking for season 3 later monitors it and searches for that season
-	// only; asking for 2 again is "already".
-	ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"seasons": [3]}`)
+	// only; asking for 2 again is "already": handed over, and not kept.
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"seasons": [3]}`)
 	if len(f.Sonarr.Commands) != 1 || f.Sonarr.Commands[0]["name"] != "SeasonSearch" || f.Sonarr.Commands[0]["seasonNumber"] != 3.0 {
 		t.Fatal(f.Sonarr.Commands)
 	}
-	if again := ok(t, alice, "POST", "/api/v1/title/tv/1399/request", `{"seasons": [2]}`); again["already"] != true {
-		t.Fatal(again)
+	requested(t, s, alice, "/api/v1/title/tv/1399/request", `{"seasons": [2]}`)
+	var n int
+	_ = s.Pool.QueryRow(context.Background(), `SELECT count(*) FROM requests WHERE tmdb_id = 1399`).Scan(&n)
+	if n != 2 || len(f.Sonarr.Commands) != 1 {
+		t.Fatal("asking again for a season Sonarr wants was kept or searched for", n, f.Sonarr.Commands)
 	}
 	if f.Sonarr.Count("POST /api/v3/series") != 1 {
 		t.Fatal("added twice", f.Sonarr.Calls())
 	}
 	// A whole-show request asks for every season but the specials.
-	ok(t, alice, "POST", "/api/v1/title/tv/1400/request")
+	requested(t, s, alice, "/api/v1/title/tv/1400/request")
 	for _, x := range f.Sonarr.Show(1400)["seasons"].([]any) {
 		season := x.(map[string]any)
 		if (season["seasonNumber"].(float64) > 0) != (season["monitored"] == true) {
@@ -459,22 +472,38 @@ func TestAShowRequestMonitorsTheAskedSeasonsInSonarr(t *testing.T) {
 	}
 }
 
-func TestRadarrRefusingIsSaidInItsWords(t *testing.T) {
+func TestRadarrRefusingIsShownOnTheTitleInItsWords(t *testing.T) {
 	s, f := live(t)
+	alice := s.Client("alice", true)
 	f.Radarr.Override("POST /api/v3/movie", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(400)
 		fmt.Fprint(w, `[{"propertyName":"Path","errorMessage":"Folder is not writable by user abc"}]`)
 	})
-	r := call(t, s.Client("alice", true), 400, "POST", "/api/v1/title/movie/550/request")
-	if r["detail"] != "Radarr: Folder is not writable by user abc" {
+	// Answered at once ("Requested"); the refusal comes from the hand-over.
+	if r := requested(t, s, alice, "/api/v1/title/movie/550/request"); r["state"].(map[string]any)["request"] != "pending" {
 		t.Fatal(r)
 	}
+	st := ok(t, alice, "GET", "/api/v1/title/movie/550/status")
+	if st["request_error"] != "Radarr: Folder is not writable by user abc" || st["request"] != nil {
+		t.Fatal("the refusal isn't shown, or the title can't be asked for again:", st)
+	}
+	var status string
+	_ = s.Pool.QueryRow(context.Background(), `SELECT status FROM requests WHERE tmdb_id = 550`).Scan(&status)
+	if status != "failed" {
+		t.Fatal(status)
+	}
+	// Radarr failing (its 5xx) is no refusal: the request waits, still
+	// "Requested", and is tried again later.
 	f.Radarr.Fail("/api/v3/movie", 500)
-	call(t, s.Client("alice", true), 502, "POST", "/api/v1/title/movie/551/request")
-	var n int
-	_ = s.Pool.QueryRow(context.Background(), `SELECT count(*) FROM requests`).Scan(&n)
-	if n != 0 {
-		t.Fatal("a refused request was kept", n)
+	requested(t, s, alice, "/api/v1/title/movie/551/request")
+	if st := ok(t, alice, "GET", "/api/v1/title/movie/551/status"); st["request"] != "pending" || st["request_error"] != nil {
+		t.Fatal(st)
+	}
+	var pending bool
+	var next time.Time
+	_ = s.Pool.QueryRow(context.Background(), `SELECT pending, next_try_at FROM requests WHERE tmdb_id = 551`).Scan(&pending, &next)
+	if !pending || time.Until(next) < 20*time.Second {
+		t.Fatal("not waiting to be tried again", pending, next)
 	}
 }
 
@@ -495,6 +524,10 @@ func TestLiveStatusIsReadOncePerWindowWhateverThePolling(t *testing.T) {
 	e := start(t)
 	e.f.Radarr.Have(603, false, true)
 	e.f.Radarr.Download(603)
+	// The first poll is answered from what is known (nothing yet) and
+	// starts the read; the next ones show it.
+	ok(t, e.alice, "GET", "/api/v1/title/movie/603/status")
+	e.s.App.RW.Settle()
 	for i := 0; i < 10; i++ {
 		c := e.alice
 		if i%2 == 1 {
@@ -506,11 +539,14 @@ func TestLiveStatusIsReadOncePerWindowWhateverThePolling(t *testing.T) {
 		}
 	}
 	if n := e.f.Radarr.Count("GET /api/v3/movie?tmdbId="); n != 1 {
-		t.Fatalf("Radarr asked %d times for ten polls: %v", n, e.f.Radarr.Calls())
+		t.Fatalf("Radarr asked %d times for eleven polls: %v", n, e.f.Radarr.Calls())
 	}
-	// Done: available, and the shared map (every card) says so too.
+	// Done: the poll past the window starts a new read, and the one after
+	// says available; the shared map (every card) says so too.
 	e.f.Radarr.Finish(603)
 	time.Sleep(arr.LiveTTL + 100*time.Millisecond)
+	ok(t, e.alice, "GET", "/api/v1/title/movie/603/status")
+	e.s.App.RW.Settle()
 	if st := ok(t, e.alice, "GET", "/api/v1/title/movie/603/status"); st["request"] != "available" || st["progress"] != nil {
 		t.Fatal(st)
 	}
@@ -525,11 +561,53 @@ func TestWhenRadarrStopsAnsweringTheButtonKeepsItsLastState(t *testing.T) {
 	e.f.Radarr.Have(603, false, true)
 	e.f.Radarr.Download(603)
 	ok(t, e.alice, "GET", "/api/v1/title/movie/603/status")
+	e.s.App.RW.Settle()
 	e.f.Radarr.Fail("/api/v3/movie", 500)
 	time.Sleep(arr.LiveTTL + 100*time.Millisecond) // past the shared window
 	if st := ok(t, e.alice, "GET", "/api/v1/title/movie/603/status"); st["request"] != "processing" {
 		t.Fatal(st)
 	}
+}
+
+func TestPagesAnswerAtOnceWithTheLastKnownStateWhileRadarrIsBusy(t *testing.T) {
+	e := start(t)
+	e.f.Radarr.Have(603, false, true)
+	e.f.Radarr.Download(603)
+	e.f.Sonarr.Have(1399, []int{2}, []int{1})
+	// Seen once while Radarr and Sonarr were well.
+	ok(t, e.alice, "GET", "/api/v1/title/movie/603")
+	ok(t, e.alice, "GET", "/api/v1/title/tv/1399/season/2")
+	e.s.App.RW.Settle()
+	// Then a download burst saturates their disks: 15 s a call, as on
+	// 2026-12-07. Past LiveTTL, every view below starts a new read.
+	const busy, fast = 15 * time.Second, time.Second
+	e.f.Radarr.Slow(busy)
+	e.f.Sonarr.Slow(busy)
+	defer func() { e.f.Radarr.Slow(0); e.f.Sonarr.Slow(0) }()
+	time.Sleep(arr.LiveTTL + 100*time.Millisecond)
+	timed := func(path string) map[string]any {
+		t.Helper()
+		start := time.Now()
+		got := ok(t, e.alice, "GET", path)
+		took := time.Since(start)
+		t.Logf("%s with Radarr and Sonarr answering in %v: %v", path, busy, took)
+		if took > fast {
+			t.Fatalf("%s waited %v on a busy Radarr/Sonarr", path, took)
+		}
+		return got
+	}
+	if d := timed("/api/v1/title/movie/603"); d["state"].(map[string]any)["request"] != "processing" {
+		t.Fatal("not the last known state", d["state"])
+	}
+	if st := timed("/api/v1/title/movie/603/status"); st["request"] != "processing" {
+		t.Fatal(st)
+	}
+	if d := timed("/api/v1/title/tv/1399/season/2"); d["episodes"].([]any)[0].(map[string]any)["request"] != "pending" {
+		t.Fatal(d["episodes"])
+	}
+	// A title never read: no status known yet, and no wait for one.
+	timed("/api/v1/title/movie/604")
+	timed("/api/v1/home")
 }
 
 func TestTheLibrarysTitleState(t *testing.T) {

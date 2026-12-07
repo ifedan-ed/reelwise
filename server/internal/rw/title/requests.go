@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 
+	"movienight/server/internal/arr"
 	"movienight/server/internal/asked"
 	"movienight/server/internal/profiles"
 	"movienight/server/internal/rw"
@@ -110,19 +111,26 @@ func (t *Title) askedEpisodes(ctx context.Context, u store.User, id int, eps [][
 }
 
 // seasonStatuses is the request status of a season's episodes: Sonarr's
-// word for each, and whether a kid's waiting request covers every episode
-// of the season (the whole show, or this season, asked for).
+// word for each, what requests kept here and not handed to Sonarr yet ask
+// for (internal/arrqueue), and whether a kid's waiting request covers
+// every episode of the season (the whole show, or this season, asked for).
 type seasonStatuses struct {
-	sonarr  map[int]string
-	waiting map[int]bool
-	allWait bool
+	sonarr     map[int]string
+	pending    map[int]bool
+	allPending bool
+	waiting    map[int]bool
+	allWait    bool
 }
 
 // of is one episode's status; "" when nothing of it is asked for. Sonarr's
-// word wins: what Sonarr has or wants waits on nobody.
+// word wins: what Sonarr has or wants waits on nobody. Then a request
+// waiting to be handed over: "Requested" already.
 func (s seasonStatuses) of(episode int) string {
 	if w := s.sonarr[episode]; w != "" {
 		return w
+	}
+	if s.allPending || s.pending[episode] {
+		return arr.Requested
 	}
 	if s.allWait || s.waiting[episode] {
 		return approvalState
@@ -130,12 +138,53 @@ func (s seasonStatuses) of(episode int) string {
 	return ""
 }
 
+// pendingAsks is what of a show the requests not handed to Sonarr yet ask
+// for: whole (every season but the specials), seasons, and episodes by
+// season. Trouble reading them is logged: the page shows without them.
+type pendingAsks struct {
+	whole    bool
+	seasons  map[int]bool
+	episodes map[int]map[int]bool
+}
+
+func (t *Title) pendingAsks(ctx context.Context, id int) pendingAsks {
+	out := pendingAsks{seasons: map[int]bool{}, episodes: map[int]map[int]bool{}}
+	rows, err := t.d.Q.PendingAsks(ctx, int32(id))
+	if err != nil {
+		t.d.Log.WarnContext(ctx, "reading the requests waiting to be handed over failed", "err", err)
+		return out
+	}
+	for _, r := range rows {
+		ask := asked.Ask{Episodes: asked.Decode(r.Episodes)}
+		for _, n := range r.Seasons {
+			ask.Seasons = append(ask.Seasons, int(n))
+		}
+		out.whole = out.whole || ask.Whole()
+		for _, n := range ask.Seasons {
+			out.seasons[n] = true
+		}
+		for _, e := range ask.Episodes {
+			if out.episodes[e[0]] == nil {
+				out.episodes[e[0]] = map[int]bool{}
+			}
+			out.episodes[e[0]][e[1]] = true
+		}
+	}
+	return out
+}
+
+// season reports whether every episode of season n is asked for.
+func (p pendingAsks) season(n int) bool { return p.seasons[n] || (p.whole && n > 0) }
+
 // episodeStatuses is one season's statuses: Sonarr's
-// (arr.Service.SeasonEpisodes) and, on a kid's profile, what the kid asked
-// for that a grown-up hasn't answered.
+// (arr.Service.SeasonEpisodes), the requests waiting to be handed over
+// and, on a kid's profile, what the kid asked for that a grown-up hasn't
+// answered.
 func (t *Title) episodeStatuses(ctx context.Context, u store.User, id, season int) seasonStatuses {
 	var out seasonStatuses
 	out.sonarr, _ = t.d.Arr.SeasonEpisodes(ctx, id, season)
+	p := t.pendingAsks(ctx, id)
+	out.allPending, out.pending = p.season(season), p.episodes[season]
 	if !u.IsKid {
 		return out
 	}

@@ -17,6 +17,9 @@ const REQUEST_FIELDS = ["in_library", "jellyfin_id", "jellyfin_url", "request", 
 function requestPart(st) {
   const out = {};
   for (const f of REQUEST_FIELDS) if (st && f in st) out[f] = st[f];
+  // Why the last request failed is sent only when it did: a reply without
+  // it clears the one shown before.
+  if (st && "request" in st) out.request_error = st.request_error || null;
   return out;
 }
 
@@ -88,6 +91,9 @@ function buttonFor(c, s, compact, repaint, next, seasons) {
   }
   if (!canRequest()) return [h("div.btn.btn-status", icon("info"), h("span", "Not in the library"))];
   const btn = h("button.btn.btn-request", { type: "button" }, icon("download"), h("span", "Request"));
+  // Radarr or Sonarr refused the last request (in their words); it can be
+  // asked for again.
+  const failed = !compact && s.request_error ? h("div.btn-note", `The last request failed: ${s.request_error}`) : null;
   btn.addEventListener("click", async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -105,7 +111,7 @@ function buttonFor(c, s, compact, repaint, next, seasons) {
       swap(btn, icon("download"), h("span", "Request"));
     }
   });
-  return [btn];
+  return failed ? [btn, failed] : [btn];
 }
 
 // Live status while a title is requested/downloading and its page is open.

@@ -152,6 +152,8 @@ data class TitleState(
     val watchlist: Boolean = false,
     val favorite: Boolean = false,
     val request: String? = null,
+    // Why the last request failed (Radarr's or Sonarr's refusal); null when it didn't.
+    @SerialName("request_error") val requestError: String? = null,
 )
 
 @Serializable

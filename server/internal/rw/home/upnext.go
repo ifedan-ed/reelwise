@@ -56,6 +56,18 @@ import (
 // play stopped or a watch marked shows at once.
 const continueTTL = 60 * time.Second
 
+// Home never waits long on Jellyfin (a busy one, on disks saturated by
+// downloads, took 7 to 13 s): past continueTTL the lists kept for
+// continueKeep are shown while they are read again in the background, and
+// with none kept (a first view, or just after a watch forgot them) Home
+// waits at most continueWait, then shows its own half and the next view
+// has Jellyfin's. continueBound bounds the background read.
+const (
+	continueKeep  = 30 * time.Minute
+	continueWait  = 2 * time.Second
+	continueBound = time.Minute
+)
+
 // ownMinResume is how far into a film or episode (seconds) a play must
 // have got to count as started, or ownMinShare of its length when that is
 // less (a clip of a few minutes): opening one by mistake and closing it
@@ -329,7 +341,8 @@ func (r *routes) jellyfinUpNext(ctx context.Context, u *store.User, media string
 		return nil, nil
 	}
 	jfUser := *u.JellyfinUserID
-	got, err := cache.Cached(ctx, r.d.Cache, cache.ContinueKey(u.ID), cache.Options{TTL: continueTTL},
+	got, _, ok := cache.Revalidate(ctx, r.d.Cache, cache.ContinueKey(u.ID), cache.Options{TTL: continueTTL, Keep: continueKeep},
+		continueWait, continueBound,
 		func(ctx context.Context) (continueData, error) {
 			resume, err := r.d.Clients.Jellyfin.Resume(ctx, jfUser)
 			if err != nil {
@@ -338,8 +351,9 @@ func (r *routes) jellyfinUpNext(ctx context.Context, u *store.User, media string
 			next, err := r.d.Clients.Jellyfin.NextUp(ctx, jfUser)
 			return continueData{Resume: resume, Next: next}, err
 		})
-	if err != nil {
-		r.d.Log.WarnContext(ctx, "Jellyfin's Up next couldn't be read; only Reelwise's own is shown", "err", err)
+	if !ok {
+		// Failed (logged by the cache) or still being read.
+		r.d.Log.InfoContext(ctx, "Jellyfin's Up next isn't read yet; only Reelwise's own is shown")
 		return nil, nil
 	}
 	all := append(append([]clients.JSON{}, got.Resume...), got.Next...)

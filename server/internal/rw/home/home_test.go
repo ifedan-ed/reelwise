@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"movienight/server/internal/cache"
 	"movienight/server/internal/rows"
 	"movienight/server/internal/store"
 	"movienight/server/internal/testbase"
@@ -430,6 +431,28 @@ func TestUpNextMergesJellyfinsNewestFirstOneCardPerTitle(t *testing.T) {
 	if got[3]["subtitle"] != "S1 · E4 – Next" || got[3]["jellyfin_id"] != strings.Repeat("3", 32) {
 		t.Fatal(got[3])
 	}
+	// Jellyfin busy (15 s a call, its disks saturated by downloads): Up
+	// next is answered at once from the lists read last; past their TTL
+	// they are read again in the background, and with none kept (a watch
+	// forgot them) Home waits at most a couple of seconds, then shows
+	// its own half.
+	f.Jellyfin.Slow(15 * time.Second)
+	defer f.Jellyfin.Slow(0)
+	if err := s.KV.Do(context.Background(), s.KV.B().Set().Key("c:"+cache.ContinueKey(userID(t, s, "alice"))).
+		Value(`{"u":1,"v":{"resume":[],"next":[]}}`).Build()).Error(); err != nil {
+		t.Fatal(err) // the kept lists, past their TTL
+	}
+	start := time.Now()
+	if k := keysOf(upNext(t, alice, "for_you")); len(k) != 2 || time.Since(start) > time.Second {
+		t.Fatal(time.Since(start), k)
+	}
+	s.App.RW.Cache.Forget(context.Background(), cache.ContinueKey(userID(t, s, "alice")))
+	start = time.Now()
+	if k := keysOf(upNext(t, alice, "for_you")); len(k) != 2 || time.Since(start) > 3*time.Second {
+		t.Fatal(time.Since(start), k)
+	}
+	f.Jellyfin.Slow(0)
+	s.App.RW.Settle()
 	// Jellyfin down: Movie Night's own half still shows.
 	f.Jellyfin.Fail("/Shows/NextUp", http.StatusBadGateway)
 	if err := s.KV.Do(context.Background(), s.KV.B().Flushall().Build()).Error(); err != nil {

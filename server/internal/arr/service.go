@@ -23,6 +23,17 @@ const LiveTTL = 5 * time.Second
 // stops answering: the button keeps its last known state.
 const LiveKeep = 10 * time.Minute
 
+// LiveBound bounds one live read in the background (a few calls to Radarr
+// or Sonarr, each with its own deadline). Nothing waits for it: the page
+// was answered from the last known state.
+const LiveBound = 60 * time.Second
+
+// EpisodesWaitFirst is how long a season page waits for Sonarr's episode
+// statuses when none were read in the last LiveKeep (a first visit): long
+// enough for a Sonarr in good health, short enough that a busy one costs
+// the page little. The read goes on in the background either way.
+const EpisodesWaitFirst = 1500 * time.Millisecond
+
 // TVDBFunc gives a show's TheTVDB id from its TMDB id (TMDB's external
 // ids); 0 when TMDB doesn't know one. Sonarr adds shows by TVDB id only.
 type TVDBFunc func(ctx context.Context, tmdbID int) (int, error)
@@ -284,10 +295,13 @@ func (s *Service) monitorEpisodes(ctx context.Context, seriesID int, want [][2]i
 		for i, m := range missing {
 			names[i] = fmt.Sprintf("S%02dE%02d", m[0], m[1])
 		}
-		msg := "doesn't list " + strings.Join(names, ", ") + " of this show; ask for the season instead"
 		if len(byNumber) == 0 {
-			msg = "is still reading this show's episodes; ask again in a minute"
+			// Not a refusal: Sonarr has not listed the episodes yet. A
+			// 503, so the request queue (package arrqueue) tries again.
+			return nil, &clients.ArrError{Service: "Sonarr", Status: http.StatusServiceUnavailable,
+				Msg: "is still reading this show's episodes; ask again in a minute"}
 		}
+		msg := "doesn't list " + strings.Join(names, ", ") + " of this show; ask for the season instead"
 		return nil, &clients.ArrError{Service: "Sonarr", Status: http.StatusUnprocessableEntity, Msg: msg}
 	}
 	var ids []int
@@ -326,35 +340,46 @@ func liveKey(key string) string { return "arr-live:" + key }
 // episodesKey is one season's episode statuses' live read.
 func episodesKey(key string, season int) string { return fmt.Sprintf("arr-eps:%s:%d", key, season) }
 
-// Live is one title's status read from Radarr or Sonarr now (shared by
-// everyone asking for LiveTTL), with its downloads; ok false when neither
-// has it, or that kind can't be requested here. A show is found by the
-// Sonarr id the map knows (Sonarr can't be asked by TMDB id). What is read
-// is written back to the map. Trouble with no kept copy is logged and reads
-// as the map's entry: the page shows rather than failing.
+// Live is one title's status as fresh as can be had without waiting on
+// Radarr or Sonarr: their latest read of it (fresh for LiveTTL, shared by
+// everyone polling it; kept LiveKeep), else the shared map's entry; ok
+// false when none knows the title, or that kind can't be requested here. Whenever the read is older than LiveTTL a new one starts
+// in the background (one per title per replica at a time, bounded by
+// LiveBound), and the next load or poll shows it; what it reads is written
+// to the map too. A show is found by the Sonarr id the map knows (Sonarr
+// can't be asked by TMDB id).
+//
+// Never waiting matters: a Radarr with its disks saturated by downloads
+// took 13 to 19 s a call, and a title page that waited for it timed out.
 func (s *Service) Live(ctx context.Context, media string, tmdbID int) (Media, bool) {
 	if !s.Ready(media) {
 		return Media{}, false
 	}
 	key := titles.Key(media, tmdbID)
-	type answer struct {
-		Media Media `json:"m"`
-		Found bool  `json:"f"`
-	}
-	got, stale, err := cache.CachedOrCopy(ctx, s.cache, liveKey(key), cache.Options{TTL: LiveTTL, Keep: LiveKeep},
-		func(ctx context.Context) (answer, error) {
+	got, fresh, kept := cache.Revalidate(ctx, s.cache, liveKey(key), cache.Options{TTL: LiveTTL, Keep: LiveKeep}, 0, LiveBound,
+		func(ctx context.Context) (liveAnswer, error) {
 			md, found, err := s.read(ctx, media, tmdbID, key)
-			return answer{md, found}, err
+			if err == nil && found {
+				s.Map.Put(ctx, key, md)
+			}
+			return liveAnswer{md, found}, err
 		})
-	if err != nil {
-		s.log.WarnContext(ctx, "live title status failed", "err", err)
-		md, ok := s.Map.Get(ctx, []string{key})[key]
-		return md, ok
+	// A read past its TTL is still this title's latest (a request handed
+	// over forgets it, and a poller every 8 s always lands past the 5 s),
+	// with its download's progress, which the map's entry keeps only from
+	// its queue pull every QueueTTL.
+	if fresh || kept {
+		return got.Media, got.Found
 	}
-	if !stale && got.Found {
-		s.Map.Put(ctx, key, got.Media)
-	}
-	return got.Media, got.Found
+	md, ok := s.Map.Get(ctx, []string{key})[key]
+	return md, ok
+}
+
+// liveAnswer is one live read as cached: the status, and whether Radarr or
+// Sonarr has the title at all.
+type liveAnswer struct {
+	Media Media `json:"m"`
+	Found bool  `json:"f"`
 }
 
 func (s *Service) read(ctx context.Context, media string, tmdbID int, key string) (Media, bool, error) {
@@ -389,14 +414,15 @@ func (s *Service) read(ctx context.Context, media string, tmdbID int, key string
 	return MovieMedia(movie, queue), true, nil
 }
 
-// SeasonEpisodes is each episode's status in one season of a show, read
-// from Sonarr now (shared by everyone asking for LiveTTL, and its last
-// answer kept LiveKeep to show while Sonarr is away): available when Sonarr
+// SeasonEpisodes is each episode's status in one season of a show, as
+// Sonarr last said (its read of the last LiveTTL, else the last kept for
+// LiveKeep, while a new read runs in the background): available when Sonarr
 // has its file, downloading while it is in the queue, requested while
-// Sonarr wants it; an episode with none is left out. ok false when Sonarr
-// isn't set up here or doesn't have the show. Keyed by TMDB's episode
-// number (Sonarr's, which agree for nearly every show). Trouble with no
-// kept copy is logged and reads as nothing known: the season page shows.
+// Sonarr wants it; an episode with none is left out. With nothing read in
+// LiveKeep, the page waits for the new read at most EpisodesWaitFirst.
+// ok false when Sonarr isn't set up here, doesn't have the show, or hasn't
+// answered yet: the season page shows without statuses. Keyed by TMDB's
+// episode number (Sonarr's, which agree for nearly every show).
 func (s *Service) SeasonEpisodes(ctx context.Context, tmdbID, season int) (map[int]string, bool) {
 	if !s.Ready("tv") {
 		return nil, false
@@ -410,7 +436,8 @@ func (s *Service) SeasonEpisodes(ctx context.Context, tmdbID, season int) (map[i
 		Episodes map[int]string `json:"e"`
 		Found    bool           `json:"f"`
 	}
-	got, _, err := cache.CachedOrCopy(ctx, s.cache, episodesKey(key, season), cache.Options{TTL: LiveTTL, Keep: LiveKeep},
+	got, _, ok := cache.Revalidate(ctx, s.cache, episodesKey(key, season), cache.Options{TTL: LiveTTL, Keep: LiveKeep},
+		EpisodesWaitFirst, LiveBound,
 		func(ctx context.Context) (answer, error) {
 			sn := s.clients.Sonarr
 			eps, err := sn.Episodes(ctx, known.ID, season)
@@ -423,8 +450,7 @@ func (s *Service) SeasonEpisodes(ctx context.Context, tmdbID, season int) (map[i
 			}
 			return answer{Episodes: EpisodeStatuses(eps, queue), Found: true}, nil
 		})
-	if err != nil {
-		s.log.WarnContext(ctx, "live episode status failed", "err", err)
+	if !ok {
 		return nil, false
 	}
 	return got.Episodes, got.Found

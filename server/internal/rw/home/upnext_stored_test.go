@@ -47,6 +47,8 @@ func sonarrChanged(t *testing.T, s *testenv.Server) {
 	if err := s.KV.Do(context.Background(), s.KV.B().Del().Key("arr:library:at", "arr:queue:at").Build()).Error(); err != nil {
 		t.Fatal(err)
 	}
+	// Pages never wait for a pull: the test does.
+	s.App.RW.Arr.Map.Pull(context.Background())
 }
 
 func TestUpNextHasTheNextEpisodeOfEveryShowWatchedInALibraryOrNot(t *testing.T) {

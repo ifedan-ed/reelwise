@@ -128,6 +128,7 @@ func TestRequestsShowAsCardsAndSayWhatCantBeShown(t *testing.T) {
 		NotShown int `json:"not_shown"`
 	}
 	var got page
+	s.App.RW.Arr.Map.Pull(ctx) // pages never wait for a pull: the test does
 	r := alice.Do(t, "GET", "/api/v1/requests", nil)
 	r.JSON(t, &got)
 	if len(got.Items) != 2 || got.Total != 3 || got.NotShown != 1 {
