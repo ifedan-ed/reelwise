@@ -44,7 +44,7 @@ Any profile, a grown-up's or a kid's, can have lists hidden from it. Every title
 
 Together with a kid's age limit, a title is hidden when either says so.
 
-Set them in Profile → Profiles → the profile → Hidden lists, from any profile but a kid's. The lists offered are the hand-made lists of the account's profiles (a grown-up can keep a list of titles not for the kids, say) and the install's own lists (Optimux copies and followed MDBList lists). Smart lists hold filters rather than titles, so they can't be hidden. Deleting a list takes it out of every profile's hidden lists.
+Set them in Profile → Profiles → the profile → Hidden lists, from any profile but a kid's. The lists offered are the hand-made lists of the account's profiles (a grown-up can keep a list of titles not for the kids, say) and the install's own lists (shared lists and followed MDBList lists). Smart lists hold filters rather than titles, so they can't be hidden. Deleting a list takes it out of every profile's hidden lists.
 
 ## PINs
 
