@@ -50,7 +50,11 @@ func TestServeForBrowserTests(t *testing.T) {
 		}
 		return
 	}
-	if os.Getenv("E2E_PROFILES") == "1" {
+	// The hidden-lists suite (e2e/hidden.mjs) is the family of the
+	// profiles suite, with one of the install's lists to hide from the kid.
+	hidden := os.Getenv("E2E_HIDDEN") == "1"
+	family := os.Getenv("E2E_PROFILES") == "1" || hidden
+	if family {
 		// The profiles suite (e2e/profiles.mjs) signs in with a password, as
 		// a family would: the active profile is kept with a real session.
 		env["PASSWORD_SIGNIN"] = "true"
@@ -66,8 +70,15 @@ func TestServeForBrowserTests(t *testing.T) {
 		seedRequests(f)
 		go watchImports(t.Context(), s)
 	}
-	if os.Getenv("E2E_PROFILES") == "1" {
+	if family {
 		seedFamily(t, s)
+	}
+	if hidden {
+		// "Late night", an install's list (as an Movie Night copy is) holding
+		// movies 124 and 128: the suite hides it from Mia.
+		s.Exec(t, `WITH l AS (INSERT INTO lists (name, kind, source, created_at) VALUES ('Late night', 'list', 'copy', now()) RETURNING id)
+			INSERT INTO list_items (list_id, media_type, tmdb_id, position, added_at)
+			SELECT l.id, 'movie', m, m, now() FROM l, unnest(ARRAY[124, 128]) m`)
 	}
 	f.Jellyfin.QCReady = true
 	// The in-browser player's clip, made by e2e/run.sh with ffmpeg.

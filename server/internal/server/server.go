@@ -133,9 +133,10 @@ func New(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, log *slog.Log
 	updates.NewHandler(updates.NewStore(pool), log).Register(mux)
 	rwDeps := rw.NewDeps(cfg, pool, kv, cl, keys, a, log)
 	rwDeps.Profiles = profiles.New(q, tries, hasher, sess, devs)
-	// What a kid's profile may not do or open, in front of every operation
-	// (the ones registered above in api.New too).
-	a.UseGuard(profiles.NewGuard(authn, rwDeps.Titles).Middleware)
+	// What a kid's profile may not do or open, and the titles of the lists
+	// hidden from a profile, in front of every operation (the ones
+	// registered above in api.New too).
+	a.UseGuard(profiles.NewGuard(authn, rwDeps.Titles, q).Middleware)
 	if err := routes.RegisterAll(rwDeps); err != nil {
 		return nil, err
 	}

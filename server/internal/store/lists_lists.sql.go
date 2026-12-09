@@ -287,6 +287,43 @@ func (q *Queries) GetList(ctx context.Context, id int32) (List, error) {
 	return i, err
 }
 
+const getVisibleList = `-- name: GetVisibleList :one
+SELECT l.id, l.name, l.description, l.kind, l.source, l.likes, l.filters_json, l.created_at, l.synced_at, l.owner_id, l.origin, l.origin_id, l.origin_user, l.origin_slug, l.not_shown FROM lists l
+WHERE l.id = $1 AND (l.owner_id = $2 OR l.owner_id IS NULL)
+  AND l.id <> ALL ((SELECT u.hidden_lists FROM users u WHERE u.id = $2)::integer[])
+`
+
+type GetVisibleListParams struct {
+	ID     int32
+	UserID *int32
+}
+
+// GetVisibleList is one list the person sees (their own, or a catalog
+// list) and that is not hidden from their profile (users.hidden_lists,
+// migration 0039); pgx.ErrNoRows for any other.
+func (q *Queries) GetVisibleList(ctx context.Context, arg GetVisibleListParams) (List, error) {
+	row := q.db.QueryRow(ctx, getVisibleList, arg.ID, arg.UserID)
+	var i List
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.Source,
+		&i.Likes,
+		&i.FiltersJson,
+		&i.CreatedAt,
+		&i.SyncedAt,
+		&i.OwnerID,
+		&i.Origin,
+		&i.OriginID,
+		&i.OriginUser,
+		&i.OriginSlug,
+		&i.NotShown,
+	)
+	return i, err
+}
+
 const listCollageKeys = `-- name: ListCollageKeys :many
 SELECT list_id, media_type::text AS media_type, tmdb_id FROM (
     SELECT list_id, media_type, tmdb_id,
@@ -633,12 +670,15 @@ func (q *Queries) UpdateMDBListSummary(ctx context.Context, arg UpdateMDBListSum
 
 const visibleLists = `-- name: VisibleLists :many
 SELECT id, name, description, kind, source, likes, filters_json, created_at, synced_at, owner_id, origin, origin_id, origin_user, origin_slug, not_shown FROM lists
-WHERE owner_id = $1 OR owner_id IS NULL
+WHERE (owner_id = $1 OR owner_id IS NULL)
+  AND id <> ALL ((SELECT u.hidden_lists FROM users u WHERE u.id = $1)::integer[])
 ORDER BY CASE WHEN owner_id IS NOT NULL THEN 0 WHEN source = 'follow' THEN 2 ELSE 1 END, created_at, id
 `
 
 // VisibleLists is every list one person sees, in Lists-tab order: their own
-// lists first, then Shared lists, then MDBList lists, oldest first.
+// lists first, then Shared lists, then MDBList lists, oldest first. Lists
+// hidden from their profile are left out (read from their users row here,
+// so no caller can forget it).
 func (q *Queries) VisibleLists(ctx context.Context, userID *int32) ([]List, error) {
 	rows, err := q.db.Query(ctx, visibleLists, userID)
 	if err != nil {

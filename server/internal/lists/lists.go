@@ -67,11 +67,12 @@ func jsonString(v any) (string, error) {
 
 func errList(status int, msg string) error { return apierr.New(status, msg) }
 
-// GetVisible is a list the person may see (their own, or a catalog list);
-// 404 for anyone else's, so its existence is not given away.
+// GetVisible is a list the person may see (their own, or a catalog list)
+// and that is not hidden from their (kid's) profile; 404 for any other, so its
+// existence is not given away.
 func (s *Service) GetVisible(ctx context.Context, userID, listID int32) (*store.List, error) {
-	l, err := s.q.GetList(ctx, listID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && l.OwnerID != nil && *l.OwnerID != userID) {
+	l, err := s.q.GetVisibleList(ctx, store.GetVisibleListParams{ID: listID, UserID: &userID})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errList(http.StatusNotFound, "List not found")
 	}
 	if err != nil {
@@ -147,10 +148,15 @@ func set(ids []int32) map[int32]bool {
 	return out
 }
 
+// VisibleKeys is the title keys a profile may see, of keys
+// (userstate.Service.Visible): a kid's age limit and its hidden lists.
+type VisibleKeys func(ctx context.Context, u store.User, keys []string) ([]string, error)
+
 // Summaries is every list the person sees, in Lists-tab order, and the
 // collage posters' title keys the title cache still lacks (the caller
-// fetches those and asks again).
-func (s *Service) Summaries(ctx context.Context, u *store.User) ([]schema.ListSummary, []string, error) {
+// fetches those and asks again). A collage shows only posters of titles
+// the profile may see (visible), as every card does.
+func (s *Service) Summaries(ctx context.Context, u *store.User, visible VisibleKeys) ([]schema.ListSummary, []string, error) {
 	lists, err := s.home.VisibleLists(ctx, u.ID)
 	if err != nil {
 		return nil, nil, err
@@ -184,6 +190,14 @@ func (s *Service) Summaries(ctx context.Context, u *store.User) ([]schema.ListSu
 			all = append(all, k)
 		}
 	}
+	shown, err := visible(ctx, *u, all)
+	if err != nil {
+		return nil, nil, err
+	}
+	allowed := make(map[string]bool, len(shown))
+	for _, k := range shown {
+		allowed[k] = true
+	}
 	metas, err := s.titles.GetMany(ctx, all)
 	if err != nil {
 		return nil, nil, err
@@ -195,6 +209,9 @@ func (s *Service) Summaries(ctx context.Context, u *store.User) ([]schema.ListSu
 		l := &lists[i]
 		posters := []string{}
 		for _, k := range first[l.ID] {
+			if !allowed[k] {
+				continue
+			}
 			m, ok := metas[k]
 			if !ok {
 				missing = append(missing, k)

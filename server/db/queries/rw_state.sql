@@ -58,3 +58,19 @@ UNION ALL
 SELECT 'a', k.media_type, k.tmdb_id, coalesce(t.min_age, -1)::integer, ''
 FROM k JOIN titles t ON t.key = k.media_type || ':' || k.tmdb_id::text
 WHERE @ages::boolean AND t.ages_read;
+
+-- HiddenAmong is which of a page's titles are in any of the lists hidden
+-- from a profile (users.hidden_lists, migration 0039). A query of its own,
+-- run only for a profile that hides lists, so the state query every page
+-- runs (above) costs everyone else exactly what it did. list_items is read by index
+-- only: by title for each page title (as the planner does with real lists
+-- of thousands of titles), or a small list by its id, never a scan.
+-- name: HiddenAmong :many
+WITH k AS (
+    SELECT DISTINCT unnest(@medias::text[]) AS media_type, unnest(@ids::integer[]) AS tmdb_id
+)
+SELECT k.media_type::text AS media_type, k.tmdb_id::integer AS tmdb_id
+FROM k
+WHERE EXISTS (SELECT 1 FROM list_items li
+              WHERE li.list_id = ANY(@lists::integer[])
+                AND li.media_type = k.media_type AND li.tmdb_id = k.tmdb_id);

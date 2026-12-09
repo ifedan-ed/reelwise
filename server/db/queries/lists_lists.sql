@@ -5,11 +5,22 @@
 -- name: GetList :one
 SELECT * FROM lists WHERE id = $1;
 
+-- GetVisibleList is one list the person sees (their own, or a catalog
+-- list) and that is not hidden from their profile (users.hidden_lists,
+-- migration 0039); pgx.ErrNoRows for any other.
+-- name: GetVisibleList :one
+SELECT l.* FROM lists l
+WHERE l.id = @id AND (l.owner_id = @user_id OR l.owner_id IS NULL)
+  AND l.id <> ALL ((SELECT u.hidden_lists FROM users u WHERE u.id = @user_id)::integer[]);
+
 -- VisibleLists is every list one person sees, in Lists-tab order: their own
--- lists first, then Shared lists, then MDBList lists, oldest first.
+-- lists first, then Shared lists, then MDBList lists, oldest first. Lists
+-- hidden from their profile are left out (read from their users row here,
+-- so no caller can forget it).
 -- name: VisibleLists :many
 SELECT * FROM lists
-WHERE owner_id = @user_id OR owner_id IS NULL
+WHERE (owner_id = @user_id OR owner_id IS NULL)
+  AND id <> ALL ((SELECT u.hidden_lists FROM users u WHERE u.id = @user_id)::integer[])
 ORDER BY CASE WHEN owner_id IS NOT NULL THEN 0 WHEN source = 'follow' THEN 2 ELSE 1 END, created_at, id;
 
 -- name: ListCounts :many

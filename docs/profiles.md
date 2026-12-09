@@ -38,6 +38,14 @@ Requests on a kid's profile are either off, or "Ask a grown-up": the request (a 
 
 A kid's profile has no settings (but which notifications the iPhone app gets on it), no account page, no signed-in devices and no profile management. It is never an admin, even on an admin's account.
 
+## Hidden lists
+
+Any profile, a grown-up's or a kid's, can have lists hidden from it. Every title in a hidden list is left out everywhere on that profile: Home, Up next, Discover, search, people, lists, recommendations, history and requests. Opening one by its address says it isn't available, and it can't be played, in the browser or in another player. A title in a hidden list is hidden even when it is in other lists too, and a hidden list itself is gone from the profile's Lists.
+
+Together with a kid's age limit, a title is hidden when either says so.
+
+Set them in Profile → Profiles → the profile → Hidden lists, from any profile but a kid's. The lists offered are the hand-made lists of the account's profiles (a grown-up can keep a list of titles not for the kids, say) and the install's own lists (Optimux copies and followed MDBList lists). Smart lists hold filters rather than titles, so they can't be hidden. Deleting a list takes it out of every profile's hidden lists.
+
 ## PINs
 
 Any profile can have a 4-digit PIN. Switching to it asks for the PIN; that includes leaving a kid's profile for a grown-up's. A kid's profile can have one too, so siblings stay out of each other's.
@@ -52,6 +60,7 @@ Profile → Profiles, from any profile but a kid's:
 
 - Add a profile: a name, one of the drawn avatars or the name's first letter, and a colour.
 - Make it a kid's, and set the age limit and requests.
+- Hide lists from it.
 - Set, change or remove a PIN.
 - Delete a profile. Its history, ratings, watchlist, lists and settings are deleted with it, and any browser or phone that was on it is signed out. The account's own profile can't be deleted, nor the profile in use.
 
@@ -61,7 +70,7 @@ A phone that signs in through the website starts on the profile that browser is 
 
 ## For the person running it
 
-Profiles came with migration `0026_profiles.sql`, which runs by itself on the next start. There is nothing to set. Back up first as for any update ([Backups and upgrades](operations.md)).
+Profiles came with migration `0026_profiles.sql`, and hidden lists with `0039_hidden_lists.sql`; both run by themselves on the next start. There is nothing to set. Back up first as for any update ([Backups and upgrades](operations.md)).
 
 - `admin user list` lists each profile under its account, as `profile of NAME`, with `kid` for kids. A profile has no sign-in of its own: the admin commands refuse its name and ask for the account's.
 - Admin rights follow the account: a grown-up's profile of an admin's account is an admin, a kid's never is.
@@ -81,7 +90,8 @@ The phone and TV apps use these routes for the picker. The active profile is kep
 | `PUT /api/v1/profiles/{id}/pin`, `DELETE /api/v1/profiles/{id}/pin` | Set (`{"pin": "1234"}`) or remove a PIN |
 | `DELETE /api/v1/profiles/{id}` | Delete a profile and its data |
 | `GET /api/v1/approvals`, `POST /api/v1/approvals/{id}` | Kids' requests waiting, and `{"approve": true}` or `false` |
+| `GET /api/v1/profiles/{id}/hidden-lists`, `PUT /api/v1/profiles/{id}/hidden-lists` | The lists that can be hidden from a profile (`id`, `name`, `by`: the owner's name, or empty for the install's, `hidden`), and hiding exactly these: `{"lists": [12, 40]}`, `[]` for none. A list that can't be offered is refused (422) |
 
-Everything but the picker's two routes answers 403 on a kid's profile. A title above a kid's limit answers 403 "Not available on this profile" on every `/api/v1/title/{media}/{id}/...` route, Play and the player included. A kid's request that waits for a grown-up comes back with the title's `state.request` set to `approval`.
+Everything but the picker's two routes answers 403 on a kid's profile. A title above a kid's limit, or in a list hidden from the profile, answers 403 "Not available on this profile" on every `/api/v1/title/{media}/{id}/...` route, Play and the player included, and a hidden list answers 404. The server leaves such titles out of every other answer, so an app needs nothing of its own for them. A kid's request that waits for a grown-up comes back with the title's `state.request` set to `approval`.
 
 `avatar` is a name (`smile`, `cat`, `bear`, `fox`, `robot`, `rocket`, `star`, `ghost`, or `""` for the name's first letter) and `colour` one of eight names. The website draws them in `web/static/js/avatars.js`; an app draws its own to match.

@@ -100,6 +100,10 @@ func (r *routes) collectionTile(ctx context.Context, u store.User, kind string) 
 	if err != nil {
 		return schema.PersonalCollection{}, err
 	}
+	// Posters only of titles the profile may see, as on every card.
+	if keys, err = r.d.State.Visible(ctx, u, keys); err != nil {
+		return schema.PersonalCollection{}, err
+	}
 	metas, err := r.d.Titles.Ensure(ctx, keys, 5)
 	if err != nil {
 		return schema.PersonalCollection{}, err
@@ -119,11 +123,11 @@ func (r *routes) all(ctx context.Context, _ *struct{}) (*rw.Body[schema.ListsOut
 		return nil, err
 	}
 	u := &id.User
-	out, missing, err := r.lists.Summaries(ctx, u)
+	out, missing, err := r.lists.Summaries(ctx, u, r.d.State.Visible)
 	if err == nil && len(missing) > 0 {
 		// The first view of a list: fetch its collage posters, then redo.
 		if _, err = r.d.Titles.Ensure(ctx, missing, 40); err == nil {
-			out, _, err = r.lists.Summaries(ctx, u)
+			out, _, err = r.lists.Summaries(ctx, u, r.d.State.Visible)
 		}
 	}
 	if err != nil {

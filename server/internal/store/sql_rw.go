@@ -5,5 +5,6 @@ package store
 // Not generated: sqlc leaves files it did not write alone.
 var (
 	StateForTitlesSQL = stateForTitles
+	HiddenAmongSQL    = hiddenAmong
 	TitlesByKeysSQL   = titlesByKeys
 )

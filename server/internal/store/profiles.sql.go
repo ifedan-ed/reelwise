@@ -82,7 +82,7 @@ INSERT INTO users (username, display_name, is_admin, created_at, account_id, ava
                    is_kid, max_age, kid_requests, time_zone, time_zone_manual)
 VALUES ($1, $2, false, now(), $3, $4, $5,
         $6, $7, $8, $9, $10)
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type CreateProfileParams struct {
@@ -141,6 +141,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (U
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
@@ -167,7 +168,7 @@ func (q *Queries) DeleteProfile(ctx context.Context, arg DeleteProfileParams) (i
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users
 WHERE id = $1 AND (id = $2 OR account_id = $2)
 `
 
@@ -206,8 +207,57 @@ func (q *Queries) GetProfile(ctx context.Context, arg GetProfileParams) (User, e
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
+}
+
+const hideableLists = `-- name: HideableLists :many
+SELECT l.id, l.name, l.owner_id,
+       coalesce(u.display_name, u.username, '')::text AS owner_name
+FROM lists l
+LEFT JOIN users u ON u.id = l.owner_id
+WHERE l.kind = 'list'
+  AND (l.owner_id IS NULL OR u.id = $1::integer OR u.account_id = $1::integer)
+ORDER BY (l.owner_id IS NULL), (u.account_id IS NOT NULL), u.id, l.created_at, l.id
+`
+
+type HideableListsRow struct {
+	ID        int32
+	Name      string
+	OwnerID   *int32
+	OwnerName string
+}
+
+// HideableLists is the lists a grown-up can hide from the account's
+// profiles (migration 0039): the hand-made lists of every profile of the
+// account, and the install's own lists (Movie Night copies, followed MDBList
+// lists). Smart lists are not among them: they hold no titles, only TMDB
+// filters run live. The account's own lists first, then each profile's,
+// then the install's, oldest first; owner_name is "" for the install's.
+func (q *Queries) HideableLists(ctx context.Context, accountID int32) ([]HideableListsRow, error) {
+	rows, err := q.db.Query(ctx, hideableLists, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HideableListsRow
+	for rows.Next() {
+		var i HideableListsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listApprovals = `-- name: ListApprovals :many
@@ -263,7 +313,7 @@ func (q *Queries) ListApprovals(ctx context.Context, accountID int32) ([]ListApp
 
 const listProfiles = `-- name: ListProfiles :many
 
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users
 WHERE id = $1 OR account_id = $1
 ORDER BY (account_id IS NOT NULL), id
 `
@@ -308,6 +358,7 @@ func (q *Queries) ListProfiles(ctx context.Context, accountID int32) ([]User, er
 			&i.MaxAge,
 			&i.KidRequests,
 			&i.PinHash,
+			&i.HiddenLists,
 		); err != nil {
 			return nil, err
 		}
@@ -317,6 +368,54 @@ func (q *Queries) ListProfiles(ctx context.Context, accountID int32) ([]User, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const setHiddenLists = `-- name: SetHiddenLists :one
+UPDATE users
+SET hidden_lists = ARRAY(SELECT DISTINCT x FROM unnest($1::integer[]) x ORDER BY x)
+WHERE id = $2 AND (id = $3 OR account_id = $3)
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
+`
+
+type SetHiddenListsParams struct {
+	Lists     []int32
+	ID        int32
+	AccountID int32
+}
+
+// SetHiddenLists keeps the lists hidden from one profile of the account
+// (sorted, each once; checked against HideableLists in Go first).
+func (q *Queries) SetHiddenLists(ctx context.Context, arg SetHiddenListsParams) (User, error) {
+	row := q.db.QueryRow(ctx, setHiddenLists, arg.Lists, arg.ID, arg.AccountID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.IsAdmin,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.JellyfinUserID,
+		&i.JellyfinUserName,
+		&i.JellyfinTokenEnc,
+		&i.JellyfinLinkedAt,
+		&i.ScrobbleTokenHash,
+		&i.OidcSub,
+		&i.PasswordHash,
+		&i.SessionEpoch,
+		&i.TimeZone,
+		&i.TimeZoneManual,
+		&i.AccountID,
+		&i.Avatar,
+		&i.Colour,
+		&i.IsKid,
+		&i.MaxAge,
+		&i.KidRequests,
+		&i.PinHash,
+		&i.HiddenLists,
+	)
+	return i, err
 }
 
 const setProfilePin = `-- name: SetProfilePin :execrows
@@ -378,12 +477,32 @@ func (q *Queries) TakeApproval(ctx context.Context, arg TakeApprovalParams) (Tak
 	return i, err
 }
 
+const titleInLists = `-- name: TitleInLists :one
+SELECT EXISTS (SELECT 1 FROM list_items
+               WHERE list_id = ANY($1::integer[]) AND media_type = $2 AND tmdb_id = $3)
+`
+
+type TitleInListsParams struct {
+	Lists     []int32
+	MediaType string
+	TmdbID    int32
+}
+
+// TitleInLists reports whether a title is in any of the lists (a profile's
+// hidden lists): one probe of list_items' unique index per list.
+func (q *Queries) TitleInLists(ctx context.Context, arg TitleInListsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, titleInLists, arg.Lists, arg.MediaType, arg.TmdbID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE users
 SET display_name = $1, avatar = $2, colour = $3,
     is_kid = $4, max_age = $5, kid_requests = $6
 WHERE id = $7 AND (id = $8 OR account_id = $8)
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type UpdateProfileParams struct {
@@ -437,6 +556,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }

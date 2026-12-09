@@ -13,7 +13,7 @@ import (
 const chooseUserTimeZone = `-- name: ChooseUserTimeZone :one
 UPDATE users SET time_zone = $1::text, time_zone_manual = $2::boolean
 WHERE id = $3 AND (now() AT TIME ZONE $1::text) IS NOT NULL
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type ChooseUserTimeZoneParams struct {
@@ -54,6 +54,7 @@ func (q *Queries) ChooseUserTimeZone(ctx context.Context, arg ChooseUserTimeZone
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
@@ -62,7 +63,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (username, email, display_name, is_admin, oidc_sub, created_at, last_seen_at)
 VALUES ($1, $2, $3, $4, $5, now(), now())
 ON CONFLICT DO NOTHING
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type CreateUserParams struct {
@@ -109,13 +110,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
 
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users WHERE id = $1
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users WHERE id = $1
 `
 
 // People (the users table, as Alembic made it). created_at has no database
@@ -148,12 +150,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id int32) (User, error) {
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
 
 const getUserByOIDCSub = `-- name: GetUserByOIDCSub :one
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users WHERE oidc_sub = $1
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users WHERE oidc_sub = $1
 `
 
 func (q *Queries) GetUserByOIDCSub(ctx context.Context, oidcSub *string) (User, error) {
@@ -184,12 +187,13 @@ func (q *Queries) GetUserByOIDCSub(ctx context.Context, oidcSub *string) (User, 
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
 
 const getUserByScrobbleTokenHash = `-- name: GetUserByScrobbleTokenHash :one
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users WHERE scrobble_token_hash = $1
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users WHERE scrobble_token_hash = $1
 `
 
 func (q *Queries) GetUserByScrobbleTokenHash(ctx context.Context, scrobbleTokenHash *string) (User, error) {
@@ -220,12 +224,13 @@ func (q *Queries) GetUserByScrobbleTokenHash(ctx context.Context, scrobbleTokenH
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users WHERE username = $1
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users WHERE username = $1
 `
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User, error) {
@@ -256,6 +261,7 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
@@ -267,7 +273,7 @@ SET oidc_sub = $2,
     display_name = COALESCE(display_name, $4),
     last_seen_at = now()
 WHERE id = $1 AND oidc_sub IS NULL
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type LinkOIDCSubParams struct {
@@ -313,12 +319,13 @@ func (q *Queries) LinkOIDCSub(ctx context.Context, arg LinkOIDCSubParams) (User,
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash FROM users ORDER BY username
+SELECT id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists FROM users ORDER BY username
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -355,6 +362,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.MaxAge,
 			&i.KidRequests,
 			&i.PinHash,
+			&i.HiddenLists,
 		); err != nil {
 			return nil, err
 		}
@@ -370,7 +378,7 @@ const reportUserTimeZone = `-- name: ReportUserTimeZone :one
 UPDATE users SET time_zone = $1::text
 WHERE id = $2 AND NOT time_zone_manual
   AND (now() AT TIME ZONE $1::text) IS NOT NULL
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type ReportUserTimeZoneParams struct {
@@ -413,6 +421,7 @@ func (q *Queries) ReportUserTimeZone(ctx context.Context, arg ReportUserTimeZone
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
@@ -421,7 +430,7 @@ const setPassword = `-- name: SetPassword :one
 UPDATE users
 SET password_hash = $2, session_epoch = session_epoch + 1
 WHERE id = $1
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type SetPasswordParams struct {
@@ -459,6 +468,7 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (User,
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }
@@ -495,7 +505,7 @@ const updateUserSeen = `-- name: UpdateUserSeen :one
 UPDATE users
 SET email = $2, display_name = $3, is_admin = $4, last_seen_at = $5
 WHERE id = $1
-RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash
+RETURNING id, username, email, display_name, is_admin, created_at, last_seen_at, jellyfin_user_id, jellyfin_user_name, jellyfin_token_enc, jellyfin_linked_at, scrobble_token_hash, oidc_sub, password_hash, session_epoch, time_zone, time_zone_manual, account_id, avatar, colour, is_kid, max_age, kid_requests, pin_hash, hidden_lists
 `
 
 type UpdateUserSeenParams struct {
@@ -544,6 +554,7 @@ func (q *Queries) UpdateUserSeen(ctx context.Context, arg UpdateUserSeenParams) 
 		&i.MaxAge,
 		&i.KidRequests,
 		&i.PinHash,
+		&i.HiddenLists,
 	)
 	return i, err
 }

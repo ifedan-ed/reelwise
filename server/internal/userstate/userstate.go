@@ -22,6 +22,13 @@
 // more branch of StateForTitles, skipped for everyone else), and a title
 // whose rating is not known yet is read from TMDB now, a bounded number per
 // page (KidAgeReads). A title still unknown, or without a rating, is left out.
+//
+// Lists hidden from a profile (users.hidden_lists, migration 0039) are
+// applied in the same place: for a profile that hides lists, one more
+// query (HiddenAmong) marks the page's titles that are in any of them, and
+// Allowed leaves those out whatever else says. A kid's age limit and its
+// hidden lists add up: a title either one hides is hidden. A profile that
+// hides nothing (nearly all of them) runs no extra query.
 package userstate
 
 import (
@@ -68,7 +75,16 @@ type State struct {
 	// rating of each title on the page whose rating is known (nil: none).
 	maxAge *int16
 	ages   map[Key]*int
+	// hidden is the page's titles that are in a list hidden from this
+	// profile (empty for a profile that hides no list).
+	hidden map[Key]bool
 }
+
+// Restricted reports whether some titles are kept from this profile: a
+// kid's (its age limit) or one with lists hidden from it. Pages that build
+// cards without Load (Up next) ask it before loading the state just to
+// filter.
+func Restricted(u store.User) bool { return u.IsKid || len(u.HiddenLists) > 0 }
 
 // AgeReader reads the age ratings of titles not rated yet (titles.Service).
 type AgeReader interface {
@@ -117,7 +133,8 @@ func (s *Service) Load(ctx context.Context, u store.User, keys []string) (*State
 	userID := u.ID
 	st := &State{UserID: userID, Library: map[Key]string{}, Watchlist: map[Key]bool{}, Watched: map[Key]int{},
 		Ratings: map[Key]int{}, Favorites: map[Key]bool{}, Arr: map[Key]arr.Media{},
-		jfPublic: strings.TrimRight(s.cfg.JellyfinPublicURL, "/"), maxAge: kidLimit(u), ages: map[Key]*int{}}
+		jfPublic: strings.TrimRight(s.cfg.JellyfinPublicURL, "/"), maxAge: kidLimit(u), ages: map[Key]*int{},
+		hidden: map[Key]bool{}}
 	var medias []string
 	var ids []int32
 	var want []Key
@@ -160,6 +177,15 @@ func (s *Service) Load(ctx context.Context, u store.User, keys []string) (*State
 			} else {
 				st.ages[k] = nil
 			}
+		}
+	}
+	if len(u.HiddenLists) > 0 {
+		hidden, err := s.q.HiddenAmong(ctx, store.HiddenAmongParams{Medias: medias, Ids: ids, Lists: u.HiddenLists})
+		if err != nil {
+			return nil, fmt.Errorf("hidden lists: %w", err)
+		}
+		for _, h := range hidden {
+			st.hidden[Key{h.MediaType, int(h.TmdbID)}] = true
 		}
 	}
 	if st.maxAge != nil {
@@ -207,18 +233,43 @@ func (s *Service) readAges(ctx context.Context, st *State, want []Key) {
 	}
 }
 
-// Allowed reports whether this person may see the title: always, but on a
-// kid profile only a title whose known rating is within its limit.
+// Allowed reports whether this person may see the title: not when it is in
+// a list hidden from their profile; else always, but on a kid profile only
+// a title whose known rating is within its limit.
 func (st *State) Allowed(media string, id int) bool {
-	if st.maxAge == nil {
-		return true
-	}
 	k := Key{media, id}
 	if media != "tv" {
 		k.Media = "movie"
 	}
+	if st.hidden[k] {
+		return false
+	}
+	if st.maxAge == nil {
+		return true
+	}
 	a, known := st.ages[k]
 	return known && agerating.Allowed(st.maxAge, a)
+}
+
+// Visible is keys (title keys) less those kept from this profile, in
+// order: for the few places that show titles without making cards (a list's
+// collage posters, /titles/fill, the rate prompt). A profile kept from
+// nothing gets keys back without a query.
+func (s *Service) Visible(ctx context.Context, u store.User, keys []string) ([]string, error) {
+	if !Restricted(u) || len(keys) == 0 {
+		return keys, nil
+	}
+	st, err := s.Load(ctx, u, keys)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(keys))
+	for _, raw := range keys {
+		if k, ok := KeyOf(raw); ok && st.Allowed(k.Media, k.ID) {
+			out = append(out, raw)
+		}
+	}
+	return out, nil
 }
 
 // LoadKeys is Load for Keys.

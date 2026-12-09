@@ -1209,6 +1209,33 @@ export interface paths {
         patch: operations["profile_update_api_v1_profiles__profile_id__patch"];
         trace?: never;
     };
+    "/api/v1/profiles/{profile_id}/hidden-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profile Hidden Lists
+         * @description The lists that can be hidden from this profile (the account's hand-made lists and the install's),
+         *     each marked when it is. Not from a kid's profile.
+         */
+        get: operations["profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_get"];
+        /**
+         * Set Profile Hidden Lists
+         * @description Hide exactly these lists from the profile ([] for none): any title in one of them is left out of
+         *     every page, search and card on it and cannot be opened or played (403), even when it is in other
+         *     lists too; with a kid's age limit, a title either hides is hidden. Not from a kid's profile.
+         */
+        put: operations["profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/{profile_id}/pin": {
         parameters: {
             query?: never;
@@ -2441,6 +2468,21 @@ export interface components {
         };
         GenresOut: {
             genres: components["schemas"]["Genre"][];
+        };
+        HiddenList: {
+            by: string;
+            hidden: boolean;
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
+        HiddenListsIn: {
+            lists: number[];
+        } & {
+            [key: string]: unknown;
+        };
+        HiddenListsOut: {
+            items: components["schemas"]["HiddenList"][];
         };
         HistoryItem: {
             card?: components["schemas"]["Card"];
@@ -6273,6 +6315,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiddenListsOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HiddenListsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiddenListsOut"];
                 };
             };
             /** @description Error */

@@ -15,25 +15,28 @@ import (
 	"movienight/server/internal/store"
 )
 
-// Guard keeps kid profiles to what is theirs, in front of every API
-// operation (a Huma middleware), so no route has to remember it:
+// Guard keeps kid profiles to what is theirs, and every profile away from
+// the lists hidden from it, in front of every API operation (a Huma
+// middleware), so no route has to remember it:
 //
 //   - the settings, profile management, devices and admin routes answer
 //     403 on a kid's profile (kidForbidden);
 //   - every route about one title (/api/v1/title/{media}/{tmdb_id}/...:
 //     its page, seasons, marks, request, Play, Play here, subtitles)
-//     answers 403 when the title is above the kid's age limit or has no
-//     known rating. Play and Play here are such routes, and the stream
-//     proxy only serves what they handed out, so a blocked title cannot be
-//     played by typing its address either.
+//     answers 403 when the title is in a list hidden from the profile
+//     (users.hidden_lists, migration 0039), or, on a kid's profile, is
+//     above its age limit or has no known rating. Play and Play here are
+//     such routes, and the stream proxy only serves what they handed out,
+//     so a blocked title cannot be played by typing its address either.
 //
 // Cards (Home, search, lists, ...) are filtered where they are built
 // (package userstate). Anyone else's request passes straight through: an
 // operation the guard has no rule for is not even looked at, and the
 // sign-in it resolves for one that has is the one the handler then reuses.
 type Guard struct {
-	auth *auth.Authenticator
-	ages AgeSource
+	auth  *auth.Authenticator
+	ages  AgeSource
+	lists ListSource
 }
 
 // AgeSource is a title's age rating (titles.Service.Age).
@@ -41,9 +44,14 @@ type AgeSource interface {
 	Age(ctx context.Context, media string, id int) (age *int, ok bool, err error)
 }
 
+// ListSource says whether a title is in any of some lists (store.Queries).
+type ListSource interface {
+	TitleInLists(ctx context.Context, arg store.TitleInListsParams) (bool, error)
+}
+
 // NewGuard makes the guard.
-func NewGuard(a *auth.Authenticator, ages AgeSource) *Guard {
-	return &Guard{auth: a, ages: ages}
+func NewGuard(a *auth.Authenticator, ages AgeSource, lists ListSource) *Guard {
+	return &Guard{auth: a, ages: ages, lists: lists}
 }
 
 // titlePrefix is the path every route about one title starts with.
@@ -67,11 +75,18 @@ func (g *Guard) Middleware(ctx huma.Context, next func(huma.Context)) {
 		return
 	}
 	id, err := g.auth.Optional(ctx.Context())
-	if err != nil || id == nil || !id.User.IsKid {
-		next(ctx) // the handler answers sign-in trouble as it always does
+	if err != nil || id == nil || !(id.User.IsKid || len(id.User.HiddenLists) > 0) {
+		// A profile kept from nothing (nearly all of them) costs no more
+		// than the sign-in the handler reuses; the handler answers
+		// sign-in trouble as it always does.
+		next(ctx)
 		return
 	}
 	if !title {
+		if !id.User.IsKid {
+			next(ctx) // hidden lists keep titles away, not routes
+			return
+		}
 		g.refuse(ctx, apierr.New(http.StatusForbidden, msgKidNoManage))
 		return
 	}
@@ -93,10 +108,17 @@ func (g *Guard) Middleware(ctx huma.Context, next func(huma.Context)) {
 	next(ctx)
 }
 
-// Allowed reports whether a profile may open a title: always for anyone
-// but a kid; for a kid, only a title rated within its limit. A rating that
-// cannot be read just now (TMDB down) is not allowed.
+// Allowed reports whether a profile may open a title: never one in a list
+// hidden from the profile; else always for anyone but a kid, and for a kid
+// only a title rated within its limit. A rating that cannot be read just
+// now (TMDB down) is not allowed.
 func (g *Guard) Allowed(ctx context.Context, u store.User, media string, tmdbID int) (bool, error) {
+	if len(u.HiddenLists) > 0 {
+		in, err := g.lists.TitleInLists(ctx, store.TitleInListsParams{Lists: u.HiddenLists, MediaType: media, TmdbID: int32(tmdbID)})
+		if err != nil || in {
+			return false, err
+		}
+	}
 	if !u.IsKid {
 		return true, nil
 	}

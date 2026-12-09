@@ -448,10 +448,11 @@ func (r *routes) jellyfinUpNext(ctx context.Context, u *store.User, media string
 
 // finishUpNext fills in the cards from the title cache (kind, id, images,
 // and for Movie Night's own the title's name and runtime), gives a card
-// that is not playable Sonarr's status (requestState) and, on a kid
-// profile, keeps only titles within its age limit (userstate.State.Allowed,
-// the rule every other card follows; a card without a title, or a title not
-// rated, is left out).
+// that is not playable Sonarr's status (requestState) and, on a profile
+// kept from some titles (a kid's age limit, lists hidden from it), keeps
+// only the titles it may see (userstate.State.Allowed, the rule every other
+// card follows; on a kid's, a card without a title, or a title not rated,
+// is left out).
 func (r *routes) finishUpNext(ctx context.Context, u *store.User, cands []upNext) ([]schema.UpNextItem, error) {
 	var keys []string
 	var toRequest []userstate.Key
@@ -469,7 +470,7 @@ func (r *routes) finishUpNext(ctx context.Context, u *store.User, cands []upNext
 	}
 	allowed := func(media string, id int) bool { return true }
 	var status map[userstate.Key]arr.Media
-	if u.IsKid {
+	if userstate.Restricted(*u) {
 		st, err := r.d.State.Load(ctx, *u, keys)
 		if err != nil {
 			return nil, err

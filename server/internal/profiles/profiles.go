@@ -330,6 +330,84 @@ func (s *Service) Delete(ctx context.Context, id *auth.Identity, target int32) e
 }
 
 // ---------------------------------------------------------------------------
+// Lists hidden from a profile
+// ---------------------------------------------------------------------------
+
+// HiddenList is a list a grown-up can hide from a profile, and whether it
+// is hidden from the one asked about.
+type HiddenList struct {
+	store.HideableListsRow
+	Hidden bool
+}
+
+// HiddenLists is the lists a grown-up can hide from one of the account's
+// profiles (store.HideableLists: the account's hand-made lists and the
+// install's), each marked when hidden from it. Kept titles are enforced
+// elsewhere (Guard, userstate); this is only the setting.
+func (s *Service) HiddenLists(ctx context.Context, id *auth.Identity, target int32) ([]HiddenList, error) {
+	if err := CanManage(id); err != nil {
+		return nil, err
+	}
+	p, err := s.get(ctx, id.AccountID, target)
+	if err != nil {
+		return nil, err
+	}
+	return s.hideable(ctx, id.AccountID, p.HiddenLists)
+}
+
+// SetHiddenLists hides exactly these lists from one of the account's
+// profiles (none: hides nothing). Every id must be one HiddenLists offers:
+// a list of another account, or a smart list, is refused rather than
+// dropped, so the setting is never quietly other than what was sent.
+func (s *Service) SetHiddenLists(ctx context.Context, id *auth.Identity, target int32, lists []int32) ([]HiddenList, error) {
+	if err := CanManage(id); err != nil {
+		return nil, err
+	}
+	choices, err := s.q.HideableLists(ctx, id.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	offered := make(map[int32]bool, len(choices))
+	for _, c := range choices {
+		offered[c.ID] = true
+	}
+	for _, l := range lists {
+		if !offered[l] {
+			return nil, apierr.New(http.StatusUnprocessableEntity, "Unknown list")
+		}
+	}
+	p, err := s.q.SetHiddenLists(ctx, store.SetHiddenListsParams{Lists: lists, ID: target, AccountID: id.AccountID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apierr.New(http.StatusNotFound, msgNoSuch)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return mark(choices, p.HiddenLists), nil
+}
+
+func (s *Service) hideable(ctx context.Context, accountID int32, hidden []int32) ([]HiddenList, error) {
+	choices, err := s.q.HideableLists(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return mark(choices, hidden), nil
+}
+
+// mark pairs each offered list with whether hidden names it.
+func mark(choices []store.HideableListsRow, hidden []int32) []HiddenList {
+	on := make(map[int32]bool, len(hidden))
+	for _, l := range hidden {
+		on[l] = true
+	}
+	out := make([]HiddenList, len(choices))
+	for i, c := range choices {
+		out[i] = HiddenList{HideableListsRow: c, Hidden: on[c.ID]}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
 // Kids' requests waiting for a parent
 // ---------------------------------------------------------------------------
 

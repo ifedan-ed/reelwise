@@ -1246,6 +1246,63 @@
     ],
     "type": "object"
    },
+   "HiddenList": {
+    "additionalProperties": false,
+    "properties": {
+     "by": {
+      "type": "string"
+     },
+     "hidden": {
+      "type": "boolean"
+     },
+     "id": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "by",
+     "hidden"
+    ],
+    "type": "object"
+   },
+   "HiddenListsIn": {
+    "additionalProperties": true,
+    "properties": {
+     "lists": {
+      "items": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "maxItems": 1000,
+      "type": "array"
+     }
+    },
+    "required": [
+     "lists"
+    ],
+    "type": "object"
+   },
+   "HiddenListsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/HiddenList"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "type": "object"
+   },
    "HistoryItem": {
     "additionalProperties": false,
     "properties": {
@@ -9478,6 +9535,102 @@
      }
     },
     "summary": "Update Profile",
+    "tags": [
+     "profiles"
+    ]
+   }
+  },
+  "/api/v1/profiles/{profile_id}/hidden-lists": {
+   "get": {
+    "description": "The lists that can be hidden from this profile (the account's hand-made lists and the install's),\neach marked when it is. Not from a kid's profile.",
+    "operationId": "profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "profile_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int32",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HiddenListsOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Profile Hidden Lists",
+    "tags": [
+     "profiles"
+    ]
+   },
+   "put": {
+    "description": "Hide exactly these lists from the profile ([] for none): any title in one of them is left out of\nevery page, search and card on it and cannot be opened or played (403), even when it is in other\nlists too; with a kid's age limit, a title either hides is hidden. Not from a kid's profile.",
+    "operationId": "profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "profile_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int32",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HiddenListsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HiddenListsOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Set Profile Hidden Lists",
     "tags": [
      "profiles"
     ]

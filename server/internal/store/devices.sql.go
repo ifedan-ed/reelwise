@@ -11,7 +11,7 @@ import (
 )
 
 const appTokenUser = `-- name: AppTokenUser :one
-SELECT app_tokens.id, app_tokens.user_id, app_tokens.name, app_tokens.token_hash, app_tokens.created_at, app_tokens.last_used_at, app_tokens.scope, app_tokens.profile_id, users.id, users.username, users.email, users.display_name, users.is_admin, users.created_at, users.last_seen_at, users.jellyfin_user_id, users.jellyfin_user_name, users.jellyfin_token_enc, users.jellyfin_linked_at, users.scrobble_token_hash, users.oidc_sub, users.password_hash, users.session_epoch, users.time_zone, users.time_zone_manual, users.account_id, users.avatar, users.colour, users.is_kid, users.max_age, users.kid_requests, users.pin_hash, acct.username AS account_username
+SELECT app_tokens.id, app_tokens.user_id, app_tokens.name, app_tokens.token_hash, app_tokens.created_at, app_tokens.last_used_at, app_tokens.scope, app_tokens.profile_id, users.id, users.username, users.email, users.display_name, users.is_admin, users.created_at, users.last_seen_at, users.jellyfin_user_id, users.jellyfin_user_name, users.jellyfin_token_enc, users.jellyfin_linked_at, users.scrobble_token_hash, users.oidc_sub, users.password_hash, users.session_epoch, users.time_zone, users.time_zone_manual, users.account_id, users.avatar, users.colour, users.is_kid, users.max_age, users.kid_requests, users.pin_hash, users.hidden_lists, acct.username AS account_username
 FROM app_tokens
 JOIN users acct ON acct.id = app_tokens.user_id
 JOIN users ON users.id = COALESCE(app_tokens.profile_id, app_tokens.user_id)
@@ -66,6 +66,7 @@ func (q *Queries) AppTokenUser(ctx context.Context, tokenHash string) (AppTokenU
 		&i.User.MaxAge,
 		&i.User.KidRequests,
 		&i.User.PinHash,
+		&i.User.HiddenLists,
 		&i.AccountUsername,
 	)
 	return i, err

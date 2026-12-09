@@ -9,6 +9,54 @@ import (
 	"context"
 )
 
+const hiddenAmong = `-- name: HiddenAmong :many
+WITH k AS (
+    SELECT DISTINCT unnest($2::text[]) AS media_type, unnest($3::integer[]) AS tmdb_id
+)
+SELECT k.media_type::text AS media_type, k.tmdb_id::integer AS tmdb_id
+FROM k
+WHERE EXISTS (SELECT 1 FROM list_items li
+              WHERE li.list_id = ANY($1::integer[])
+                AND li.media_type = k.media_type AND li.tmdb_id = k.tmdb_id)
+`
+
+type HiddenAmongParams struct {
+	Lists  []int32
+	Medias []string
+	Ids    []int32
+}
+
+type HiddenAmongRow struct {
+	MediaType string
+	TmdbID    int32
+}
+
+// HiddenAmong is which of a page's titles are in any of the lists hidden
+// from a profile (users.hidden_lists, migration 0039). A query of its own,
+// run only for a profile that hides lists, so the state query every page
+// runs (above) costs everyone else exactly what it did. list_items is read by index
+// only: by title for each page title (as the planner does with real lists
+// of thousands of titles), or a small list by its id, never a scan.
+func (q *Queries) HiddenAmong(ctx context.Context, arg HiddenAmongParams) ([]HiddenAmongRow, error) {
+	rows, err := q.db.Query(ctx, hiddenAmong, arg.Lists, arg.Medias, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HiddenAmongRow
+	for rows.Next() {
+		var i HiddenAmongRow
+		if err := rows.Scan(&i.MediaType, &i.TmdbID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const stateForTitles = `-- name: StateForTitles :many
 WITH k AS (
     -- Two arrays of the same length, zipped (sqlc's parser does not know the

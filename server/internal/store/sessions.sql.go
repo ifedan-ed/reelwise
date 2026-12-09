@@ -89,7 +89,7 @@ func (q *Queries) DeleteWebSession(ctx context.Context, idHash string) error {
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT web_sessions.id_hash, web_sessions.user_id, web_sessions.epoch, web_sessions.created_at, web_sessions.last_seen_at, web_sessions.expires_at, web_sessions.profile_id, users.id, users.username, users.email, users.display_name, users.is_admin, users.created_at, users.last_seen_at, users.jellyfin_user_id, users.jellyfin_user_name, users.jellyfin_token_enc, users.jellyfin_linked_at, users.scrobble_token_hash, users.oidc_sub, users.password_hash, users.session_epoch, users.time_zone, users.time_zone_manual, users.account_id, users.avatar, users.colour, users.is_kid, users.max_age, users.kid_requests, users.pin_hash,
+SELECT web_sessions.id_hash, web_sessions.user_id, web_sessions.epoch, web_sessions.created_at, web_sessions.last_seen_at, web_sessions.expires_at, web_sessions.profile_id, users.id, users.username, users.email, users.display_name, users.is_admin, users.created_at, users.last_seen_at, users.jellyfin_user_id, users.jellyfin_user_name, users.jellyfin_token_enc, users.jellyfin_linked_at, users.scrobble_token_hash, users.oidc_sub, users.password_hash, users.session_epoch, users.time_zone, users.time_zone_manual, users.account_id, users.avatar, users.colour, users.is_kid, users.max_age, users.kid_requests, users.pin_hash, users.hidden_lists,
        acct.session_epoch AS account_epoch, acct.username AS account_username
 FROM web_sessions
 JOIN users acct ON acct.id = web_sessions.user_id
@@ -148,6 +148,7 @@ func (q *Queries) SessionUser(ctx context.Context, idHash string) (SessionUserRo
 		&i.User.MaxAge,
 		&i.User.KidRequests,
 		&i.User.PinHash,
+		&i.User.HiddenLists,
 		&i.AccountEpoch,
 		&i.AccountUsername,
 	)

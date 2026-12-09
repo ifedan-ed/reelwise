@@ -23,6 +23,9 @@
 #                                    and Sonarr: Requested, Downloading,
 #                                    Available, the Requests page
 #                                    (e2e/requests.mjs)
+#   E2E_SUITE=hidden e2e/run.sh      lists hidden from a kid's profile and a
+#                                    grown-up's, set from a grown-up's
+#                                    (e2e/hidden.mjs)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PG_PORT="${E2E_PG_PORT:-55435}"
@@ -123,6 +126,8 @@ UPNEXT=""
 [ "${E2E_SUITE:-}" = "upnext" ] && UPNEXT=1
 REQUESTS=""
 [ "${E2E_SUITE:-}" = "requests" ] && REQUESTS=1
+HIDDEN=""
+[ "${E2E_SUITE:-}" = "hidden" ] && HIDDEN=1
 if [ "${E2E_SUITE:-}" = "libraries" ]; then
   mkdir -p "$MEDIA/lib"
   make_libraries "$MEDIA/lib"
@@ -153,7 +158,7 @@ start_app() {
   docker run -d --name "$APP" --network host \
     -v /root/go/pkg/mod:/go/pkg/mod -v /root/.cache/movienight-go-build:/root/.cache/go-build \
     -v "$(pwd)":/repo -v "$MEDIA":/media:ro -w /repo/server -e GOMAXPROCS=4 -e E2E_SERVE=1 -e E2E_PORT -e E2E_MEDIA=/media -e E2E_LIBRARIES="$LIBRARIES" \
-    -e E2E_MEDIA_DIRECT="$1" -e E2E_PROFILES="$PROFILES" -e E2E_UPNEXT="$UPNEXT" -e E2E_REQUESTS="$REQUESTS" \
+    -e E2E_MEDIA_DIRECT="$1" -e E2E_PROFILES="$PROFILES" -e E2E_UPNEXT="$UPNEXT" -e E2E_REQUESTS="$REQUESTS" -e E2E_HIDDEN="$HIDDEN" \
     -e TEST_DATABASE_URL="postgresql://movienight:test@127.0.0.1:${PG_PORT}/movienight" \
     -e TEST_VALKEY_URL="redis://127.0.0.1:${KV_PORT}/0" \
     "$IMAGE" go test -count=1 -run TestServeForBrowserTests -timeout 60m ./internal/server/ >/dev/null
@@ -189,6 +194,9 @@ elif [ -n "$UPNEXT" ]; then
 elif [ -n "$REQUESTS" ]; then
   start_app 0
   node e2e/requests.mjs "http://127.0.0.1:${E2E_PORT}"
+elif [ -n "$HIDDEN" ]; then
+  start_app 0
+  node e2e/hidden.mjs "http://127.0.0.1:${E2E_PORT}"
 else
   start_app 0
   node e2e/flows.mjs "http://127.0.0.1:${E2E_PORT}"

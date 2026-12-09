@@ -62,6 +62,30 @@ type ProfilePINIn struct {
 	PIN string   `json:"pin" pattern:"^[0-9]{4}$" doc:"4 digits"`
 }
 
+// HiddenList is a list that can be hidden from a profile: any title in a
+// hidden list is left out everywhere on that profile and cannot be opened
+// or played, even when it is in other lists too.
+type HiddenList struct {
+	ID   int32  `json:"id"`
+	Name string `json:"name"`
+	// Whose list it is: a profile's name, or "" for the install's own
+	// (Shared and MDBList lists).
+	By     string `json:"by"`
+	Hidden bool   `json:"hidden"`
+}
+
+// HiddenListsOut is the lists that can be hidden from a profile: the
+// account's profiles' hand-made lists, then the install's.
+type HiddenListsOut struct {
+	Items []HiddenList `json:"items"`
+}
+
+// HiddenListsIn is exactly the lists to hide from a profile ([] for none).
+type HiddenListsIn struct {
+	_     struct{} `additionalProperties:"true"`
+	Lists []int32  `json:"lists" maxItems:"1000"`
+}
+
 // Approval is a kid's request waiting for a parent.
 type Approval struct {
 	ID          int32  `json:"id"`

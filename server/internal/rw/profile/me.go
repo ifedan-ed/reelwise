@@ -145,6 +145,12 @@ func (m *me) register() {
 				}
 				return rw.Out(schema.RatePromptOut{}), nil
 			}
+			// Never ask about a title kept from the profile.
+			if shown, err := d.State.Visible(ctx, id.User, []string{p.Key}); err != nil {
+				return nil, d.Fail(ctx, err)
+			} else if len(shown) == 0 {
+				return rw.Out(schema.RatePromptOut{}), nil
+			}
 			metas, err := d.Titles.Ensure(ctx, []string{p.Key}, 1)
 			if err != nil {
 				return nil, d.Fail(ctx, err)
@@ -282,6 +288,11 @@ func (m *me) historyPage(ctx context.Context, u store.User, media string, page i
 	for _, w := range window {
 		it := schema.HistoryItem{Watch: w}
 		if w.Key != nil {
+			// A watch of a title now kept from the profile (a list hidden
+			// from it since) is left out, name and all.
+			if k, ok := userstate.KeyOf(*w.Key); ok && !st.Allowed(k.Media, k.ID) {
+				continue
+			}
 			if meta := metas[*w.Key]; meta != nil {
 				c := st.Card(meta)
 				it.Card = &c

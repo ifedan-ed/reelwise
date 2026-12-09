@@ -57,6 +57,15 @@ func Register(d *rw.Deps) {
 		"/api/v1/profiles/{profile_id}/pin", "Set Profile Pin", tag), f.setPIN)
 	huma.Register(h, rw.Op("profile_pin_api_v1_profiles__profile_id__pin_delete", http.MethodDelete,
 		"/api/v1/profiles/{profile_id}/pin", "Clear Profile Pin", tag), f.clearPIN)
+	huma.Register(h, rw.Op("profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_get", http.MethodGet,
+		"/api/v1/profiles/{profile_id}/hidden-lists", "Profile Hidden Lists", tag,
+		"The lists that can be hidden from this profile (the account's hand-made lists and the install's),\n"+
+			"each marked when it is. Not from a kid's profile."), f.hiddenLists)
+	huma.Register(h, rw.Op("profile_hidden_lists_api_v1_profiles__profile_id__hidden_lists_put", http.MethodPut,
+		"/api/v1/profiles/{profile_id}/hidden-lists", "Set Profile Hidden Lists", tag,
+		"Hide exactly these lists from the profile ([] for none): any title in one of them is left out of\n"+
+			"every page, search and card on it and cannot be opened or played (403), even when it is in other\n"+
+			"lists too; with a kid's age limit, a title either hides is hidden. Not from a kid's profile."), f.setHiddenLists)
 	huma.Register(h, rw.Op("approvals_api_v1_approvals_get", http.MethodGet, "/api/v1/approvals", "Approvals", tag,
 		"Kids' requests waiting for a parent (not from a kid's profile)."), f.approvals)
 	huma.Register(h, rw.Op("approval_answer_api_v1_approvals__approval_id__post", http.MethodPost,
@@ -190,6 +199,41 @@ func (f *family) pin(ctx context.Context, profileID int32, pin string) (*rw.Body
 		return nil, f.d.Fail(ctx, err)
 	}
 	return rw.Out(schema.Ok{Ok: true}), nil
+}
+
+func hiddenOut(lists []profiles.HiddenList) schema.HiddenListsOut {
+	res := schema.HiddenListsOut{Items: make([]schema.HiddenList, len(lists))}
+	for i, l := range lists {
+		res.Items[i] = schema.HiddenList{ID: l.ID, Name: l.Name, By: l.OwnerName, Hidden: l.Hidden}
+	}
+	return res
+}
+
+func (f *family) hiddenLists(ctx context.Context, in *ProfilePath) (*rw.Body[schema.HiddenListsOut], error) {
+	id, err := f.d.User(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := f.p.HiddenLists(ctx, id, in.ProfileID)
+	if err != nil {
+		return nil, f.d.Fail(ctx, err)
+	}
+	return rw.Out(hiddenOut(lists)), nil
+}
+
+func (f *family) setHiddenLists(ctx context.Context, in *struct {
+	ProfilePath
+	Body schema.HiddenListsIn
+}) (*rw.Body[schema.HiddenListsOut], error) {
+	id, err := f.d.User(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := f.p.SetHiddenLists(ctx, id, in.ProfileID, in.Body.Lists)
+	if err != nil {
+		return nil, f.d.Fail(ctx, err)
+	}
+	return rw.Out(hiddenOut(lists)), nil
 }
 
 func (f *family) approvals(ctx context.Context, _ *struct{}) (*rw.Body[schema.ApprovalsOut], error) {

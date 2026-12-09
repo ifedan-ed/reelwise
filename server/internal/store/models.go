@@ -455,6 +455,7 @@ type User struct {
 	MaxAge            *int16
 	KidRequests       string
 	PinHash           *string
+	HiddenLists       []int32
 }
 
 type UserRating struct {

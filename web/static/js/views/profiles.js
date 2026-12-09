@@ -1,5 +1,6 @@
 // Profiles: the account's profiles (add, rename, look, kid's age limit and
-// requests, PIN, delete) and kids' requests waiting for a grown-up. Only
+// requests, PIN, lists hidden from it, delete) and kids' requests waiting
+// for a grown-up. Only
 // from a grown-up's profile: the server refuses the rest, and a kid never
 // sees the way here.
 import { del, get, patch, post, put } from "../api.js";
@@ -125,6 +126,7 @@ export default async function render(root) {
 
       const extra = p ? h("div.pedit-more",
         h("button.btn.btn-ghost", { type: "button", onclick: () => { close(); pinSheet(p); } }, icon("lock"), p.pin ? "Change PIN" : "Set a PIN"),
+        h("button.btn.btn-ghost.hidden-lists-btn", { type: "button", onclick: () => { close(); hiddenSheet(p); } }, icon("eye"), "Hidden lists"),
         p.pin ? h("button.btn.btn-quiet", { type: "button", onclick: async () => {
           try { await del(`/api/v1/profiles/${p.id}/pin`); close(); toast("PIN removed"); load(); } catch (e) { toast(e.message, { error: true }); }
         } }, "Remove PIN") : null,
@@ -146,6 +148,36 @@ export default async function render(root) {
         save,
         extra);
       if (!p) setTimeout(() => name.focus(), 260);
+      return wrap;
+    });
+  }
+
+  // hiddenSheet picks the lists hidden from a profile. The server keeps
+  // every title of a hidden list away from it, on every page and app.
+  function hiddenSheet(p) {
+    sheet((close) => {
+      const wrap = h("div.hlists", h("h2", "Hidden lists"), h("div.sub", p.name), h("div.loadmore", h("div.spin")));
+      get(`/api/v1/profiles/${p.id}/hidden-lists`, { fresh: true }).then((res) => {
+        const on = new Set(res.items.filter((l) => l.hidden).map((l) => l.id));
+        const row = (l) => {
+          const sw = h("button.switch" + (on.has(l.id) ? ".on" : ""), { type: "button", role: "switch", "aria-checked": String(on.has(l.id)), "aria-label": l.name });
+          sw.addEventListener("click", () => {
+            if (on.has(l.id)) on.delete(l.id); else on.add(l.id);
+            sw.classList.toggle("on", on.has(l.id));
+            sw.setAttribute("aria-checked", String(on.has(l.id)));
+          });
+          return h("div.setrow.hlrow", h("span.tx", h("b", l.name), l.by ? h("span", l.by) : null), sw);
+        };
+        const save = h("button.btn.btn-request", { type: "button" }, "Save");
+        save.addEventListener("click", async () => {
+          save.disabled = true;
+          try { await put(`/api/v1/profiles/${p.id}/hidden-lists`, { lists: [...on] }); close(); toast("Saved"); }
+          catch (e) { save.disabled = false; toast(e.message, { error: true }); }
+        });
+        swap(wrap, h("h2", "Hidden lists"), h("div.sub", p.name),
+          res.items.length ? h("div.hlist-rows", res.items.map(row)) : h("div.empty", h("b", "No lists")),
+          res.items.length ? save : null);
+      }).catch((e) => swap(wrap, h("h2", "Hidden lists"), h("div.err-box", e.message)));
       return wrap;
     });
   }

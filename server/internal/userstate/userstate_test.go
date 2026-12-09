@@ -2,6 +2,7 @@ package userstate_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,12 @@ func TestTheStateQueryUsesItsIndexes(t *testing.T) {
 	kid := s.Explain(t, store.StateForTitlesSQL, []string{"movie", "tv"}, []int32{603, 1399}, int32(1), "America/New_York", true)
 	if strings.Contains(kid, "Seq Scan on titles") || !strings.Contains(kid, "titles_pkey") {
 		t.Errorf("a kid's page reads the titles whole:\n%s", kid)
+	}
+	// A profile with lists hidden from it reads list_items by an index
+	// (by title, or a small list by its id), never the whole table.
+	hiding := s.Explain(t, store.HiddenAmongSQL, []int32{7, 9}, []string{"movie", "tv"}, []int32{603, 1399})
+	if strings.Contains(hiding, "Seq Scan on list_items") || !strings.Contains(hiding, "list_items") {
+		t.Errorf("list_items is scanned whole:\n%s", hiding)
 	}
 	for _, table := range []string{"history", "watchlist", "user_ratings", "favorites", "library_items", "media_files"} {
 		if strings.Contains(plan, "Seq Scan on "+table) {
@@ -160,4 +167,64 @@ func TestAKidsCardsKeepOnlyTitlesWithinItsLimit(t *testing.T) {
 	if n := len(st.Cards(ordered)); n != 3 {
 		t.Fatalf("the parent got %d cards", n)
 	}
+}
+
+// A list hidden from a profile hides its titles on every card, whether it
+// is a grown-up's or a kid's profile; on a kid's, its age limit still holds
+// too: a title either one hides is left out. A title in a hidden list and
+// in a list nobody hides is hidden.
+func TestHiddenListsAndAKidsLimitAddUp(t *testing.T) {
+	s, _ := testenv.StartFaked(t, testbase.BaseEnv(t))
+	s.Exec(t, `INSERT INTO users (id, username, is_admin, created_at) VALUES (1, 'parent', false, now())`)
+	s.Exec(t, `INSERT INTO users (id, username, is_admin, created_at, account_id, is_kid, max_age)
+		VALUES (2, 'parent~kid', false, now(), 1, true, 10)`)
+	s.Exec(t, `INSERT INTO lists (id, name, kind, source, created_at) VALUES (7, 'Hidden', 'list', 'copy', now()),
+		(8, 'Shown', 'list', 'copy', now())`)
+	// 120 G, 121 R, 122 PG, 124 G (fakes.Cert). 120 is in both lists.
+	s.Exec(t, `INSERT INTO list_items (list_id, media_type, tmdb_id, position, added_at) VALUES
+		(7, 'movie', 120, 1, now()), (7, 'tv', 122, 2, now()), (8, 'movie', 120, 1, now()), (8, 'movie', 124, 2, now())`)
+	ctx := context.Background()
+	keys := []string{"movie:120", "movie:121", "movie:122", "tv:122", "movie:124"}
+	metas, err := s.App.RW.Titles.Ensure(ctx, keys, len(keys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ten := int16(10)
+	for _, c := range []struct {
+		name string
+		u    store.User
+		want []string
+	}{
+		{"nothing hidden", store.User{ID: 1}, keys},
+		{"a grown-up hiding a list", store.User{ID: 1, HiddenLists: []int32{7}}, []string{"movie:121", "movie:122", "movie:124"}},
+		{"a kid, by age only", store.User{ID: 2, IsKid: true, MaxAge: &ten}, []string{"movie:120", "movie:122", "tv:122", "movie:124"}},
+		{"a kid hiding a list", store.User{ID: 2, IsKid: true, MaxAge: &ten, HiddenLists: []int32{7}}, []string{"movie:122", "movie:124"}},
+		{"a list gone since", store.User{ID: 1, HiddenLists: []int32{99}}, keys},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, err := s.App.RW.State.Load(ctx, c.u, keys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cards []string
+			for _, card := range st.Cards(ordered(metas, keys)) {
+				cards = append(cards, card.Key)
+			}
+			visible, err := s.App.RW.State.Visible(ctx, c.u, keys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(cards, c.want) || !slices.Equal(visible, c.want) {
+				t.Fatalf("cards %v, visible %v; want %v", cards, visible, c.want)
+			}
+		})
+	}
+}
+
+func ordered(metas map[string]*titles.Meta, keys []string) []*titles.Meta {
+	out := make([]*titles.Meta, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, metas[k])
+	}
+	return out
 }

@@ -718,13 +718,19 @@ func asList(v any) []clients.JSON {
 // ---------------------------------------------------------------------------
 
 func (s *service) fill(ctx context.Context, in *rw.Body[schema.KeysIn]) (*rw.Body[schema.FillOut], error) {
-	if _, err := s.d.User(ctx); err != nil {
+	id, err := s.d.User(ctx)
+	if err != nil {
 		return nil, err
+	}
+	// Nothing of a title kept from the profile, whatever keys are sent.
+	keys, err := s.d.State.Visible(ctx, id.User, in.Body.Keys)
+	if err != nil {
+		return nil, s.d.Fail(ctx, err)
 	}
 	// At most FillMaxFetch TMDB calls (8 at a time, titles.Ensure); keys
 	// past that are answered from the cache only. The Python fetched every
 	// missing key of the call: up to BATCH_MAX_ITEMS (1,000) TMDB calls.
-	metas, err := s.d.Titles.Ensure(ctx, in.Body.Keys, FillMaxFetch)
+	metas, err := s.d.Titles.Ensure(ctx, keys, FillMaxFetch)
 	if err != nil {
 		return nil, s.d.Fail(ctx, err)
 	}

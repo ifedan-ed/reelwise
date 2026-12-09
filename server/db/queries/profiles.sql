@@ -96,3 +96,32 @@ DELETE FROM request_approvals a
 USING users u
 WHERE a.id = @id AND u.id = a.profile_id AND u.account_id = @account_id::integer
 RETURNING a.id, a.profile_id, a.media_type, a.tmdb_id, a.seasons, a.episodes;
+
+-- HideableLists is the lists a grown-up can hide from the account's
+-- profiles (migration 0039): the hand-made lists of every profile of the
+-- account, and the install's own lists (Movie Night copies, followed MDBList
+-- lists). Smart lists are not among them: they hold no titles, only TMDB
+-- filters run live. The account's own lists first, then each profile's,
+-- then the install's, oldest first; owner_name is "" for the install's.
+-- name: HideableLists :many
+SELECT l.id, l.name, l.owner_id,
+       coalesce(u.display_name, u.username, '')::text AS owner_name
+FROM lists l
+LEFT JOIN users u ON u.id = l.owner_id
+WHERE l.kind = 'list'
+  AND (l.owner_id IS NULL OR u.id = @account_id::integer OR u.account_id = @account_id::integer)
+ORDER BY (l.owner_id IS NULL), (u.account_id IS NOT NULL), u.id, l.created_at, l.id;
+
+-- SetHiddenLists keeps the lists hidden from one profile of the account
+-- (sorted, each once; checked against HideableLists in Go first).
+-- name: SetHiddenLists :one
+UPDATE users
+SET hidden_lists = ARRAY(SELECT DISTINCT x FROM unnest(@lists::integer[]) x ORDER BY x)
+WHERE id = @id AND (id = @account_id OR account_id = @account_id)
+RETURNING *;
+
+-- TitleInLists reports whether a title is in any of the lists (a profile's
+-- hidden lists): one probe of list_items' unique index per list.
+-- name: TitleInLists :one
+SELECT EXISTS (SELECT 1 FROM list_items
+               WHERE list_id = ANY(@lists::integer[]) AND media_type = @media_type AND tmdb_id = @tmdb_id);

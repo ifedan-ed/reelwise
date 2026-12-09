@@ -336,8 +336,10 @@ button.trow { width: 100%; text-align: left; }
 }
 .input:focus { border-color: rgba(245, 183, 59, .7); }
 .searchbox { position: relative; margin: 8px var(--gutter) 0; }
-.searchbox .input { height: 54px; padding-left: 48px; font-size: 17px; border-radius: 16px; background: var(--surface); }
-.searchbox svg.i { position: absolute; left: 15px; top: 15px; color: var(--text-3); }
+/* Room on the right for the clear button, so long text stops short of it. */
+.searchbox .input { height: 54px; padding-left: 48px; padding-right: 52px; font-size: 17px; border-radius: 16px; background: var(--surface); }
+/* The magnifier only: the clear button's x is centred in its button. */
+.searchbox > svg.i { position: absolute; left: 15px; top: 15px; color: var(--text-3); }
 .searchbox .clear { position: absolute; right: 8px; top: 7px; width: 40px; height: 40px; display: grid; place-items: center; color: var(--text-3); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
@@ -777,5 +779,8 @@ body.has-picker { overflow: hidden; }
 .pseg { margin: 0; }
 .kidrow { margin: 0 0 14px; }
 .pedit-more { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+/* Hidden lists (Profiles): one switch per list, then Save. */
+.hlist-rows { margin: 14px 0; }
+.hlrow { margin: 0 0 8px; }
 .danger-text { color: var(--danger); }
 .pin-input { font-size: 26px; letter-spacing: .5em; text-align: center; }
