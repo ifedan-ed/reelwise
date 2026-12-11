@@ -27,9 +27,11 @@ import MovieNightKit
 /// skip past an intro or the credits lands at or just after its end; a
 /// ±10 s skip is exact when the second is already loaded (decoding from the
 /// keyframe before it costs nothing then), else near too. A seek made while
-/// playing plays again the moment it lands, not after AVPlayer has
-/// buffered enough to "minimise stalling" (seconds on a slow start): the
-/// player's normal waiting comes back once the film moves (quickStart).
+/// playing plays again the moment it lands (playImmediately), not after
+/// AVPlayer has buffered enough to "minimise stalling" (seconds on a slow
+/// start). automaticallyWaitsToMinimizeStalling itself stays on: off, a
+/// stall right after the seek paused the film for good (seen in the probe,
+/// 2026-12-11), where on it waits for the buffer and goes on.
 /// While a seek is under way the bar shows where it goes, so a second tap
 /// of +10 s adds to the first rather than to the old position. Measured
 /// 2026-12-11 with the Maestro seek probe: 6 to 10 s from tap to playing
@@ -110,10 +112,6 @@ public final class PlayerModel {
     private var linesTask: Task<Void, Never>?
     private var seekTarget: Double?
     private var seekCount = 0
-    /// Set while a seek's quick start is under way: AVPlayer's waiting to
-    /// minimise stalling is off until the film moves past this second.
-    private var quickStart: Double?
-    private var quickStartGuard: Task<Void, Never>?
     private var started = false
     private var stopped = false
     private var retried = false
@@ -204,7 +202,6 @@ public final class PlayerModel {
         observe(item)
         player.replaceCurrentItem(with: item)
         position = at
-        endQuickStart()
         if at > 0 {
             seekTarget = at
             let (before, after) = Self.tolerance(.near)
@@ -262,7 +259,6 @@ public final class PlayerModel {
         // and the lines keep the target.
         let now = seekTarget ?? t
         position = now
-        if let q = quickStart, seekTarget == nil, t > q + 0.5 { endQuickStart() }
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, watch?.durationS ?? 0 <= 0 { duration = d }
         showCues(at: now)
         followUpNext()
@@ -325,15 +321,9 @@ public final class PlayerModel {
         showCues(at: to)
         seekCount += 1
         let mine = seekCount
-        // Playing on through the seek: no waiting to minimise stalling once
-        // it lands (quickStart), so the picture moves as soon as AVPlayer
-        // has the first frames.
+        // Playing on through the seek: once it lands, play at once rather
+        // than wait for AVPlayer to judge the buffer big enough.
         let playing = player.rate != 0
-        if playing {
-            player.automaticallyWaitsToMinimizeStalling = false
-            quickStart = to
-            armQuickStartGuard()
-        }
         let (before, after) = Self.tolerance(landing)
         player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: after) { [weak self] finished in
             MainActor.assumeIsolated {
@@ -343,9 +333,6 @@ public final class PlayerModel {
                 guard let self, self.seekCount == mine else { return }
                 self.seekTarget = nil
                 if finished, playing, !self.ended {
-                    // Where it landed (a keyframe a little before, perhaps):
-                    // the film counts as moving half a second past it.
-                    self.quickStart = self.player.currentTime().seconds
                     self.player.playImmediately(atRate: self.speed)
                 }
                 self.remote.update(self)
@@ -368,24 +355,6 @@ public final class PlayerModel {
         return ranges.contains { r in
             let range = r.timeRangeValue
             return t >= range.start.seconds && t <= range.end.seconds - 0.5
-        }
-    }
-
-    /// The normal waiting comes back: the film moves after a seek, or ten
-    /// seconds passed without (a stall then waits for the buffer as usual).
-    private func endQuickStart() {
-        quickStart = nil
-        quickStartGuard?.cancel()
-        quickStartGuard = nil
-        player.automaticallyWaitsToMinimizeStalling = true
-    }
-
-    private func armQuickStartGuard() {
-        quickStartGuard?.cancel()
-        quickStartGuard = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(10))
-            guard !Task.isCancelled else { return }
-            self?.endQuickStart()
         }
     }
 
