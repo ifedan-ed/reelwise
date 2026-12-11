@@ -27,11 +27,14 @@ import MovieNightKit
 /// skip past an intro or the credits lands at or just after its end; a
 /// ±10 s skip is exact when the second is already loaded (decoding from the
 /// keyframe before it costs nothing then), else near too. A seek made while
-/// playing plays again the moment it lands (playImmediately), not after
-/// AVPlayer has buffered enough to "minimise stalling" (seconds on a slow
-/// start). automaticallyWaitsToMinimizeStalling itself stays on: off, a
-/// stall right after the seek paused the film for good (seen in the probe,
-/// 2026-12-11), where on it waits for the buffer and goes on.
+/// playing plays again the moment it lands, not after AVPlayer has
+/// buffered enough to "minimise stalling" (5 to 10 s in the seek probe):
+/// automaticallyWaitsToMinimizeStalling is off from the seek until the
+/// film has moved half a second (quickStart). playImmediately alone, with
+/// the waiting on, gained nothing (the probe, 2026-12-11). With the waiting
+/// off a stall pauses AVPlayer for good, so a stall then (or a pause the
+/// person did not make) turns the waiting back on and plays on: AVPlayer
+/// then waits for its buffer as it always does.
 /// While a seek is under way the bar shows where it goes, so a second tap
 /// of +10 s adds to the first rather than to the old position. Measured
 /// 2026-12-11 with the Maestro seek probe: 6 to 10 s from tap to playing
@@ -112,6 +115,13 @@ public final class PlayerModel {
     private var linesTask: Task<Void, Never>?
     private var seekTarget: Double?
     private var seekCount = 0
+    /// Set from a seek made while playing until the film moves past this
+    /// second: the waiting to minimise stalling is off meanwhile.
+    private var quickStart: Double?
+    private var quickStartGuard: Task<Void, Never>?
+    /// The person paused (pause(), toggle): any other pause during a quick
+    /// start is AVPlayer's own, a stall.
+    private var pausing = false
     private var started = false
     private var stopped = false
     private var retried = false
@@ -202,6 +212,7 @@ public final class PlayerModel {
         observe(item)
         player.replaceCurrentItem(with: item)
         position = at
+        endQuickStart()
         if at > 0 {
             seekTarget = at
             let (before, after) = Self.tolerance(.near)
@@ -234,6 +245,9 @@ public final class PlayerModel {
             self.stop()
             self.remote.update(self)
         }.store(in: &itemObservers)
+        NotificationCenter.default.publisher(for: AVPlayerItem.playbackStalledNotification, object: item).receive(on: RunLoop.main).sink { [weak self] _ in
+            self?.stalledInQuickStart()
+        }.store(in: &itemObservers)
         NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification, object: item).receive(on: RunLoop.main).sink { [weak self] _ in
             self?.streamFailed()
         }.store(in: &itemObservers)
@@ -259,6 +273,7 @@ public final class PlayerModel {
         // and the lines keep the target.
         let now = seekTarget ?? t
         position = now
+        if let q = quickStart, seekTarget == nil, t > q + 0.5 { endQuickStart() }
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, watch?.durationS ?? 0 <= 0 { duration = d }
         showCues(at: now)
         followUpNext()
@@ -274,6 +289,8 @@ public final class PlayerModel {
     }
 
     private func statusChanged(_ s: AVPlayer.TimeControlStatus) {
+        if s == .paused, quickStart != nil, seekTarget == nil, !pausing, !ended { stalledInQuickStart() }
+        if s != .paused { pausing = false }
         buffering = s == .waitingToPlayAtSpecifiedRate
         let isPaused = s == .paused
         if isPaused != paused {
@@ -298,11 +315,15 @@ public final class PlayerModel {
             player.playImmediately(atRate: speed)
             return
         }
-        if player.timeControlStatus == .paused { player.playImmediately(atRate: speed) } else { player.pause() }
+        if player.timeControlStatus == .paused { player.playImmediately(atRate: speed) } else { pause() }
     }
 
     public func play() { if player.timeControlStatus == .paused { player.playImmediately(atRate: speed) } }
-    public func pause() { player.pause() }
+    public func pause() {
+        pausing = true
+        endQuickStart()
+        player.pause()
+    }
 
     /// Moves by `seconds` from where the bar is (a seek's target counts, so
     /// taps add up): exact when that second is already loaded, else near.
@@ -321,9 +342,15 @@ public final class PlayerModel {
         showCues(at: to)
         seekCount += 1
         let mine = seekCount
-        // Playing on through the seek: once it lands, play at once rather
-        // than wait for AVPlayer to judge the buffer big enough.
+        // Playing on through the seek: no waiting to minimise stalling once
+        // it lands (quickStart), so the picture moves as soon as AVPlayer
+        // has the first frames.
         let playing = player.rate != 0
+        if playing {
+            player.automaticallyWaitsToMinimizeStalling = false
+            quickStart = to
+            armQuickStartGuard()
+        }
         let (before, after) = Self.tolerance(landing)
         player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: after) { [weak self] finished in
             MainActor.assumeIsolated {
@@ -332,7 +359,10 @@ public final class PlayerModel {
                 // time back on the bar.
                 guard let self, self.seekCount == mine else { return }
                 self.seekTarget = nil
-                if finished, playing, !self.ended {
+                if finished, playing, !self.ended, self.quickStart != nil {
+                    // Where it landed (a keyframe a little before, perhaps):
+                    // the film counts as moving half a second past it.
+                    self.quickStart = self.player.currentTime().seconds
                     self.player.playImmediately(atRate: self.speed)
                 }
                 self.remote.update(self)
@@ -355,6 +385,32 @@ public final class PlayerModel {
         return ranges.contains { r in
             let range = r.timeRangeValue
             return t >= range.start.seconds && t <= range.end.seconds - 0.5
+        }
+    }
+
+    /// A stall (or AVPlayer's own pause) while the waiting is off: on
+    /// again, and play on once the buffer allows.
+    private func stalledInQuickStart() {
+        guard quickStart != nil else { return }
+        endQuickStart()
+        if !pausing, !ended { player.rate = speed }
+    }
+
+    /// The normal waiting comes back.
+    private func endQuickStart() {
+        quickStart = nil
+        quickStartGuard?.cancel()
+        quickStartGuard = nil
+        player.automaticallyWaitsToMinimizeStalling = true
+    }
+
+    /// Ten seconds at most without the waiting, whatever happens.
+    private func armQuickStartGuard() {
+        quickStartGuard?.cancel()
+        quickStartGuard = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            self?.stalledInQuickStart()
         }
     }
 

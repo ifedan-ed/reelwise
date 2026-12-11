@@ -213,6 +213,7 @@ func (e *Engine) Init(ctx context.Context, r Request) (string, error) {
 	for range 4 {
 		j.mu.Lock()
 		rn := j.run
+		resume(rn) // the player is here: a paused run goes on
 		j.mu.Unlock()
 		first := filepath.Join(j.dir, strconv.Itoa(rn.start)+".m4s")
 		_, err := e.wait(ctx, j, rn, first)
@@ -643,7 +644,12 @@ func (e *Engine) tend() {
 		j.mu.Lock()
 		idle := now.Sub(j.touched) > e.cfg.IdleAfter
 		if rn := j.run; !idle && rn != nil && !closed(rn.done) {
-			switch pace(rn.paused, j.madeLocked()-j.last, j.plan.Mode == plan.Remux) {
+			// Ahead of the last segment asked for, or of the run's own
+			// start while nothing of it has been asked yet (a run Prepare
+			// or Init started, the player still loading): measured from
+			// -1, such a run far into the film was paused before it made
+			// its first segment, and the player waited on it for good.
+			switch pace(rn.paused, j.madeLocked()-max(j.last, rn.start), j.plan.Mode == plan.Remux) {
 			case pauseRun:
 				if syscall.Kill(-rn.cmd.Process.Pid, syscall.SIGSTOP) == nil {
 					rn.paused = true

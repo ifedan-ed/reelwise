@@ -774,3 +774,42 @@ func TestPrepareStartsTheRunBeforeThePlayer(t *testing.T) {
 		t.Fatalf("after a refused prepare: %+v", st)
 	}
 }
+
+// A run started ahead of the player (Prepare, at a resume point far into
+// the film) is not paused before the player asks for anything: its lead
+// counts from its own start, not from segment -1. Paused, the player's
+// init segment never came (seen live 2026-12-11, a resume at 31 minutes).
+func TestPreparedRunFarIntoTheFilmIsNotPaused(t *testing.T) {
+	e := newEngine(t, 1)
+	file := filepath.Join(t.TempDir(), "long.mkv")
+	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=600",
+		"-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-an", file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	ctx := context.Background()
+	r := Request{File: file, Plan: plan.Plan{Mode: plan.Remux, Audio: -1}, Play: "far", At: 500}
+	if err := e.Prepare(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	e.tend()
+	e.mu.Lock()
+	j := e.jobs[jobKey(r.Play, r.Plan)]
+	e.mu.Unlock()
+	j.mu.Lock()
+	paused := j.run.paused
+	j.mu.Unlock()
+	if paused {
+		t.Fatal("the prepared run was paused before the player asked for anything")
+	}
+	done := make(chan error, 1)
+	go func() {
+		ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, err := e.Init(ictx, r)
+		done <- err
+	}()
+	if err := <-done; err != nil {
+		t.Fatalf("init: %v", err)
+	}
+}
