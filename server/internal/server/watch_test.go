@@ -27,7 +27,6 @@ type watchOut struct {
 	Title     string                `json:"title"`
 	AudioIdx  *int                  `json:"audio_index"`
 	Subtitle  *int                  `json:"subtitle_index"`
-	Burnt     *int                  `json:"burnt_subtitle"`
 	Audio     []struct{ Index int } `json:"audio"`
 	Subtitles []struct {
 		Index int     `json:"index"`
@@ -93,8 +92,10 @@ func TestWatchStreamsThroughTheProxyWithoutAnyKey(t *testing.T) {
 		w.Resume != 60 || w.Title != "Movie 603" || w.AudioIdx == nil || *w.AudioIdx != 1 || len(w.Audio) != 2 {
 		t.Fatalf("%+v", w)
 	}
-	if len(w.Subtitles) != 2 || w.Subtitles[0].Kind != "text" || w.Subtitles[0].URL == nil ||
-		*w.Subtitles[0].URL != "/api/v1/stream/"+w.Ticket+"/subtitles/3.vtt" || w.Subtitles[1].Kind != "image" || w.Subtitles[1].URL != nil {
+	// The picture subtitle (4) is not offered: no player draws it, and it
+	// is never burnt in.
+	if len(w.Subtitles) != 1 || w.Subtitles[0].Kind != "text" || w.Subtitles[0].URL == nil ||
+		*w.Subtitles[0].URL != "/api/v1/stream/"+w.Ticket+"/subtitles/3.vtt" {
 		t.Fatalf("subtitles %+v", w.Subtitles)
 	}
 	if len(w.Segments) != 1 || w.Segments[0].Kind != "credits" || w.Segments[0].Start != 90 {
@@ -134,12 +135,25 @@ func TestWatchStreamsThroughTheProxyWithoutAnyKey(t *testing.T) {
 		t.Fatalf("playlist %q", pl.Body)
 	}
 
-	// Burning in a text subtitle is refused; a track the file lacks too.
-	want(t, alice.Do(t, "POST", "/api/v1/title/movie/603/watch", "{"+caps+`,"burn_subtitle":3}`), 422)
+	// A track the file lacks is refused.
 	want(t, alice.Do(t, "POST", "/api/v1/title/movie/603/watch", "{"+caps+`,"audio":9}`), 422)
-	// A picture subtitle is burnt in: Jellyfin's HLS.
-	if b := startWatch(t, alice, `,"burn_subtitle":4`); b.Mode != "hls" || b.Subtitle == nil || *b.Subtitle != 4 {
+	// burn_subtitle from an older app is no longer read: nothing is
+	// burnt in, and the file plays as it is.
+	before := len(u.infoAsked)
+	if b := startWatch(t, alice, `,"burn_subtitle":4`); b.Mode != "direct" {
 		t.Fatalf("burn-in %+v", b)
+	}
+	for _, a := range u.infoAsked[before:] {
+		if a["SubtitleStreamIndex"] != float64(-1) {
+			t.Fatalf("PlaybackInfo %v", a)
+		}
+	}
+	// A player that draws picture subtitles itself (mpv) gets the picture
+	// track too, with no address, on the file as it is.
+	mpvCaps := strings.Replace(caps, `"hls_audio":["aac"]`, `"hls_audio":["aac"],"picture_subtitles":true`, 1)
+	m := decode[watchOut](t, want(t, alice.Do(t, "POST", "/api/v1/title/movie/603/watch", "{"+mpvCaps+"}"), 200))
+	if m.Mode != "direct" || len(m.Subtitles) != 2 || m.Subtitles[1].Kind != "image" || m.Subtitles[1].URL != nil {
+		t.Fatalf("subtitles for mpv %+v", m.Subtitles)
 	}
 	// Someone else's ticket cannot be continued.
 	link(t, s, "bob")
@@ -240,8 +254,8 @@ func TestWatchStopEarlyKeepsThePlaceAndAskNothing(t *testing.T) {
 }
 
 // The subtitle a play starts with (playback/subpick.go): the person's
-// language and mode, then their own pick for the title, a picture one burnt
-// in from the first second.
+// language and mode, then their own pick for the title. Picture subtitles
+// are never chosen (nor burnt in).
 func TestWatchStartsWithTheChosenSubtitle(t *testing.T) {
 	s, u := startUp(t, testbase.BaseEnv(t))
 	readyToWatch(t, s, u)
@@ -253,7 +267,7 @@ func TestWatchStartsWithTheChosenSubtitle(t *testing.T) {
 		t.Fatalf("%+v", w)
 	}
 	// German audio: the English text track, not the picture one.
-	if g := startWatch(t, alice, `,"audio":2`); g.Subtitle == nil || *g.Subtitle != 3 || g.Burnt != nil {
+	if g := startWatch(t, alice, `,"audio":2`); g.Subtitle == nil || *g.Subtitle != 3 {
 		t.Fatalf("foreign audio %+v", g)
 	}
 	// Always: the text track with English audio too.
@@ -271,14 +285,15 @@ func TestWatchStartsWithTheChosenSubtitle(t *testing.T) {
 	if o := startWatch(t, alice, ""); o.Subtitle != nil {
 		t.Fatalf("off picked %+v", o)
 	}
-	// The picture track picked: burnt in from the start, as Jellyfin's HLS.
+	// A picture track picked before (an older app offered them): the text
+	// track most like it instead, and the file still plays as it is.
 	choose(w.Ticket, `,"track":"4","language":"eng"`)
 	asked := len(u.infoAsked)
 	p := startWatch(t, alice, "")
-	if p.Subtitle == nil || *p.Subtitle != 4 || p.Burnt == nil || *p.Burnt != 4 || p.Mode != "hls" {
+	if p.Subtitle == nil || *p.Subtitle != 3 || p.Mode != "direct" {
 		t.Fatalf("picture picked %+v", p)
 	}
-	if last := u.infoAsked[len(u.infoAsked)-1]; len(u.infoAsked) <= asked || last["SubtitleStreamIndex"] != float64(4) {
+	if last := u.infoAsked[len(u.infoAsked)-1]; len(u.infoAsked) <= asked || last["SubtitleStreamIndex"] != float64(-1) {
 		t.Fatalf("PlaybackInfo %v", last)
 	}
 	// A pick can only be filed with one's own ticket, for its own title.

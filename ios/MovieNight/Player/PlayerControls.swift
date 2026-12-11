@@ -214,7 +214,8 @@ struct ClockView: View {
 
 /// Elapsed, the bar and what is left. Dragging anywhere on the bar moves a
 /// preview of where the seek lands (its time and chapter in a bubble); the
-/// exact seek happens on release. A tap seeks there at once.
+/// seek (to a keyframe near it: PlayerModel.Landing) happens on release. A
+/// tap seeks there at once.
 struct SeekBar: View {
     let play: PlayerModel
     @Binding var scrub: Double?

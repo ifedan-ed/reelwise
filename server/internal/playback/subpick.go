@@ -18,9 +18,12 @@ package playback
 //     An audio track with no language named is not taken as foreign, as
 //     Jellyfin does: most untagged tracks are the film's own language.
 //
-// Among the tracks that fit, text beats a picture (PGS, VobSub), which has
-// to be burnt into the video, a transcode: a picture is chosen only when
-// nothing else fits. Then a normal track beats one for the hard of hearing
+// Picture subtitles (PGS, VobSub) are never burnt into the video (a
+// transcode that made every seek slow). They are candidates only for a
+// player that draws them itself from the file it plays as it is (the
+// Android app's mpv: BrowserCaps.PictureSubs); elsewhere they are not
+// offered at all, and a text subtitle found online stands in. Among the
+// tracks that fit, text beats a picture, then a normal track beats one for the hard of hearing
 // (SDH), and a forced one comes last when it is the full track that is
 // wanted. The file's own tracks and the files beside it (Bazarr's, Radarr's)
 // count alike; one found online comes after them, and the file's order
@@ -45,7 +48,7 @@ type SubCandidate struct {
 	Language string // in any form sidecar.Language reads; "" when unknown
 	Forced   bool
 	HI       bool // for the hard of hearing (SDH, CC)
-	Picture  bool // needs burning in
+	Picture  bool // PGS, VobSub: drawn by the player itself, from the file
 	Online   bool
 }
 

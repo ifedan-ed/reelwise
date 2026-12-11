@@ -101,7 +101,7 @@ struct SystemPlayer: UIViewControllerRepresentable {
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
             }
-            // A fresh stream (another audio track, a burnt-in subtitle, a
+            // A fresh stream (another audio track, another quality, a
             // retry) is a new item: its title, plot and chapters again.
             itemWatch = play.player.publisher(for: \.currentItem).receive(on: RunLoop.main).sink { [weak self] _ in
                 self?.metadataFor = nil
@@ -138,7 +138,7 @@ struct SystemPlayer: UIViewControllerRepresentable {
             } else if let skip {
                 let end = skip.0.endS
                 actions.append(UIAction(title: skip.1, image: UIImage(systemName: "forward.fill")) { [weak self] _ in
-                    self?.play.seek(to: end)
+                    self?.play.seek(to: end, landing: .after)
                 })
             }
             vc.contextualActions = actions

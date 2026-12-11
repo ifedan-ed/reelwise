@@ -35,6 +35,9 @@ type Config struct {
 	// CacheDir holds the jobs' segments and the extracted subtitles and
 	// fonts (MEDIA_CACHE_DIR).
 	CacheDir string
+	// CacheMax is the most CacheDir may hold, in bytes (MEDIA_CACHE_MAX_GB);
+	// past it the oldest things there are removed (cachecap.go). 0: no cap.
+	CacheMax int64
 	// MaxTranscodes is how many transcodes (picture encoded again) run at
 	// once (MEDIA_MAX_TRANSCODES). Remuxes are cheap and not counted.
 	MaxTranscodes int
@@ -153,7 +156,10 @@ func (e *Engine) housekeeping() {
 	defer tick.Stop()
 	sweep := time.NewTicker(time.Hour)
 	defer sweep.Stop()
+	limit := time.NewTicker(capEvery)
+	defer limit.Stop()
 	e.sweepCache()
+	e.keepUnderCap()
 	for {
 		select {
 		case <-e.stop:
@@ -162,6 +168,8 @@ func (e *Engine) housekeeping() {
 			e.tend()
 		case <-sweep.C:
 			e.sweepCache()
+		case <-limit.C:
+			e.keepUnderCap()
 		}
 	}
 }

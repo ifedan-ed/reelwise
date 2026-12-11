@@ -5,10 +5,11 @@
 //
 // Playback: the file itself in the <video> element when the browser can
 // play it; Jellyfin's HLS otherwise, through hls.js, or Safari's own HLS.
-// Another audio track, or a picture subtitle burnt into the video, asks the
-// server for a fresh stream and carries on from the same second. Text
-// subtitles are drawn here (subs.js); styled ASS/SSA by JASSUB, loaded only
-// when such a track is chosen.
+// Another audio track asks the server for a fresh stream and carries on
+// from the same second. Subtitles never change the stream: the server
+// offers text ones only (picture ones are never burnt in), drawn here
+// (subs.js); styled ASS/SSA by JASSUB, loaded only when such a track is
+// chosen.
 //
 // The subtitle a play starts with is the server's choice (the person's
 // language and subtitle mode, or what they picked for the title before:
@@ -190,10 +191,10 @@ export class Player {
 
   // ask is POST .../watch: a new play, or (replace) the same play on a
   // fresh stream with other tracks.
-  ask({ replace = null, audio = null, burn = null, quality = null }) {
+  ask({ replace = null, audio = null, quality = null }) {
     return post(`/api/v1/title/${this.media}/${this.tmdbId}/watch`, {
       season: this.season, episode: this.episode, caps: caps(),
-      ...(audio != null ? { audio } : {}), ...(burn != null ? { burn_subtitle: burn } : {}),
+      ...(audio != null ? { audio } : {}),
       ...(quality ? { quality } : {}), ...(replace ? { replace } : {}),
     });
   }
@@ -319,12 +320,11 @@ export class Player {
   }
 
   // startSub shows the subtitle the server chose, while the video starts:
-  // its file is fetched alongside, never before. A picture subtitle is
-  // already in the picture (burnt in).
+  // its file is fetched alongside, never before.
   startSub() {
     const t = this.info.subtitles.find((s) => s.index === this.sub);
     this.useDelay(t);
-    if (t && t.kind !== "image") this.showSub(t);
+    if (t) this.showSub(t);
   }
 
   // paintClock is the top right: the time now, and when the film ends at
@@ -463,10 +463,10 @@ export class Player {
     await this.restart({});
   }
 
-  // restart asks for a fresh stream of the same play (other audio, a burnt-in
-  // subtitle or none, another quality) and carries on from the same second,
-  // keeping whatever is not changed. It says whether the new stream came.
-  async restart({ audio = this.audio, burn = this.info.burnt_subtitle, quality = this.info.quality || null }) {
+  // restart asks for a fresh stream of the same play (other audio, another
+  // quality) and carries on from the same second, keeping whatever is not
+  // changed. It says whether the new stream came.
+  async restart({ audio = this.audio, quality = this.info.quality || null }) {
     // The file's own second: the new stream has its own clock.
     const at = this.starting ? this.loadedAt || 0 : this.fileTime() || this.loadedAt || 0;
     const playing = !this.v.paused;
@@ -479,7 +479,7 @@ export class Player {
     if (this.hls) this.hls.stopLoad();
     let info;
     try {
-      info = await this.ask({ replace: this.info.ticket, audio, burn, quality });
+      info = await this.ask({ replace: this.info.ticket, audio, quality });
     } catch (e) {
       this.restarting = false;
       this.spinner.hidden = true;
@@ -498,7 +498,7 @@ export class Player {
     // Subtitle addresses carry the ticket: reload the text track from the
     // new stream.
     const chosen = this.info.subtitles.find((s) => s.index === this.sub);
-    if (chosen && chosen.kind !== "image") await this.showSub(chosen);
+    if (chosen) await this.showSub(chosen);
     return true;
   }
 
@@ -848,27 +848,11 @@ export class Player {
   // for).
   async chooseSub(index, { remember = false } = {}) {
     const t = this.info.subtitles.find((s) => s.index === index) || null;
-    const burnt = this.info.burnt_subtitle;
     this.sub = t ? t.index : null;
     // The menu ticks the new track at once, not when its stream is ready.
     if (!this.menuEl.hidden && this.menuName === "subs") this.paintMenu();
     if (remember) this.remember(t);
     this.useDelay(t);
-    if (t && t.kind === "image") {
-      // A picture subtitle is burnt into the video: a new stream, made
-      // from this second (a few seconds before it plays). Said on the
-      // picture until it does.
-      this.clearSubs();
-      if (burnt !== t.index) {
-        this.osd("Preparing subtitles…", { hold: true });
-        await this.restart({ burn: t.index });
-      }
-      return;
-    }
-    if (burnt != null) {
-      // Leaving a burnt-in subtitle: a clean stream first.
-      if (!(await this.restart({ burn: null }))) return;
-    }
     this.clearSubs();
     if (t) await this.showSub(t);
   }
@@ -912,11 +896,9 @@ export class Player {
     });
   }
 
-  // cycleSub is the c key: Off and the text tracks in turn. Picture
-  // tracks are left out: each would restart the stream to burn it in (a
-  // few seconds of waiting per press); the menu still offers them.
+  // cycleSub is the c key: Off and the tracks in turn.
   cycleSub() {
-    const list = [null, ...this.info.subtitles.filter((s) => s.kind !== "image").map((s) => s.index)];
+    const list = [null, ...this.info.subtitles.map((s) => s.index)];
     const i = list.indexOf(this.sub);
     const next = list[(i + 1) % list.length];
     this.chooseSub(next, { remember: true });
@@ -994,7 +976,7 @@ export class Player {
         this.item("Off", this.sub == null, redo(() => this.chooseSub(null, { remember: true }))),
         subs.map((s) => {
           const it = this.item(s.label, this.sub === s.index,
-            redo(() => this.chooseSub(s.index, { remember: true })), s.kind === "image" ? "burnt in" : null);
+            redo(() => this.chooseSub(s.index, { remember: true })));
           // A track added online has a bin beside it (a button can't
           // hold another).
           return isOnline(s) ? h("div.pl-mirow", it, this.online.removeButton(s)) : it;

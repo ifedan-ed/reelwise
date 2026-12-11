@@ -185,11 +185,8 @@ type InfoRequest struct {
 	Caps   Caps
 	// AudioIndex picks an audio track; nil leaves Jellyfin's default.
 	AudioIndex *int
-	// BurnSubtitle is an image subtitle (PGS, VobSub) to burn into the
-	// picture; nil burns nothing. Text subtitles are never burnt in.
-	BurnSubtitle *int
 	// NoDirect refuses direct play: a browser plays one audio track of a
-	// file, so another track (or a burnt-in subtitle) needs Jellyfin's HLS.
+	// file, so another track needs Jellyfin's HLS.
 	NoDirect bool
 	// Quality is the Quality menu's preset: Jellyfin is asked for at most
 	// its bitrate and its picture size (Profile), and transcodes to fit.
@@ -214,7 +211,9 @@ func (c *Client) PlaybackInfo(ctx context.Context, a Auth, itemID string, r Info
 		"AllowAudioStreamCopy": true,
 		"AutoOpenLiveStream":   true,
 		// -1 is "no subtitle": without it Jellyfin takes the file's default
-		// subtitle, and an image one would force a burn-in nobody asked for.
+		// subtitle, and an image one would be burnt in (a transcode). The
+		// players draw text subtitles themselves and are not offered
+		// picture ones.
 		"SubtitleStreamIndex": -1,
 	}
 	if r.UserID != "" {
@@ -222,9 +221,6 @@ func (c *Client) PlaybackInfo(ctx context.Context, a Auth, itemID string, r Info
 	}
 	if r.AudioIndex != nil {
 		body["AudioStreamIndex"] = *r.AudioIndex
-	}
-	if r.BurnSubtitle != nil {
-		body["SubtitleStreamIndex"] = *r.BurnSubtitle
 	}
 	q := url.Values{}
 	if r.UserID != "" {

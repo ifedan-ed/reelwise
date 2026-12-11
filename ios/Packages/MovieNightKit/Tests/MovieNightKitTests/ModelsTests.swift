@@ -49,8 +49,9 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(w.subtitles.first?.isDefault, true)
         XCTAssertEqual(w.durationS, 100.5, accuracy: 0.001)
         let caps = WatchCaps(directContainers: ["mp4"], directVideo: ["h264"], directAudio: ["aac"], hlsVideo: ["h264"], hlsAudio: ["aac"], audioChannels: 6)
-        let body = try JSONSerialization.jsonObject(with: API.encoder.encode(WatchIn(caps: caps, season: 1, episode: 2, burnSubtitle: 4))) as? [String: Any]
-        XCTAssertEqual(body?["burn_subtitle"] as? Int, 4)
+        let body = try JSONSerialization.jsonObject(with: API.encoder.encode(WatchIn(caps: caps, season: 1, episode: 2, audio: 4))) as? [String: Any]
+        XCTAssertEqual(body?["audio"] as? Int, 4)
+        XCTAssertNil(body?["burn_subtitle"])
         XCTAssertEqual((body?["caps"] as? [String: Any])?["direct_containers"] as? [String], ["mp4"])
     }
 

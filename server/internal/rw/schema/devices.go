@@ -91,19 +91,21 @@ type WatchCaps struct {
 	HLSVideo         []string `json:"hls_video" enum:"h264,hevc,av1,vp9,vp8" maxItems:"8"`
 	HLSAudio         []string `json:"hls_audio" enum:"aac,mp3,opus,flac,ac3,eac3,vorbis,alac,dts,truehd" maxItems:"12"`
 	AudioChannels    int      `json:"audio_channels,omitempty" required:"false" minimum:"0" maximum:"32" doc:"the audio output's channels (AudioContext maxChannelCount); 6 or more keeps surround sound in a library transcode"`
+	PictureSubs      bool     `json:"picture_subtitles,omitempty" required:"false" doc:"the player draws picture subtitles (PGS, VobSub) itself from a file it plays as it is (mpv); only then are they listed. They are never burnt in"`
 }
 
 // WatchIn starts a play in the browser, or restarts one with another audio
-// track or a burnt-in picture subtitle (replace: the play's ticket).
+// track or another quality (replace: the play's ticket). Subtitles never
+// restart a play: the player draws text ones, and picture ones (PGS,
+// VobSub) are not offered.
 type WatchIn struct {
-	_            struct{}  `additionalProperties:"true"`
-	Season       *int      `json:"season,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
-	Episode      *int      `json:"episode,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
-	Caps         WatchCaps `json:"caps"`
-	Audio        *int      `json:"audio,omitempty" minimum:"0" maximum:"100000" nullable:"true" doc:"audio track index; the file's default when left out"`
-	BurnSubtitle *int      `json:"burn_subtitle,omitempty" minimum:"0" maximum:"100000" nullable:"true" doc:"a picture subtitle (PGS, VobSub) to burn into the video"`
-	StartS       *float64  `json:"start_s,omitempty" minimum:"0" maximum:"1000000" nullable:"true" doc:"where the player will start, in seconds (0: from the beginning, as Start over); omitted, the resume point when the play resumes. The media service starts converting there"`
-	Replace      *string   `json:"replace,omitempty" maxLength:"2000" nullable:"true" doc:"the ticket of the play this continues"`
+	_       struct{}  `additionalProperties:"true"`
+	Season  *int      `json:"season,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	Episode *int      `json:"episode,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	Caps    WatchCaps `json:"caps"`
+	Audio   *int      `json:"audio,omitempty" minimum:"0" maximum:"100000" nullable:"true" doc:"audio track index; the file's default when left out"`
+	StartS  *float64  `json:"start_s,omitempty" minimum:"0" maximum:"1000000" nullable:"true" doc:"where the player will start, in seconds (0: from the beginning, as Start over); omitted, the resume point when the play resumes. The media service starts converting there"`
+	Replace *string   `json:"replace,omitempty" maxLength:"2000" nullable:"true" doc:"the ticket of the play this continues"`
 	// The enum is quality.IDs(), kept in step by a test (schema_test.go).
 	Quality *string `json:"quality,omitempty" enum:"1080p,720p,480p" nullable:"true" doc:"a Quality preset the server shrinks the stream to (watch answer's qualities); left out plays the file at its own quality"`
 }
@@ -171,11 +173,10 @@ type WatchOut struct {
 	Audio          []WatchTrack     `json:"audio" nullable:"false"`
 	AudioIndex     *int             `json:"audio_index" required:"false" nullable:"true"`
 	Subtitles      []WatchTrack     `json:"subtitles" nullable:"false"`
-	Subtitle       *int             `json:"subtitle_index" required:"false" nullable:"true" doc:"the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode; on a restart, the burnt-in one"`
+	Subtitle       *int             `json:"subtitle_index" required:"false" nullable:"true" doc:"the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode"`
 	SubtitleOnline *int64           `json:"subtitle_online_id,omitempty" required:"false" nullable:"true" doc:"the stored online subtitle to start with instead (online_subtitles)"`
 	Online         []OnlineSubtitle `json:"online_subtitles" nullable:"false" doc:"subtitles found online for this file, the household's"`
 	Search         bool             `json:"subtitle_search" doc:"Search online can find more (a subtitle source is set up)"`
-	BurntIndex     *int             `json:"burnt_subtitle" required:"false" nullable:"true"`
 	Chapters       []WatchChapter   `json:"chapters" nullable:"false"`
 	Segments       []WatchSegment   `json:"segments" nullable:"false"`
 	Next           *WatchNext       `json:"next,omitempty" required:"false" doc:"the episode after this one; left out at the end"`

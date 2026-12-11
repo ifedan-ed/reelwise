@@ -39,6 +39,20 @@ const (
 	// segments on disk are the price (docs/limits.md).
 	pauseAhead  = 600 / plan.SegmentSeconds
 	resumeAhead = 360 / plan.SegmentSeconds
+	// remuxPauseAhead and remuxResumeAhead are the same for a run that
+	// copies the picture (a remux): two minutes ahead, carrying on within
+	// one. Copying runs many times faster than the film plays, so it never
+	// needs a long lead to keep the player fed, and a shorter one wastes
+	// less reading and disk when the person seeks away.
+	remuxPauseAhead  = 120 / plan.SegmentSeconds
+	remuxResumeAhead = 60 / plan.SegmentSeconds
+	// backfill: a remux run started for a seek begins this far before the
+	// segment asked for (at the first segment there not already on disk),
+	// so a jump back of ten seconds right after the seek finds its segment
+	// made instead of restarting ffmpeg. Copying it costs a fraction of a
+	// second; a transcode would pay the whole encode, so it starts at the
+	// segment itself.
+	backfill = 12.0
 	// segmentWait is the longest a request waits for its segment (a slow
 	// first transcode segment of a 4K file).
 	segmentWait = 90 * time.Second
@@ -267,7 +281,10 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 	}
 	rn := j.run
 	running := rn != nil && !closed(rn.done)
-	if !running || n < rn.start || n > j.madeLocked()+e.lookahead {
+	made := j.madeLocked()
+	// n <= made and not on disk: made by this run and removed since (the
+	// cache cap, cachecap.go); only a new run makes it again.
+	if !running || n < rn.start || n <= made || n > made+e.lookahead {
 		if err := e.start(j, n); err != nil {
 			e.forgetIdle(j)
 			j.mu.Unlock()
@@ -348,14 +365,21 @@ func (j *job) madeLocked() int {
 	return j.made
 }
 
-// start replaces the job's ffmpeg with one starting at segment n. j.mu is
-// held.
+// start replaces the job's ffmpeg with one for segment n: a transcode
+// starts at n, a remux up to backfill seconds before it (backfillFrom).
+// The replaced run's segments are deleted, except those just before n,
+// which a jump back still wants. j.mu is held.
 func (e *Engine) start(j *job, n int) error {
 	if j.ended {
 		return ErrNotFound
 	}
 	if old := j.run; old != nil {
+		made := j.madeLocked() // the last pieces it finished count as its segments
 		kill(old)
+		j.dropSegmentsLocked(old.start, made, n)
+	}
+	if j.plan.Mode == plan.Remux {
+		n = j.backfillFrom(n)
 	}
 	transcode := j.plan.Mode == plan.Transcode
 	if transcode {
@@ -425,6 +449,35 @@ func (e *Engine) start(j *job, n int) error {
 	}()
 	return nil
 }
+
+// backfillFrom is where a remux run for segment n starts: the first of
+// the segments in the backfill seconds before n that are not on disk, so
+// they are made with it (none made: n itself).
+func (j *job) backfillFrom(n int) int {
+	lo := segmentAt(j.starts, j.starts[n]-backfill)
+	from := n
+	for from > lo && !exists(j.segmentPath(from-1)) {
+		from--
+	}
+	return from
+}
+
+// dropSegmentsLocked deletes the segments first..last of a run a seek
+// replaced, except the backfill seconds before segment keep (the new
+// run's target), so the folder holds what is near the player and not
+// every stretch the person ever seeked through. j.mu is held.
+func (j *job) dropSegmentsLocked(first, last, keep int) {
+	keepFrom := segmentAt(j.starts, j.starts[keep]-backfill)
+	for k := first; k <= last; k++ {
+		if k >= keepFrom && k < keep {
+			continue
+		}
+		_ = os.Remove(j.segmentPath(k))
+	}
+}
+
+// segmentPath is where segment k is kept.
+func (j *job) segmentPath(k int) string { return filepath.Join(j.dir, strconv.Itoa(k)+".m4s") }
 
 // gatherLocked joins the current remux run's finished pieces into
 // segments, and counts them in j.made. A piece belongs to the segment whose
@@ -590,7 +643,7 @@ func (e *Engine) tend() {
 		j.mu.Lock()
 		idle := now.Sub(j.touched) > e.cfg.IdleAfter
 		if rn := j.run; !idle && rn != nil && !closed(rn.done) {
-			switch pace(rn.paused, j.madeLocked()-j.last) {
+			switch pace(rn.paused, j.madeLocked()-j.last, j.plan.Mode == plan.Remux) {
 			case pauseRun:
 				if syscall.Kill(-rn.cmd.Process.Pid, syscall.SIGSTOP) == nil {
 					rn.paused = true
@@ -621,13 +674,18 @@ const (
 )
 
 // pace decides from how many segments the run is ahead of the player's
-// last request. The gap between pauseAhead and resumeAhead keeps it from
-// stopping and starting ffmpeg every second around one line.
-func pace(paused bool, ahead int) paceAction {
+// last request; remux runs keep a shorter lead (remuxPauseAhead). The gap
+// between the pause and resume marks keeps it from stopping and starting
+// ffmpeg every second around one line.
+func pace(paused bool, ahead int, remux bool) paceAction {
+	stopAt, goOn := pauseAhead, resumeAhead
+	if remux {
+		stopAt, goOn = remuxPauseAhead, remuxResumeAhead
+	}
 	switch {
-	case !paused && ahead >= pauseAhead:
+	case !paused && ahead >= stopAt:
 		return pauseRun
-	case paused && ahead < resumeAhead:
+	case paused && ahead < goOn:
 		return resumeRun
 	}
 	return keepRun

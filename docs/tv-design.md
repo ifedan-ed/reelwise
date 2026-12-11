@@ -65,7 +65,8 @@ into Rain Man, a 23 GB file with its index at the end, and lands on the
 second. The server still sends HLS when the TV can't take something in the
 file: a default sound it can't decode or pass through (DTS or TrueHD
 without a receiver, converted to AAC), another audio track it can't play
-(asked for in the player), or a picture subtitle to burn in. A file with
+(asked for in the player). Picture subtitles are not offered (never burnt
+in). A file with
 no index at all can't seek, so the player swaps it for HLS from the same
 second. Text subtitles, from the file or beside it, are drawn by the app
 as before. Each Media3 read of a file has its own HTTP/1.1 connection: on

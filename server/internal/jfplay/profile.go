@@ -75,7 +75,7 @@ func both(want, has []string) []string {
 //     browser takes HEVC or AV1 in HLS (so those can be copied), else
 //     MPEG-TS, which every HLS player takes;
 //   - subtitles as separate files (WebVTT, ASS/SSA for the styled
-//     renderer), never burnt in unless asked for (InfoRequest.BurnSubtitle);
+//     renderer), never burnt in (picture subtitles are not offered);
 //   - with a Quality preset q, its ceilings: the bitrate, the picture's
 //     size and the audio's bitrate (qualityLimits).
 func Profile(c Caps, q quality.Preset) map[string]any {
@@ -127,7 +127,8 @@ func Profile(c Caps, q quality.Preset) map[string]any {
 
 // SubtitleKind is how the player shows a subtitle codec: "text" (turned
 // into WebVTT and drawn by the player), "ass" (styled, drawn by JASSUB) or
-// "image" (PGS, VobSub, DVB: only by burning into the picture).
+// "image" (PGS, VobSub, DVB: no player of ours draws them, and they
+// are never burnt into the picture, so they are not offered).
 func SubtitleKind(codec string, isText bool) string {
 	switch strings.ToLower(codec) {
 	case "ass", "ssa":

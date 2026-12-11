@@ -91,7 +91,7 @@ func run(log *slog.Logger) error {
 	}
 	prober := probe.Runner{Bin: "ffprobe"}
 	eng, err := engine.New(engine.Config{FFmpeg: "ffmpeg", Prober: prober, CacheDir: cfg.CacheDir,
-		MaxTranscodes: cfg.MaxTranscodes, HW: hw, Log: log})
+		CacheMax: int64(cfg.CacheMaxGB) << 30, MaxTranscodes: cfg.MaxTranscodes, HW: hw, Log: log})
 	if err != nil {
 		return err
 	}

@@ -32,9 +32,9 @@ func registerWatch(d *rw.Deps) {
 		b := in.Body
 		c := b.Caps
 		w, err := d.Playback.Watch(ctx, id.User, in.Media, in.TMDBID, playback.WatchRequest{
-			Season: b.Season, Episode: b.Episode, Audio: b.Audio, Burn: b.BurnSubtitle, Start: b.StartS, Replace: deref(b.Replace), Quality: deref(b.Quality),
+			Season: b.Season, Episode: b.Episode, Audio: b.Audio, Start: b.StartS, Replace: deref(b.Replace), Quality: deref(b.Quality),
 			Caps: playback.BrowserCaps{DirectContainers: c.DirectContainers, DirectVideo: c.DirectVideo, DirectAudio: c.DirectAudio,
-				HLSVideo: c.HLSVideo, HLSAudio: c.HLSAudio, AudioChannels: c.AudioChannels}})
+				HLSVideo: c.HLSVideo, HLSAudio: c.HLSAudio, AudioChannels: c.AudioChannels, PictureSubs: c.PictureSubs}})
 		if err != nil {
 			return nil, d.Fail(ctx, err)
 		}
@@ -74,7 +74,7 @@ func watchOut(w playback.Watch) schema.WatchOut {
 	out := schema.WatchOut{Ticket: w.Ticket, PlayID: w.Play, Mode: w.Mode, URL: w.URL, DurationS: w.Duration,
 		ResumeS: w.Resume, Title: w.Title, Year: w.Year, MediaType: w.Media, TMDBID: w.TMDBID, Season: w.Season, Episode: w.Episode,
 		Key: w.Key, ItemID: w.ItemID, Backdrop: w.Backdrop, Audio: watchTracks(w.Audio), AudioIndex: w.AudioIdx,
-		Subtitles: watchTracks(w.Subs), Subtitle: w.Subtitle, SubtitleOnline: w.SubtitleOnline, BurntIndex: w.Burnt,
+		Subtitles: watchTracks(w.Subs), Subtitle: w.Subtitle, SubtitleOnline: w.SubtitleOnline,
 		Online: make([]schema.OnlineSubtitle, len(w.Online)), Search: w.Search,
 		Chapters: make([]schema.WatchChapter, len(w.Chapters)), Segments: make([]schema.WatchSegment, len(w.Segments)),
 		Fonts: w.Fonts, Source: w.Source, Qualities: make([]schema.WatchQuality, len(w.Qualities)), Quality: w.Quality,

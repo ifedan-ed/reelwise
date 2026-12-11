@@ -91,6 +91,10 @@ type MediaService struct {
 	// MEDIA_CACHE_DIR: transcoded segments and extracted subtitles and
 	// fonts. Default: movienight-media in the system's temporary folder.
 	CacheDir string
+	// MEDIA_CACHE_MAX_GB: the most MEDIA_CACHE_DIR may hold, in gigabytes;
+	// past it the oldest segments, subtitles and plays there are removed.
+	// Default 20.
+	CacheMaxGB int
 	// MEDIA_MAX_TRANSCODES: transcodes at once (a picture encoded again);
 	// one more is refused with "try again in a moment". Default 2.
 	MaxTranscodes int
@@ -128,6 +132,7 @@ func LoadMediaService(lookup func(string) (string, bool)) (*MediaService, error)
 		r.fail("MEDIA_LIBRARIES is required and not set (the folders the media service may read, e.g. /media)")
 	}
 	m.CacheDir = r.withDefault("MEDIA_CACHE_DIR", filepath.Join(os.TempDir(), "movienight-media"))
+	m.CacheMaxGB = r.positive("MEDIA_CACHE_MAX_GB", 20)
 	m.MaxTranscodes = r.positive("MEDIA_MAX_TRANSCODES", 2)
 	m.ProbeWorkers = r.positive("MEDIA_PROBE_WORKERS", 4)
 	m.HWAccel = strings.ToLower(r.withDefault("MEDIA_HWACCEL", "none"))

@@ -3784,6 +3784,8 @@ export interface components {
             direct_video: ("h264" | "hevc" | "av1" | "vp9" | "vp8")[];
             hls_audio: ("aac" | "mp3" | "opus" | "flac" | "ac3" | "eac3" | "vorbis" | "alac" | "dts" | "truehd")[];
             hls_video: ("h264" | "hevc" | "av1" | "vp9" | "vp8")[];
+            /** @description the player draws picture subtitles (PGS, VobSub) itself from a file it plays as it is (mpv); only then are they listed. They are never burnt in */
+            picture_subtitles?: boolean;
         };
         WatchChapter: {
             name: string;
@@ -3796,11 +3798,6 @@ export interface components {
              * @description audio track index; the file's default when left out
              */
             audio?: number | null;
-            /**
-             * Format: int64
-             * @description a picture subtitle (PGS, VobSub) to burn into the video
-             */
-            burn_subtitle?: number | null;
             caps: components["schemas"]["WatchCaps"];
             /** Format: int64 */
             episode?: number | null;
@@ -3833,8 +3830,6 @@ export interface components {
             /** Format: int64 */
             audio_index?: number | null;
             backdrop: string;
-            /** Format: int64 */
-            burnt_subtitle?: number | null;
             chapters: components["schemas"]["WatchChapter"][];
             /** Format: double */
             duration_s: number;
@@ -3873,7 +3868,7 @@ export interface components {
             source?: "library" | "jellyfin";
             /**
              * Format: int64
-             * @description the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode; on a restart, the burnt-in one
+             * @description the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode
              */
             subtitle_index?: number | null;
             /**

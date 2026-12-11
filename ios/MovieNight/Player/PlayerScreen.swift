@@ -181,7 +181,7 @@ struct PlayerScreen: View {
             Spacer()
             HStack {
                 Spacer()
-                Button { play.seek(to: s.endS) } label: {
+                Button { play.seek(to: s.endS, landing: .after) } label: {
                     Label(s.kind == "credits" ? "Skip credits" : s.kind == "recap" ? "Skip recap" : "Skip intro", systemImage: "forward.end.fill")
                         .font(.headline)
                 }

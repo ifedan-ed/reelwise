@@ -235,7 +235,7 @@ func TestASegmentIsTheSameWhicheverRunMadeIt(t *testing.T) {
 	file := longGOP(t)
 	ctx := context.Background()
 	// The sound converted to AAC, as a DTS film's is for an iPhone.
-	r := Request{File: file, Plan: plan.Plan{Mode: plan.Remux, Audio: 1, Channels: 2, Burn: -1}, Play: "paused"}
+	r := Request{File: file, Plan: plan.Plan{Mode: plan.Remux, Audio: 1, Channels: 2}, Play: "paused"}
 	list, err := e.Playlist(ctx, r)
 	if err != nil {
 		t.Fatal(err)

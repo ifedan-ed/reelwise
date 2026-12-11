@@ -55,76 +55,73 @@ func TestDecide(t *testing.T) {
 	second.Default = true
 
 	cases := []struct {
-		name        string
-		p           *probe.Probe
-		c           Caps
-		audio, burn *int
-		want        Plan
+		name  string
+		p     *probe.Probe
+		c     Caps
+		audio *int
+		want  Plan
 	}{
-		{"h264 aac mp4 plays as it is", file("mp4", video(0, "h264"), audio(1, "aac", 2)), chrome, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"a webm plays as it is", file("webm", video(0, "vp9"), audio(1, "opus", 2)), chrome, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"no audio at all", file("mp4", video(0, "h264")), chrome, nil, nil, Plan{Mode: Direct, Audio: -1, Burn: -1}},
-		{"h264 in mkv is remuxed with the audio copied", file("mkv", video(0, "h264"), audio(1, "aac", 2)), chrome, nil, nil,
-			Plan{Mode: Remux, Audio: 1, AudioCopy: true, Burn: -1}},
-		{"ac3 in mp4 for chrome: picture copied, sound made AAC", file("mp4", video(0, "h264"), audio(1, "ac3", 6)), chrome, nil, nil,
-			Plan{Mode: Remux, Audio: 1, Channels: 2, Burn: -1}},
-		{"ac3 for safari is kept", file("mkv", video(0, "hevc"), audio(1, "ac3", 6)), safari, nil, nil,
-			Plan{Mode: Remux, Audio: 1, AudioCopy: true, Burn: -1}},
-		{"hevc for chrome is transcoded", file("mkv", video(0, "hevc"), audio(1, "aac", 2)), chrome, nil, nil,
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: -1}},
-		{"hevc mp4 plays as it is in safari", file("mp4", video(0, "hevc"), audio(1, "aac", 2)), safari, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"another audio track is never direct", file("mp4", video(0, "h264"), audio(1, "aac", 2), audio(2, "aac", 2)), chrome, ip(2), nil,
-			Plan{Mode: Remux, Audio: 2, AudioCopy: true, Burn: -1}},
-		{"the default flag picks the track", file("mp4", video(0, "h264"), audio(1, "aac", 2), second), chrome, nil, nil,
-			Plan{Mode: Direct, Audio: 2, Burn: -1}},
-		{"a burnt-in picture subtitle is a transcode", file("mkv", video(0, "h264"), audio(1, "aac", 2), pgs), chrome, nil, ip(3),
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: 3}},
-		{"HDR is tone-mapped when transcoded", file("mkv", hdr, audio(1, "eac3", 6)), chrome, nil, nil,
-			Plan{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, ToneMap: true}},
+		{"h264 aac mp4 plays as it is", file("mp4", video(0, "h264"), audio(1, "aac", 2)), chrome, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"a webm plays as it is", file("webm", video(0, "vp9"), audio(1, "opus", 2)), chrome, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"no audio at all", file("mp4", video(0, "h264")), chrome, nil, Plan{Mode: Direct, Audio: -1}},
+		{"h264 in mkv is remuxed with the audio copied", file("mkv", video(0, "h264"), audio(1, "aac", 2)), chrome, nil,
+			Plan{Mode: Remux, Audio: 1, AudioCopy: true}},
+		{"ac3 in mp4 for chrome: picture copied, sound made AAC", file("mp4", video(0, "h264"), audio(1, "ac3", 6)), chrome, nil,
+			Plan{Mode: Remux, Audio: 1, Channels: 2}},
+		{"ac3 for safari is kept", file("mkv", video(0, "hevc"), audio(1, "ac3", 6)), safari, nil,
+			Plan{Mode: Remux, Audio: 1, AudioCopy: true}},
+		{"hevc for chrome is transcoded", file("mkv", video(0, "hevc"), audio(1, "aac", 2)), chrome, nil,
+			Plan{Mode: Transcode, Audio: 1, AudioCopy: true}},
+		{"hevc mp4 plays as it is in safari", file("mp4", video(0, "hevc"), audio(1, "aac", 2)), safari, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"another audio track is never direct", file("mp4", video(0, "h264"), audio(1, "aac", 2), audio(2, "aac", 2)), chrome, ip(2),
+			Plan{Mode: Remux, Audio: 2, AudioCopy: true}},
+		{"the default flag picks the track", file("mp4", video(0, "h264"), audio(1, "aac", 2), second), chrome, nil,
+			Plan{Mode: Direct, Audio: 2}},
+		{"a picture subtitle never forces a transcode", file("mkv", video(0, "h264"), audio(1, "aac", 2), pgs), chrome, nil,
+			Plan{Mode: Remux, Audio: 1, AudioCopy: true}},
+		{"HDR is tone-mapped when transcoded", file("mkv", hdr, audio(1, "eac3", 6)), chrome, nil,
+			Plan{Mode: Transcode, Audio: 1, Channels: 2, ToneMap: true}},
 		{"surround stays surround on a surround output", file("mkv", video(0, "hevc"), audio(1, "dts", 6)),
-			func() Caps { c := chrome; c.AudioChannels = 8; return c }(), nil, nil,
-			Plan{Mode: Transcode, Audio: 1, Channels: 6, Burn: -1}},
-		{"10-bit h264 is transcoded", file("mkv", hi10, audio(1, "aac", 2)), chrome, nil, nil,
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: -1}},
-		{"an old codec is transcoded", file("avi", video(0, "mpeg4"), audio(1, "mp3", 2)), chrome, nil, nil,
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: -1}},
+			func() Caps { c := chrome; c.AudioChannels = 8; return c }(), nil,
+			Plan{Mode: Transcode, Audio: 1, Channels: 6}},
+		{"10-bit h264 is transcoded", file("mkv", hi10, audio(1, "aac", 2)), chrome, nil,
+			Plan{Mode: Transcode, Audio: 1, AudioCopy: true}},
+		{"an old codec is transcoded", file("avi", video(0, "mpeg4"), audio(1, "mp3", 2)), chrome, nil,
+			Plan{Mode: Transcode, Audio: 1, AudioCopy: true}},
 		// The phone app plays an MKV as it is (mpv seeks in it by the file's
 		// own index, exactly), DTS and TrueHD too; a browser never lists mkv.
-		{"the app plays hevc dts mkv as it is", file("mkv", video(0, "hevc"), audio(1, "dts", 6)), app, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"the app plays h264 truehd mkv as it is", file("mkv", video(0, "h264"), audio(1, "truehd", 8)), app, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"dts in mp4 is still not direct", file("mp4", video(0, "h264"), audio(1, "dts", 6)), app, nil, nil,
-			Plan{Mode: Remux, Audio: 1, Channels: 2, Burn: -1}},
+		{"the app plays hevc dts mkv as it is", file("mkv", video(0, "hevc"), audio(1, "dts", 6)), app, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"the app plays h264 truehd mkv as it is", file("mkv", video(0, "h264"), audio(1, "truehd", 8)), app, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"dts in mp4 is still not direct", file("mp4", video(0, "h264"), audio(1, "dts", 6)), app, nil,
+			Plan{Mode: Remux, Audio: 1, Channels: 2}},
 		// The TV plays an MKV as the file when it takes everything in it;
-		// a sound it can't take, or a picture subtitle to burn in, still
-		// goes through the media service.
+		// a sound it can't take still goes through the media service.
 		{"the tv plays h264 flac mkv as it is, text subtitles and all",
-			file("mkv", video(0, "h264"), audio(1, "flac", 2), audio(2, "eac3", 6), srt), tv, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"dts the tv can't take is converted, the picture copied", file("mkv", video(0, "h264"), audio(1, "dts", 6)), tv, nil, nil,
-			Plan{Mode: Remux, Audio: 1, Channels: 2, Burn: -1}},
-		{"truehd the tv can't take is converted", file("mkv", video(0, "hevc"), audio(1, "truehd", 8)), tv, nil, nil,
-			Plan{Mode: Remux, Audio: 1, Channels: 2, Burn: -1}},
-		{"another track the tv can't play comes in hls", file("mkv", video(0, "h264"), audio(1, "aac", 2), audio(2, "eac3", 6)), tv, ip(2), nil,
-			Plan{Mode: Remux, Audio: 2, Channels: 2, Burn: -1}},
-		{"a picture subtitle for the tv is burnt in", file("mkv", video(0, "h264"), audio(1, "aac", 2), pgs), tv, nil, ip(3),
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: 3}},
-		{"a picture subtitle not asked for leaves the mkv as it is", file("mkv", video(0, "h264"), audio(1, "aac", 2), pgs), tv, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
-		{"10-bit h264 in mkv is never sent to the tv as it is", file("mkv", hi10, audio(1, "aac", 2)), tv, nil, nil,
-			Plan{Mode: Transcode, Audio: 1, AudioCopy: true, Burn: -1}},
+			file("mkv", video(0, "h264"), audio(1, "flac", 2), audio(2, "eac3", 6), srt), tv, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"dts the tv can't take is converted, the picture copied", file("mkv", video(0, "h264"), audio(1, "dts", 6)), tv, nil,
+			Plan{Mode: Remux, Audio: 1, Channels: 2}},
+		{"truehd the tv can't take is converted", file("mkv", video(0, "hevc"), audio(1, "truehd", 8)), tv, nil,
+			Plan{Mode: Remux, Audio: 1, Channels: 2}},
+		{"another track the tv can't play comes in hls", file("mkv", video(0, "h264"), audio(1, "aac", 2), audio(2, "eac3", 6)), tv, ip(2),
+			Plan{Mode: Remux, Audio: 2, Channels: 2}},
+		{"a picture subtitle leaves the mkv as it is", file("mkv", video(0, "h264"), audio(1, "aac", 2), pgs), tv, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"10-bit h264 in mkv is never sent to the tv as it is", file("mkv", hi10, audio(1, "aac", 2)), tv, nil,
+			Plan{Mode: Transcode, Audio: 1, AudioCopy: true}},
 		{"a tv that sent no file containers gets hls", file("mkv", video(0, "h264"), audio(1, "aac", 2)),
-			func() Caps { c := tv; c.DirectContainers = []string{}; return c }(), nil, nil,
-			Plan{Mode: Remux, Audio: 1, AudioCopy: true, Burn: -1}},
-		{"a text subtitle never forces a transcode", file("mp4", video(0, "h264"), audio(1, "aac", 2), srt), chrome, nil, nil,
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
+			func() Caps { c := tv; c.DirectContainers = []string{}; return c }(), nil,
+			Plan{Mode: Remux, Audio: 1, AudioCopy: true}},
+		{"a text subtitle never forces a transcode", file("mp4", video(0, "h264"), audio(1, "aac", 2), srt), chrome, nil,
+			Plan{Mode: Direct, Audio: 1}},
 	}
 	for _, c := range cases {
-		got, err := Decide(c.p, c.c, c.audio, c.burn, quality.Original)
+		got, err := Decide(c.p, c.c, c.audio, quality.Original)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -137,21 +134,18 @@ func TestDecide(t *testing.T) {
 
 func TestDecideRefuses(t *testing.T) {
 	p := file("mkv", video(0, "h264"), audio(1, "aac", 2), probe.Stream{Index: 2, Type: "subtitle", Codec: "subrip"})
-	if _, err := Decide(p, chrome, ip(5), nil, quality.Original); err != ErrNoAudio {
+	if _, err := Decide(p, chrome, ip(5), quality.Original); err != ErrNoAudio {
 		t.Errorf("missing audio track: %v", err)
-	}
-	if _, err := Decide(p, chrome, nil, ip(2), quality.Original); err != ErrNoSubtitle {
-		t.Errorf("burning a text subtitle: %v", err)
 	}
 }
 
 func TestStringParse(t *testing.T) {
 	for _, p := range []Plan{
-		{Mode: Direct, Audio: 1, Burn: -1},
-		{Mode: Remux, Audio: 2, AudioCopy: true, Burn: -1},
-		{Mode: Transcode, Audio: 1, Channels: 6, Burn: 4, ToneMap: true},
-		{Mode: Transcode, Audio: -1, Burn: -1},
-		{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "720p"},
+		{Mode: Direct, Audio: 1},
+		{Mode: Remux, Audio: 2, AudioCopy: true},
+		{Mode: Transcode, Audio: 1, Channels: 6, ToneMap: true},
+		{Mode: Transcode, Audio: -1},
+		{Mode: Transcode, Audio: 1, Channels: 2, Quality: "720p"},
 	} {
 		got, err := Parse(p.String())
 		if err != nil || got != p {
@@ -160,7 +154,7 @@ func TestStringParse(t *testing.T) {
 	}
 	// A quality only from the fixed list, and only on a transcode: a
 	// ticket never carries a size or a bitrate of its own.
-	for _, bad := range []string{"", "m=x", "m=remux&b=3", "m=remux&a=x", "m=remux&zz=1", "m=transcode&ch=40", "%zz",
+	for _, bad := range []string{"", "m=x", "m=remux&b=3", "m=transcode&b=3", "m=remux&a=x", "m=remux&zz=1", "m=transcode&ch=40", "%zz",
 		"m=transcode&q=721p", "m=transcode&q=1500k", "m=remux&q=720p", "m=direct&q=480p"} {
 		if _, err := Parse(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
@@ -204,23 +198,23 @@ func TestDecideWithAQuality(t *testing.T) {
 		want Plan
 	}{
 		{"a file that plays as it is is shrunk to 720p", big(), chrome, "720p",
-			Plan{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "720p"}},
+			Plan{Mode: Transcode, Audio: 1, Channels: 2, Quality: "720p"}},
 		{"1080p at 12 Mbps is shrunk to 8 Mbps at the same size", big(), chrome, "1080p",
-			Plan{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "1080p"}},
+			Plan{Mode: Transcode, Audio: 1, Channels: 2, Quality: "1080p"}},
 		{"720p mixes 5.1 down to stereo", ac3, surround, "720p",
-			Plan{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "720p"}},
+			Plan{Mode: Transcode, Audio: 1, Channels: 2, Quality: "720p"}},
 		{"1080p keeps 5.1 on a surround output", ac3, surround, "1080p",
-			Plan{Mode: Transcode, Audio: 1, Channels: 6, Burn: -1, Quality: "1080p"}},
+			Plan{Mode: Transcode, Audio: 1, Channels: 6, Quality: "1080p"}},
 		{"HDR shrunk is still tone-mapped", file("mkv", hdr, audio(1, "eac3", 6)), chrome, "480p",
-			Plan{Mode: Transcode, Audio: 1, Channels: 2, Burn: -1, ToneMap: true, Quality: "480p"}},
+			Plan{Mode: Transcode, Audio: 1, Channels: 2, ToneMap: true, Quality: "480p"}},
 		// The remembered preset of a smaller file: it plays as at Original.
 		{"1080p of a 1080p file of unknown bitrate changes nothing", file("mkv", ac3.Streams...), chrome, "1080p",
-			Plan{Mode: Remux, Audio: 1, Channels: 2, Burn: -1}},
+			Plan{Mode: Remux, Audio: 1, Channels: 2}},
 		{"a file under the preset plays as it is", file("mp4", video(0, "h264"), audio(1, "aac", 2)), chrome, "480p",
-			Plan{Mode: Direct, Audio: 1, Burn: -1}},
+			Plan{Mode: Direct, Audio: 1}},
 	}
 	for _, c := range cases {
-		got, err := Decide(c.p, c.c, nil, nil, preset(t, c.q))
+		got, err := Decide(c.p, c.c, nil, preset(t, c.q))
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue

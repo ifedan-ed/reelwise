@@ -86,7 +86,7 @@ export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: {
         <Item label="Off" on={p.sub == null} onPress={() => c.chooseSub(null)} />
         {info.subtitles.map((s) => (
           <Item key={s.index} label={cleanLabel(s.label)} on={p.sub === s.index} onPress={() => c.chooseSub(s.index)}
-            extra={s.kind === "image" && info.mode === "hls" ? "burnt in" : s.external ? "file" : null} />
+            extra={s.external ? "file" : null} />
         ))}
         {p.online.map((o) => (
           <View key={`o${o.id}`} style={st.row}>

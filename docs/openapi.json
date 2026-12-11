@@ -5732,6 +5732,10 @@
       },
       "maxItems": 8,
       "type": "array"
+     },
+     "picture_subtitles": {
+      "description": "the player draws picture subtitles (PGS, VobSub) itself from a file it plays as it is (mpv); only then are they listed. They are never burnt in",
+      "type": "boolean"
      }
     },
     "required": [
@@ -5765,16 +5769,6 @@
     "properties": {
      "audio": {
       "description": "audio track index; the file's default when left out",
-      "format": "int64",
-      "maximum": 100000,
-      "minimum": 0,
-      "type": [
-       "integer",
-       "null"
-      ]
-     },
-     "burn_subtitle": {
-      "description": "a picture subtitle (PGS, VobSub) to burn into the video",
       "format": "int64",
       "maximum": 100000,
       "minimum": 0,
@@ -5881,13 +5875,6 @@
      "backdrop": {
       "type": "string"
      },
-     "burnt_subtitle": {
-      "format": "int64",
-      "type": [
-       "integer",
-       "null"
-      ]
-     },
      "chapters": {
       "items": {
        "$ref": "#/components/schemas/WatchChapter"
@@ -5984,7 +5971,7 @@
       "type": "string"
      },
      "subtitle_index": {
-      "description": "the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode; on a restart, the burnt-in one",
+      "description": "the file's subtitle to start with: the one picked for this title before, else the person's language and subtitle mode",
       "format": "int64",
       "type": [
        "integer",

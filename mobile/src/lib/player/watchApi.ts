@@ -9,9 +9,8 @@ export type WatchAsk = {
   season?: number | null;
   episode?: number | null;
   audio?: number | null;
-  burn?: number | null;
   /** The ticket of the play this continues (another audio track, a
-   * burnt-in subtitle, a failed stream). */
+   * failed stream). */
   replace?: string | null;
 };
 
@@ -19,7 +18,6 @@ export function askWatch(media: string, tmdbId: number, a: WatchAsk): Promise<Wa
   return api.post<WatchOut>(`${titlePath({ media_type: media, tmdb_id: tmdbId })}/watch`, {
     season: a.season ?? null, episode: a.episode ?? null, caps: CAPS,
     ...(a.audio != null ? { audio: a.audio } : {}),
-    ...(a.burn != null ? { burn_subtitle: a.burn } : {}),
     ...(a.replace ? { replace: a.replace } : {}),
   });
 }

@@ -152,7 +152,7 @@ func (p *Proxy) target(c ticket.Claims, rel string, query url.Values) (*url.URL,
 		return &u, kindFile, true
 	case playlistRe.MatchString(rel), segmentRe.MatchString(rel):
 		// Jellyfin's HLS: the playlists carry the transcode's settings in
-		// their query (codecs, audio track, burnt-in subtitle), so the
+		// their query (codecs, audio track, quality), so the
 		// browser's query is passed on, cleaned and pinned.
 		u.Path += "/videos/" + item + "/" + rel
 		u.RawQuery = pinnedQuery(cleanQuery(query, true))

@@ -121,10 +121,13 @@ test('subtitles: mpv\'s own embedded track when the file plays, the proxy file o
   assert.deepEqual(logic.planSubtitle(sub(), 'hls', added, abs), { do: 'select', id: 5 });
   // An external file (or a stored one) is always the proxy's.
   assert.equal(logic.planSubtitle(sub({ external: true, index: 9, url: '/s/9.vtt' }), 'direct', tracks, abs).do, 'add');
-  // A picture subtitle: mpv draws it from the file; in HLS it is burnt in.
+  // A picture subtitle: mpv draws it from the file. HLS never lists one
+  // (nothing is burnt in), and one that came anyway is off.
   const pgs = sub({ index: 4, kind: 'image', url: null, codec: 'PGSSUB' });
   assert.deepEqual(logic.planSubtitle(pgs, 'direct', tracks, abs), { do: 'select', id: 2 });
-  assert.deepEqual(logic.planSubtitle(pgs, 'hls', tracks, abs), { do: 'burn', index: 4 });
+  assert.deepEqual(logic.planSubtitle(pgs, 'hls', tracks, abs), { do: 'off' });
+  // The phone says mpv draws them.
+  assert.equal(logic.CAPS.picture_subtitles, true);
 });
 
 test('audio: mpv switches by itself on the file, the server makes a new HLS stream', async () => {

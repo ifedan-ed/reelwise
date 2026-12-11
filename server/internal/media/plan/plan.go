@@ -68,9 +68,6 @@ type Plan struct {
 	// Channels channels (2 or 6).
 	AudioCopy bool
 	Channels  int
-	// Burn is the ffprobe index of a picture subtitle drawn into the video
-	// (a transcode); -1 for none.
-	Burn int
 	// ToneMap turns HDR into SDR while transcoding, so the picture is not
 	// washed out on an ordinary screen.
 	ToneMap bool
@@ -94,34 +91,33 @@ var (
 		"mkv": {"h264", "hevc", "av1", "vp9", "vp8"}}
 	containerAudio = map[string][]string{"mp4": {"aac", "mp3", "opus", "flac", "ac3", "eac3", "alac"}, "webm": {"opus", "vorbis"},
 		"mkv": {"aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"}}
-	// Picture subtitle codecs: only burning them in shows them.
+	// Picture subtitle codecs (PGS, VobSub, DVB). No player of Reelwise's
+	// shows them, and they are never burnt into the video (a transcode
+	// for every seek): the players are offered text subtitles only.
 	pictureSubs = []string{"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub", "pgssub"}
 )
 
 // IsPictureSub reports whether a subtitle codec is a picture (PGS,
-// VobSub, DVB), shown only by burning it into the video.
+// VobSub, DVB): such a track is not offered to the players.
 func IsPictureSub(codec string) bool { return slices.Contains(pictureSubs, codec) }
 
 // Errors Decide refuses with.
-var (
-	ErrNoAudio    = errors.New("the file has no such audio track")
-	ErrNoSubtitle = errors.New("the file has no such picture subtitle")
-)
+var ErrNoAudio = errors.New("the file has no such audio track")
 
 // Decide picks the cheapest way the browser can play the file: direct when
 // it plays the file as it is, remux when it takes the picture as it is,
 // transcode otherwise. audio picks an audio track (nil: the file's
-// default); burn a picture subtitle to draw in (nil: none), which always
-// means a transcode. q is the Quality menu's choice: a preset that shrinks
+// default). Subtitles never change the plan: text ones are drawn by the
+// player, picture ones are not offered. q is the Quality menu's choice: a preset that shrinks
 // the file (quality.Preset.Shrinks) is a transcode to it; Original, or a
 // preset the file already fits in, changes nothing (the plan's Quality
 // stays "", which is how the caller learns the file plays as it is).
-func Decide(p *probe.Probe, c Caps, audio, burn *int, q quality.Preset) (Plan, error) {
+func Decide(p *probe.Probe, c Caps, audio *int, q quality.Preset) (Plan, error) {
 	v, ok := p.Video()
 	if !ok {
 		return Plan{}, errors.New("the file has no picture")
 	}
-	pl := Plan{Audio: -1, Burn: -1}
+	pl := Plan{Audio: -1}
 	def, hasAudio := p.DefaultAudio()
 	var a probe.Stream
 	switch {
@@ -134,13 +130,6 @@ func Decide(p *probe.Probe, c Caps, audio, burn *int, q quality.Preset) (Plan, e
 	case hasAudio:
 		a, pl.Audio = def, def.Index
 	}
-	if burn != nil {
-		s, ok := p.Stream(*burn)
-		if !ok || s.Type != "subtitle" || !IsPictureSub(s.Codec) {
-			return Plan{}, ErrNoSubtitle
-		}
-		pl.Burn = s.Index
-	}
 
 	capped := q.Shrinks(Source(p))
 	if capped {
@@ -150,13 +139,13 @@ func Decide(p *probe.Probe, c Caps, audio, burn *int, q quality.Preset) (Plan, e
 	// Direct: the container, the picture and the default audio as they
 	// are, and no other audio track asked for (a browser plays only the
 	// file's default one).
-	if !capped && pl.Burn < 0 && (pl.Audio < 0 || pl.Audio == def.Index) && playsFile(p.Container, v, a, pl.Audio >= 0, c) {
+	if !capped && (pl.Audio < 0 || pl.Audio == def.Index) && playsFile(p.Container, v, a, pl.Audio >= 0, c) {
 		pl.Mode = Direct
 		return pl, nil
 	}
 
 	pl.Mode = Transcode
-	if !capped && pl.Burn < 0 && copiesVideo(v, c) {
+	if !capped && copiesVideo(v, c) {
 		pl.Mode = Remux
 	}
 	if pl.Mode == Transcode {
@@ -223,9 +212,6 @@ func (p Plan) String() string {
 	} else if p.Channels > 0 {
 		q.Set("ch", strconv.Itoa(p.Channels))
 	}
-	if p.Burn >= 0 {
-		q.Set("b", strconv.Itoa(p.Burn))
-	}
 	if p.ToneMap {
 		q.Set("tm", "1")
 	}
@@ -242,11 +228,11 @@ func Parse(s string) (Plan, error) {
 		return Plan{}, fmt.Errorf("plan: %w", err)
 	}
 	for k := range q {
-		if !slices.Contains([]string{"m", "a", "ac", "ch", "b", "tm", "q"}, k) {
+		if !slices.Contains([]string{"m", "a", "ac", "ch", "tm", "q"}, k) {
 			return Plan{}, fmt.Errorf("plan: unknown key %q", k)
 		}
 	}
-	p := Plan{Mode: Mode(q.Get("m")), Audio: -1, Burn: -1, AudioCopy: q.Get("ac") == "1", ToneMap: q.Get("tm") == "1"}
+	p := Plan{Mode: Mode(q.Get("m")), Audio: -1, AudioCopy: q.Get("ac") == "1", ToneMap: q.Get("tm") == "1"}
 	if p.Mode != Direct && p.Mode != Remux && p.Mode != Transcode {
 		return Plan{}, fmt.Errorf("plan: unknown mode %q", p.Mode)
 	}
@@ -264,9 +250,6 @@ func Parse(s string) (Plan, error) {
 	if p.Audio, err = num("a", -1, 9999); err != nil {
 		return Plan{}, err
 	}
-	if p.Burn, err = num("b", 0, 9999); err != nil {
-		return Plan{}, err
-	}
 	ch, err := num("ch", 1, 8)
 	if err != nil {
 		return Plan{}, err
@@ -276,9 +259,6 @@ func Parse(s string) (Plan, error) {
 	}
 	if p.Audio >= 0 && !p.AudioCopy && p.Channels <= 0 && p.Mode != Direct {
 		p.Channels = 2
-	}
-	if p.Burn >= 0 && p.Mode != Transcode {
-		return Plan{}, errors.New("plan: a burnt-in subtitle needs a transcode")
 	}
 	// Only a preset of the fixed list, and only on a transcode: no size or
 	// bitrate ever comes from the ticket itself.

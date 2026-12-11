@@ -36,7 +36,7 @@ Set a shared secret, `JELLYFIN_WEBHOOK_SECRET`, then either:
 
 ## Play here
 
-Play here plays the film or episode in the browser, from a media library when one has the file ([self-hosting](self-hosting.md#5-media-libraries)) and from Jellyfin otherwise. This section is about Jellyfin's copy. The browser tells Reelwise which codecs it can decode, and Jellyfin sends the file as it is when the browser can play it. Otherwise Jellyfin remuxes or transcodes it to HLS. Another audio track, or a picture subtitle (PGS, VobSub), restarts the stream from the same second with that track. Text subtitles are shown by the player and never burnt in.
+Play here plays the film or episode in the browser, from a media library when one has the file ([self-hosting](self-hosting.md#5-media-libraries)) and from Jellyfin otherwise. This section is about Jellyfin's copy. The browser tells Reelwise which codecs it can decode, and Jellyfin sends the file as it is when the browser can play it. Otherwise Jellyfin remuxes or transcodes it to HLS. Another audio track restarts the stream from the same second with that track. Text subtitles are shown by the player and never burnt in; picture subtitles (PGS, VobSub) are not offered, so a subtitle never turns a play into a conversion.
 
 Quality, in the player's settings, offers 1080p at 8 Mbps, 720p at 4 Mbps and 480p at 1.5 Mbps when the file is larger. Reelwise asks Jellyfin for at most that bitrate and that size, and Jellyfin transcodes to fit. The choice is kept in each browser and restarts the stream from the same second. The person's own bitrate limit in Jellyfin still applies.
 

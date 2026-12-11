@@ -69,29 +69,15 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 	if prev != nil && prev.Item != itemOf(f) {
 		return Watch{}, errNoTicket
 	}
-	// The subtitle to start with, on a new play: a picture subtitle is
-	// burnt in by the plan from the first second.
-	var start startSub
-	var err error
-	burn := r.Burn
-	if prev == nil && r.Burn == nil {
-		if start, err = s.startSubtitle(ctx, u, media, tmdbID, f.Season, f.Episode, itemOf(f), libraryCandidates(f.Probe),
-			probeLanguage(f.Probe, r.Audio)); err != nil {
-			return Watch{}, err
-		}
-		burn = start.burn
-	}
 	q, err := preset(r.Quality)
 	if err != nil {
 		return Watch{}, err
 	}
 	decide := func(q quality.Preset) (plan.Plan, error) {
-		pl, err := plan.Decide(f.Probe, r.Caps.plan(), r.Audio, burn, q)
+		pl, err := plan.Decide(f.Probe, r.Caps.plan(), r.Audio, q)
 		switch {
 		case errors.Is(err, plan.ErrNoAudio):
 			return pl, apierr.New(http.StatusUnprocessableEntity, "The file has no such audio track")
-		case errors.Is(err, plan.ErrNoSubtitle):
-			return pl, apierr.New(http.StatusUnprocessableEntity, "Only picture subtitles are burnt in")
 		case err != nil:
 			return pl, errNotPlayable
 		}
@@ -127,6 +113,17 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 				return Watch{}, errBusy
 			}
 			pl, busy = orig, true
+		}
+	}
+	// The subtitle to start with, on a new play. It never changes the
+	// plan: the player draws it (a picture one only from the file itself,
+	// by a player that says it can).
+	pictures := pl.Mode == plan.Direct && r.Caps.PictureSubs
+	var start startSub
+	if prev == nil {
+		if start, err = s.startSubtitle(ctx, u, media, tmdbID, f.Season, f.Episode, itemOf(f), libraryCandidates(f.Probe, pictures),
+			probeLanguage(f.Probe, r.Audio)); err != nil {
+			return Watch{}, err
 		}
 	}
 	if prev != nil {
@@ -208,21 +205,12 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 		s.prepare(ctx, media0, claims)
 	}
 
-	out.Audio, out.Subs = libraryTracks(p, prefix, out.Ticket)
+	out.Audio, out.Subs = libraryTracks(p, prefix, out.Ticket, pictures)
 	if pl.Audio >= 0 {
 		a := pl.Audio
 		out.AudioIdx = &a
 	}
-	var burnt *int
-	if pl.Burn >= 0 {
-		b := pl.Burn
-		burnt = &b
-	}
-	if burnt != nil && start.burn == nil {
-		// A restart burning a picture subtitle in (start chose nothing).
-		start = startSub{}
-	}
-	if err := s.finishSubtitles(ctx, u, &out, burnt, start, itemOf(f)); err != nil {
+	if err := s.finishSubtitles(ctx, u, &out, start, itemOf(f)); err != nil {
 		return Watch{}, err
 	}
 	for _, a := range p.Of("attachment") {
@@ -323,8 +311,10 @@ func chapterKind(title string) string {
 // libraryTracks lists a library file's audio and subtitle tracks, each
 // text or ASS subtitle with the address the player reads it from (under
 // prefix: stream.LibraryPrefix). External subtitle files come after the
-// file's own streams.
-func libraryTracks(p *probe.Probe, prefix, tk string) (audio, subs []Track) {
+// file's own streams. Picture subtitles (PGS, VobSub) are never burnt in:
+// they are listed (with no address) only when pictures says the player
+// draws them from the file itself (subpick.go).
+func libraryTracks(p *probe.Probe, prefix, tk string, pictures bool) (audio, subs []Track) {
 	audio, subs = []Track{}, []Track{}
 	def, _ := p.DefaultAudio()
 	for _, st := range p.Of("audio") {
@@ -332,6 +322,9 @@ func libraryTracks(p *probe.Probe, prefix, tk string) (audio, subs []Track) {
 			Language: langPtr(st.Language), Codec: st.Codec, Default: st.Index == def.Index, Channels: st.Channels})
 	}
 	for _, st := range p.Of("subtitle") {
+		if subKind(st.Codec) == "image" && !pictures {
+			continue
+		}
 		forced, hi := subFlags(st.Title)
 		forced, hi = forced || st.Forced, hi || st.HI
 		t := Track{Index: st.Index, Label: subLabel(st.Language, st.Title, forced, hi, len(subs)+1), Language: langPtr(st.Language),
@@ -347,6 +340,9 @@ func libraryTracks(p *probe.Probe, prefix, tk string) (audio, subs []Track) {
 		subs = append(subs, t)
 	}
 	for n, ext := range p.External {
+		if subKind(ext.Codec) == "image" {
+			continue // a file beside the film: no player reads it from there
+		}
 		index := p.ExternalIndex(n)
 		t := Track{Index: index, Label: subLabel(ext.Language, ext.Title, ext.Forced, ext.HI, len(subs)+1),
 			Language: langPtr(ext.Language), Codec: ext.Codec, Kind: subKind(ext.Codec), Default: ext.Default,
@@ -364,16 +360,23 @@ func libraryTracks(p *probe.Probe, prefix, tk string) (audio, subs []Track) {
 
 // libraryCandidates are a library file's subtitles (its own streams, then
 // the files beside it) as the choice sees them.
-func libraryCandidates(p *probe.Probe) []SubCandidate {
+func libraryCandidates(p *probe.Probe, pictures bool) []SubCandidate {
 	var out []SubCandidate
 	for _, st := range p.Of("subtitle") {
+		picture := subKind(st.Codec) == "image"
+		if picture && !pictures {
+			continue // as libraryTracks lists them
+		}
 		forced, hi := subFlags(st.Title)
 		out = append(out, SubCandidate{Key: trackKey(st.Index), Language: st.Language, Forced: forced || st.Forced,
-			HI: hi || st.HI, Picture: subKind(st.Codec) == "image"})
+			HI: hi || st.HI, Picture: picture})
 	}
 	for n, ext := range p.External {
+		if subKind(ext.Codec) == "image" {
+			continue
+		}
 		out = append(out, SubCandidate{Key: trackKey(p.ExternalIndex(n)), Language: ext.Language, Forced: ext.Forced,
-			HI: ext.HI, Picture: subKind(ext.Codec) == "image"})
+			HI: ext.HI})
 	}
 	return out
 }

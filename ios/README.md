@@ -13,6 +13,15 @@ server is Reelwise too; folders, targets and bundle ids keep the old name).
 It talks only to the Reelwise API (`/api/v1`), the same one the website,
 the Android phone app and the Android TV app use.
 
+## App Store text
+
+The store text for the next version is kept in `fastlane/metadata/ios/en-US`
+(iPhone) and `fastlane/metadata/appletv/en-US` (Apple TV), in fastlane
+deliver's layout: name, description, keywords, release notes, support and
+privacy addresses. Set it on the new version in App Store Connect when the
+version is made; a version already in review keeps the text it was sent
+with.
+
 ## What it does
 
 - Sign-in: the server's address, then whatever that server offers

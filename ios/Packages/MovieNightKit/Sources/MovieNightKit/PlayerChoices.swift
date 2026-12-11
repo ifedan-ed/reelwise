@@ -30,13 +30,13 @@ public enum PlayerChoices {
     /// the ones found online (oldest first, as the server lists them). A
     /// track is named by its language where it has one ("English"), else by
     /// its label without the container's noise; the detail says what makes
-    /// two English tracks different (Forced, HI, burnt in, a separate file,
+    /// two English tracks different (Forced, HI, a separate file,
     /// where an online one came from).
     public static func subtitles(_ w: WatchOut, online: [OnlineSubtitle], current: SubChoice?) -> [MenuChoice<SubChoice?>] {
         var out = [MenuChoice<SubChoice?>(id: "off", label: "Off", value: nil, selected: current == nil)]
         for t in w.subtitles {
             let detail = [t.forced ? "Forced" : nil, t.hearingImpaired ? "HI" : nil,
-                          t.url == nil ? "Burnt in" : nil, t.external ? "File" : nil].compactMap { $0 }
+                          t.external ? "File" : nil].compactMap { $0 }
             out.append(MenuChoice(id: "t\(t.index)", label: trackName(language: t.language, label: t.label),
                                   detail: detail.isEmpty ? nil : detail.joined(separator: " · "),
                                   value: .track(t.index), selected: current == .track(t.index)))

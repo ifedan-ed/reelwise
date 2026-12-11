@@ -19,6 +19,16 @@
 #                             else, and Movie Night's MEDIA_PUBLIC_URL is
 #                             that proxy's address.
 #
+# and, to keep the cache (segments while a film plays, extracted subtitles
+# and fonts) on a disk with room rather than Docker's own volume:
+#
+#   MEDIA_CACHE_FOLDER=/srv/cache/reelwise-media
+#                             a folder owned by uid 1000, best on the same
+#                             disk as the films (the default is the
+#                             movienight-media-cache volume, under Docker's
+#                             folder)
+#   MEDIA_CACHE_MAX_GB=20     the most the cache may hold (default 20)
+#
 #   docker compose -f docker-compose.media-host.yml up -d
 #
 # Movie Night's .env then has MEDIA_URL=http://<MEDIA_BIND>:8100 and the
@@ -41,6 +51,7 @@ services:
       MEDIA_SECRET: ${MEDIA_SECRET:?set MEDIA_SECRET in .env, the same as Movie Night's}
       MEDIA_LIBRARIES: /media
       MEDIA_CACHE_DIR: /cache
+      MEDIA_CACHE_MAX_GB: ${MEDIA_CACHE_MAX_GB:-20}
       MEDIA_MAX_TRANSCODES: ${MEDIA_MAX_TRANSCODES:-2}
       MEDIA_HWACCEL: ${MEDIA_HWACCEL:-none}
       # Empty (the default): no public route; every byte goes through
@@ -48,7 +59,7 @@ services:
       MEDIA_ALLOWED_ORIGIN: ${MEDIA_ALLOWED_ORIGIN:-}
     volumes:
       - ${MEDIA_FOLDER:?set MEDIA_FOLDER in .env to the folder that holds your films and shows}:/media:ro
-      - movienight-media-cache:/cache
+      - ${MEDIA_CACHE_FOLDER:-movienight-media-cache}:/cache
     # Only on the private address: the secret guards every call, but the
     # traffic is plain HTTP. With MEDIA_ALLOWED_ORIGIN, a reverse proxy on
     # this machine reaches it here and is the public side (TLS, /stream/

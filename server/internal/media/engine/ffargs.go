@@ -133,7 +133,7 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 		segTime, number, name = "0.001", "0", "p%d.m4s"
 	}
 	args = append(args, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
-		// Sparse streams (a subtitle being burnt in) must not stall the muxer.
+		// A sparse stream must not stall the muxer.
 		"-max_muxing_queue_size", "4096",
 		"-f", "hls", "-hls_time", segTime, "-hls_segment_type", "fmp4",
 		// frag_discont: each fragment's decode time (tfdt) is the file's own
@@ -151,23 +151,11 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 }
 
 // videoFilter is the transcode's filter graph up to the encoder: the
-// burnt-in subtitle, tone mapping, the size (fitted into t's box), and the
+// tone mapping, the size (fitted into t's box), and the
 // pixel format the encoder takes (uploaded to the GPU for VAAPI and QSV).
 func videoFilter(v probe.Stream, p plan.Plan, t target, hw HW) string {
 	var b strings.Builder
-	if p.Burn >= 0 {
-		// The subtitle drawn over the picture; eof_action=pass keeps the
-		// picture going after the last subtitle. The subtitle's pictures go
-		// through a scale of their own size first (as Jellyfin's burn-in
-		// does): the picture is the same to the pixel, but the conversion
-		// for the overlay then happens on the subtitle's few pictures
-		// rather than holding up the film's. Measured on the media machine
-		// (1080p, a seek to 38:38): the first segment in 4.2 s instead of
-		// 7.7 s, the first twelve seconds in 13.1 s instead of 16.7 s.
-		fmt.Fprintf(&b, "[0:%d]scale[sub];[0:%d][sub]overlay=eof_action=pass", p.Burn, v.Index)
-	} else {
-		fmt.Fprintf(&b, "[0:%d]null", v.Index)
-	}
+	fmt.Fprintf(&b, "[0:%d]null", v.Index)
 	if p.ToneMap {
 		// HDR (PQ or HLG) to SDR BT.709 with the Hable curve.
 		b.WriteString(",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0," +
@@ -195,7 +183,7 @@ func videoFilter(v probe.Stream, p plan.Plan, t target, hw HW) string {
 
 // hwInit opens the hardware device before the input. The picture is
 // decoded on the CPU and uploaded: slower than decoding on the GPU too, but
-// it works with every filter (burn-in, tone mapping) and every source.
+// it works with every filter (tone mapping, scaling) and every source.
 func hwInit(hw HW) []string {
 	switch hw.Kind {
 	case "vaapi":

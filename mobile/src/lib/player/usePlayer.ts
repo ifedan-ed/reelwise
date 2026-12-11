@@ -171,11 +171,11 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
   }, [stop]);
 
   // Asks for a fresh stream of the same play (another audio track for HLS,
-  // a burnt-in subtitle or none, a failed stream) and carries on from the
+  // a failed stream) and carries on from the
   // same second. Audio is sent only for HLS: with the file itself mpv
   // switches tracks on its own, and naming a non-default track would make
   // the server send HLS instead.
-  const restart = useCallback(async ({ audio: a, burn }: { audio?: number | null; burn?: number | null } = {}) => {
+  const restart = useCallback(async ({ audio: a }: { audio?: number | null } = {}) => {
     const i = box.current.info;
     if (!i) return false;
     const at = clock.get().position;
@@ -185,7 +185,6 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
       fresh = await askWatch(media, tmdbId, {
         season, episode, replace: i.ticket,
         audio: a !== undefined ? a : i.mode === "hls" ? box.current.audio : null,
-        burn: burn !== undefined ? burn : i.burnt_subtitle,
       });
     } catch (e) {
       setBuffering(false);
@@ -211,20 +210,10 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     if (!i || !p) return;
     const t = trackOf(key, i, box.current.online);
     const plan = planSubtitle(t, i.mode, box.current.tracks, absolute);
-    if (plan.do === "burn") {
-      if (i.burnt_subtitle !== plan.index) await restart({ burn: plan.index });
-      return;
-    }
-    if (i.burnt_subtitle != null) {
-      // Leaving a burnt-in subtitle: a clean stream first; the choice is
-      // put in when mpv lists the new stream's tracks.
-      await restart({ burn: null });
-      return;
-    }
     if (plan.do === "off") await p.setSubtitleTrack(null);
     else if (plan.do === "select") await p.setSubtitleTrack(plan.id);
     else await p.addSubtitle(plan.url, { title: plan.title, lang: plan.lang, select: true });
-  }, [mpvRef, restart]);
+  }, [mpvRef]);
 
   // The delay that goes with a subtitle: a stored online one keeps its
   // own (on the server, for every device); the file's tracks share one.

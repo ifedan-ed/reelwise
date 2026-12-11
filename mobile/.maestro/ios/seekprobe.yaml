@@ -1,0 +1,26 @@
+# Timed seeks on three library films (measurement run, not a test).
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "(Reelwise|Movie Night).*"
+    timeout: 60000
+- runFlow:
+    file: link.yaml
+    env:
+      LINK: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=https%3A%2F%2Fmovies.example.com"
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 8000
+    optional: true
+- takeScreenshot: probe-00-home
+- runFlow:
+    file: probe/film.yaml
+    env: {TMDB: "9584", NAME: "convoy-mp4-direct"}
+- runFlow:
+    file: probe/film.yaml
+    env: {TMDB: "652", NAME: "troy-mkv-eac3-remux"}
+- runFlow:
+    file: probe/film.yaml
+    env: {TMDB: "25237", NAME: "comeandsee-mkv-dts-remux-aac"}

@@ -11,8 +11,7 @@ func TestPickSubtitle(t *testing.T) {
 	full := SubCandidate{Key: "3", Language: "eng"}
 	sdh := SubCandidate{Key: "4", Language: "en", HI: true}
 	forced := SubCandidate{Key: "5", Language: "eng", Forced: true}
-	pic := SubCandidate{Key: "6", Language: "eng", Picture: true}
-	picForced := SubCandidate{Key: "7", Language: "eng", Forced: true, Picture: true}
+	pic := SubCandidate{Key: "6", Language: "eng", Picture: true} // offered to mpv only
 	fre := SubCandidate{Key: "8", Language: "fre"}
 	online := SubCandidate{Key: "o1", Language: "en", Online: true}
 	for _, c := range []struct {
@@ -31,8 +30,7 @@ func TestPickSubtitle(t *testing.T) {
 		{"foreign audio: SDH when it is the only full one", []SubCandidate{forced, sdh}, eng, "jpn", nil, "4"},
 		{"foreign audio, only forced: forced", []SubCandidate{forced, fre}, eng, "jpn", nil, "5"},
 		{"text before a picture", []SubCandidate{pic, sdh}, eng, "jpn", nil, "4"},
-		{"a picture only when nothing else fits", []SubCandidate{pic, fre}, eng, "jpn", nil, "6"},
-		{"a forced picture for own-language audio", []SubCandidate{full, picForced}, eng, "eng", nil, "7"},
+		{"a picture when nothing else fits", []SubCandidate{pic, fre}, eng, "jpn", nil, "6"},
 		{"the file's own before one found online", []SubCandidate{online, full}, eng, "jpn", nil, "3"},
 		{"one found online when the file has none", []SubCandidate{online, fre}, eng, "jpn", nil, "o1"},
 		{"always: the full track with own-language audio", []SubCandidate{forced, full}, SubPrefs{"eng", "always"}, "eng", nil, "3"},
@@ -95,8 +93,46 @@ func TestAudioTracksThatReadTheSameAreNumbered(t *testing.T) {
 		{Index: 2, Type: "audio", Codec: "aac", Language: "eng", Title: "Commentary", Channels: 2},
 		{Index: 3, Type: "audio", Codec: "aac", Language: "eng", Title: "Commentary", Channels: 2},
 	}}
-	audio, _ := libraryTracks(p, "/lib", "tk")
+	audio, _ := libraryTracks(p, "/lib", "tk", false)
 	if len(audio) != 3 || audio[0].Label != "English" || audio[1].Label != "English · Commentary" || audio[2].Label != "English · Commentary 2" {
 		t.Fatalf("%+v", audio)
+	}
+}
+
+// A library file's picture subtitles (PGS, VobSub) are never burnt in
+// (a transcode that made every seek slow): they are neither listed nor
+// chosen, unless the player draws them from the file itself.
+func TestLibraryPictureSubtitlesAreNotOffered(t *testing.T) {
+	p := &probe.Probe{Streams: []probe.Stream{
+		{Index: 0, Type: "video", Codec: "h264"},
+		{Index: 1, Type: "audio", Codec: "aac", Language: "jpn", Channels: 2},
+		{Index: 2, Type: "subtitle", Codec: "hdmv_pgs_subtitle", Language: "eng"},
+		{Index: 3, Type: "subtitle", Codec: "dvd_subtitle", Language: "eng", Forced: true},
+		{Index: 4, Type: "subtitle", Codec: "subrip", Language: "eng"},
+	}}
+	_, subs := libraryTracks(p, "/lib", "tk", false)
+	if len(subs) != 1 || subs[0].Index != 4 || subs[0].Kind != "text" || subs[0].URL == nil {
+		t.Fatalf("subs %+v", subs)
+	}
+	cands := libraryCandidates(p, false)
+	if len(cands) != 1 || cands[0].Key != "4" {
+		t.Fatalf("candidates %+v", cands)
+	}
+	if got := PickSubtitle(cands, SubPrefs{Language: "eng", Mode: "foreign"}, "jpn", nil, "f"); got != "4" {
+		t.Fatalf("picked %q", got)
+	}
+	// Only a picture track in the language: none is chosen.
+	only := &probe.Probe{Streams: p.Streams[:4]}
+	if got := PickSubtitle(libraryCandidates(only, false), SubPrefs{Language: "eng", Mode: "always"}, "jpn", nil, "f"); got != "" {
+		t.Fatalf("picked the picture track %q", got)
+	}
+	// A player that draws them (mpv, the file as it is): listed with no
+	// address, and chosen when nothing else fits.
+	_, subs = libraryTracks(p, "/lib", "tk", true)
+	if len(subs) != 3 || subs[0].Kind != "image" || subs[0].URL != nil {
+		t.Fatalf("subs for mpv %+v", subs)
+	}
+	if got := PickSubtitle(libraryCandidates(only, true), SubPrefs{Language: "eng", Mode: "always"}, "jpn", nil, "f"); got != "2" {
+		t.Fatalf("mpv picked %q", got)
 	}
 }

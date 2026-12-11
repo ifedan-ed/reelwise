@@ -12,8 +12,9 @@ import type { OnlineSubtitle, WatchCaps, WatchChapter, WatchOut, WatchReportIn, 
  * picture can only cut at the file's keyframes, while the playlist lists
  * every segment as 6 s; with keyframes further apart than that, a seek lands
  * minutes from where it was aimed (2026-11-28). HLS stays for what can't
- * be sent as the file: a transcode (a Quality choice, a burnt-in subtitle,
- * a codec outside the vocabulary).
+ * be sent as the file: a transcode (a Quality choice, a codec outside the
+ * vocabulary). picture_subtitles: mpv draws PGS and VobSub itself from the
+ * file, so the server lists them for the file as it is (never burnt in).
  * Needs a server whose vocabulary has mkv, dts and truehd (an older one
  * refuses them): deploy the server before this reaches phones. */
 export const CAPS: WatchCaps = {
@@ -22,6 +23,7 @@ export const CAPS: WatchCaps = {
   direct_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"],
   hls_video: ["h264", "hevc", "av1", "vp9", "vp8"],
   hls_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac"],
+  picture_subtitles: true,
 };
 
 export const REPORT_EVERY_MS = 10_000; // between progress reports while playing
@@ -142,13 +144,12 @@ export function chapterAt(chapters: WatchChapter[], t: number): number {
 export type SubtitlePlan =
   | { do: "off" }
   | { do: "select"; id: number }
-  | { do: "add"; url: string; title: string; lang?: string }
-  | { do: "burn"; index: number };
+  | { do: "add"; url: string; title: string; lang?: string };
 
 /** How to show a subtitle: mpv's own copy of an embedded track when the
  * file itself plays (styles, fonts and picture subtitles included), the
- * proxy's file otherwise, and a picture subtitle mpv can't reach burnt in
- * by Jellyfin, as on the website. */
+ * proxy's file otherwise. The server lists picture subtitles only for the
+ * file itself and never burns them in. */
 export function planSubtitle(t: WatchTrack | null, mode: WatchOut["mode"], tracks: MpvTrack[], abs: (path: string) => string): SubtitlePlan {
   if (!t) return { do: "off" };
   if (mode === "direct" && !t.external) {
@@ -161,7 +162,6 @@ export function planSubtitle(t: WatchTrack | null, mode: WatchOut["mode"], track
     if (added) return { do: "select", id: added.id };
     return { do: "add", url, title: cleanLabel(t.label), lang: t.language ?? undefined };
   }
-  if (t.kind === "image") return { do: "burn", index: t.index };
   return { do: "off" };
 }
 

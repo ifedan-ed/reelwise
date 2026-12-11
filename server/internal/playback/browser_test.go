@@ -53,31 +53,24 @@ func TestTracks(t *testing.T) {
 	if defaultAudio(src) != 1 {
 		t.Fatal("Jellyfin's default wins")
 	}
-	audio, subs := tracks(src, "T")
+	audio, subs := tracks(src, "T", false)
 	if len(audio) != 2 || audio[0].Label != "ENG" || *audio[0].Language != "eng" || !audio[0].Default || audio[1].Label != "Deutsch" {
 		t.Fatalf("audio %+v", audio)
 	}
 	if subs[0].Kind != "text" || *subs[0].URL != "/api/v1/stream/T/subtitles/3.vtt" ||
-		subs[1].Kind != "ass" || *subs[1].URL != "/api/v1/stream/T/subtitles/4.ass" ||
-		subs[2].Kind != "image" || subs[2].URL != nil {
+		subs[1].Kind != "ass" || *subs[1].URL != "/api/v1/stream/T/subtitles/4.ass" || len(subs) != 2 {
+		// The picture subtitle (5) is not offered: no player draws it.
 		t.Fatalf("subs %+v", subs)
 	}
-	// The person's language with the audio in another (German): text
-	// before the picture subtitle, the file's first English track.
-	if got := PickSubtitle(jellyfinCandidates(src), SubPrefs{Language: "eng", Mode: "foreign"}, "ger", nil, "ms"); got != "3" {
+	// The person's language with the audio in another (German): the
+	// file's first English track; the picture one is no candidate.
+	cands := jellyfinCandidates(src, false)
+	if got := PickSubtitle(cands, SubPrefs{Language: "eng", Mode: "foreign"}, "ger", nil, "ms"); got != "3" {
 		t.Fatalf("picked %q", got)
 	}
-}
-
-func TestCheckTracks(t *testing.T) {
-	src := source()
-	if err := checkTracks(src, ip(2), ip(5)); err != nil {
-		t.Fatal(err)
-	}
-	for name, c := range map[string][2]*int{"no such audio": {ip(9), nil}, "a text burn-in": {nil, ip(3)}, "an ASS burn-in": {nil, ip(4)},
-		"no such subtitle": {nil, ip(9)}, "audio as subtitle": {nil, ip(1)}} {
-		if checkTracks(src, c[0], c[1]) == nil {
-			t.Errorf("%s accepted", name)
+	for _, c := range cands {
+		if c.Key == "5" {
+			t.Fatal("the picture subtitle is a candidate")
 		}
 	}
 }

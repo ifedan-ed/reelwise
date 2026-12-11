@@ -1,0 +1,73 @@
+appId: com.example.movienight
+---
+- runFlow:
+    file: ../link.yaml
+    env:
+      LINK: "movienight://title/movie/${TMDB}"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "title-start-over"
+    commands:
+      - tapOn:
+          id: "title-start-over"
+- runFlow:
+    when:
+      visible:
+        id: "title-play"
+    commands:
+      - tapOn:
+          id: "title-play"
+- evalScript: ${output.s0 = Date.now()}
+- extendedWaitUntil:
+    visible:
+      id: "player-exact"
+    timeout: 60000
+- copyTextFrom:
+    id: "player-exact"
+- evalScript: ${output.p0 = parseFloat(maestro.copiedText); output.go = false; output.k = 0}
+- repeat:
+    while:
+      true: ${output.go == false && output.k < 200}
+    commands:
+      - copyTextFrom:
+          id: "player-exact"
+      - evalScript: ${output.k = output.k + 1; if (parseFloat(maestro.copiedText) > output.p0 + 1.0) { output.go = true; output.s1 = Date.now() }}
+- evalScript: ${console.log("SEEKPROBE " + NAME + "-start wall0=" + output.s0 + " ms_to_playing=" + (output.s1 - output.s0) + " done=" + output.go)}
+# Let it play a little, then seek to the middle, then near the end.
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 8000
+    optional: true
+- runFlow:
+    file: seekone.yaml
+    env:
+      X: "49%"
+      TAG: "${NAME}-mid"
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 6000
+    optional: true
+- runFlow:
+    file: seekone.yaml
+    env:
+      X: "72%"
+      TAG: "${NAME}-end"
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 6000
+    optional: true
+# A short hop back (within what the player already has? no: behind the run's start).
+- runFlow:
+    file: seekone.yaml
+    env:
+      X: "35%"
+      TAG: "${NAME}-back"
+- runFlow: ../controls.yaml
+- tapOn:
+    id: "player-close"

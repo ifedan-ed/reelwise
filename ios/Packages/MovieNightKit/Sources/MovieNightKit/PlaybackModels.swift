@@ -39,15 +39,13 @@ public struct WatchIn: Codable, Hashable, Sendable {
     public var season: Int?
     public var episode: Int?
     public var audio: Int?
-    public var burnSubtitle: Int?
     public var replace: String?
 
-    public init(caps: WatchCaps, season: Int?, episode: Int?, audio: Int? = nil, burnSubtitle: Int? = nil, replace: String? = nil) {
+    public init(caps: WatchCaps, season: Int?, episode: Int?, audio: Int? = nil, replace: String? = nil) {
         self.caps = caps
         self.season = season
         self.episode = episode
         self.audio = audio
-        self.burnSubtitle = burnSubtitle
         self.replace = replace
     }
 }
@@ -61,7 +59,8 @@ public struct WatchTrack: Codable, Hashable, Sendable, Identifiable {
     /// "text" or "image" for subtitles; "ass" for styled ones.
     public var kind: String?
     /// A text subtitle's file (the server converts it to WebVTT or keeps
-    /// ASS); nil for a picture subtitle, which HLS has burnt in.
+    /// ASS). The server lists no picture subtitles (PGS, VobSub): they are
+    /// never burnt in.
     public var url: String?
     @Default.False public var external: Bool
     @Default.False public var isDefault: Bool
@@ -131,7 +130,6 @@ public struct WatchOut: Codable, Hashable, Sendable {
     public var subtitleIndex: Int?
     @Default.List<OnlineSubtitle> public var onlineSubtitles: [OnlineSubtitle]
     public var subtitleOnlineId: Int?
-    public var burntSubtitle: Int?
     /// A subtitle source is set up: the menu offers Download subtitles.
     @Default.False public var subtitleSearch: Bool
     @Default.List<WatchChapter> public var chapters: [WatchChapter]

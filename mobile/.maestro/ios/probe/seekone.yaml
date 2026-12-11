@@ -1,0 +1,23 @@
+# One timed seek: tap the bar at ${X}, then poll the exact position.
+# Logs two times from the tap: until the film plays 1 s past where the seek
+# landed (moving: the picture is going again; a keyframe seek may land a
+# few seconds before the tap's second) and until it is 1 s past the tap's
+# second itself (as the first probe measured, with exact seeks).
+appId: com.example.movienight
+---
+- runFlow: ../controls.yaml
+- evalScript: ${output.t0 = Date.now()}
+- tapOn:
+    point: "${X},78%"
+- copyTextFrom:
+    id: "player-exact"
+- evalScript: ${output.target = parseFloat(maestro.copiedText); output.land = null; output.moving = null; output.done = false; output.n = 0}
+- repeat:
+    while:
+      true: ${output.done == false && output.n < 200}
+    commands:
+      - copyTextFrom:
+          id: "player-exact"
+      - evalScript: "${output.n = output.n + 1; output.cur = parseFloat(maestro.copiedText); if (output.land == null && Math.abs(output.cur - output.target) > 0.01) { output.land = output.cur }; if (output.land != null && output.moving == null && output.cur > output.land + 1.0) { output.moving = Date.now() }; if (output.cur > output.target + 1.0) { output.done = true; output.t1 = Date.now() }}"
+- evalScript: ${console.log("SEEKPROBE " + TAG + " wall0=" + output.t0 + " target=" + output.target + " landed=" + output.land + " ms_to_moving=" + (output.moving == null ? -1 : output.moving - output.t0) + " ms_to_target_plus_1s=" + (output.t1 - output.t0) + " polls=" + output.n + " done=" + output.done)}
+- takeScreenshot: probe-${TAG}

@@ -21,16 +21,26 @@ import MovieNightKit
 /// HLSClockTests), so subtitles, chapters, skip marks and the resume point
 /// need no correction, after a pause, a seek or a fresh stream.
 ///
-/// Seeking is exact (no tolerance either way): the picture lands on the
-/// frame asked for, not the keyframe before it. While a seek is under way
-/// the bar shows where it goes, so a second tap of +10 s adds to the first
-/// rather than to the old position.
+/// Seeking (Landing): the bar, chapters, long jumps and the resume point
+/// land on a keyframe near the second asked for (a few seconds before it at
+/// most), which AVPlayer reaches without decoding up to an exact frame; a
+/// skip past an intro or the credits lands at or just after its end; a
+/// ±10 s skip is exact when the second is already loaded (decoding from the
+/// keyframe before it costs nothing then), else near too. A seek made while
+/// playing plays again the moment it lands, not after AVPlayer has
+/// buffered enough to "minimise stalling" (seconds on a slow start): the
+/// player's normal waiting comes back once the film moves (quickStart).
+/// While a seek is under way the bar shows where it goes, so a second tap
+/// of +10 s adds to the first rather than to the old position. Measured
+/// 2026-12-11 with the Maestro seek probe: 6 to 10 s from tap to playing
+/// with exact seeks and the default waiting.
 ///
 /// Text subtitles are drawn by the app (Subtitles.swift in MovieNightKit):
 /// the file is fetched and parsed once, and the lines on screen are chosen
-/// from the player's position 25 times a second, with the delay. A picture
-/// subtitle in an HLS stream is burnt in by the server (a fresh stream from
-/// the same second), as is another audio track of an HLS stream.
+/// from the player's position 25 times a second, with the delay. The server
+/// lists text subtitles only (picture ones are never burnt in), so a
+/// subtitle never restarts the stream; another audio track of an HLS stream
+/// does (a fresh stream from the same second).
 ///
 /// Reports (POST /watch/report): start once the picture moves, progress
 /// every 10 s, pause, and stop when the player closes or the film ends; the
@@ -39,6 +49,22 @@ import MovieNightKit
 @Observable
 public final class PlayerModel {
     public enum Phase: Equatable { case starting, playing, failed(String) }
+
+    /// Where a seek may land (see the type's notes).
+    public enum Landing: Sendable {
+        /// The very frame asked for.
+        case exact
+        /// A keyframe up to nearBefore before it or nearAfter after it.
+        case near
+        /// At the second or up to nearAfter after it, never before (a skip
+        /// past an intro must not show its last seconds).
+        case after
+    }
+
+    /// The near tolerance: a remux's keyframes can be a few seconds apart,
+    /// a conversion's are two seconds apart.
+    static let nearBefore = 5.0
+    static let nearAfter = 1.0
 
     public let player = AVPlayer()
     public let api: API
@@ -84,6 +110,10 @@ public final class PlayerModel {
     private var linesTask: Task<Void, Never>?
     private var seekTarget: Double?
     private var seekCount = 0
+    /// Set while a seek's quick start is under way: AVPlayer's waiting to
+    /// minimise stalling is off until the film moves past this second.
+    private var quickStart: Double?
+    private var quickStartGuard: Task<Void, Never>?
     private var started = false
     private var stopped = false
     private var retried = false
@@ -174,9 +204,11 @@ public final class PlayerModel {
         observe(item)
         player.replaceCurrentItem(with: item)
         position = at
+        endQuickStart()
         if at > 0 {
             seekTarget = at
-            player.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            let (before, after) = Self.tolerance(.near)
+            player.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: after) { [weak self] _ in
                 MainActor.assumeIsolated { self?.seekTarget = nil }
             }
         }
@@ -216,7 +248,7 @@ public final class PlayerModel {
         guard watch != nil else { return }
         if !retried {
             retried = true
-            restart(audio: nil, burn: watch?.burntSubtitle)
+            restart(audio: nil)
         } else {
             fail("The stream stopped")
         }
@@ -230,6 +262,7 @@ public final class PlayerModel {
         // and the lines keep the target.
         let now = seekTarget ?? t
         position = now
+        if let q = quickStart, seekTarget == nil, t > q + 0.5 { endQuickStart() }
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, watch?.durationS ?? 0 <= 0 { duration = d }
         showCues(at: now)
         followUpNext()
@@ -276,11 +309,14 @@ public final class PlayerModel {
     public func pause() { player.pause() }
 
     /// Moves by `seconds` from where the bar is (a seek's target counts, so
-    /// taps add up).
-    public func jump(_ seconds: Double) { seek(to: (seekTarget ?? position) + seconds) }
+    /// taps add up): exact when that second is already loaded, else near.
+    public func jump(_ seconds: Double) {
+        let to = (seekTarget ?? position) + seconds
+        seek(to: to, landing: isLoaded(to) ? .exact : .near)
+    }
 
-    /// An exact seek on the file's clock.
-    public func seek(to s: Double) {
+    /// A seek on the file's clock (Landing: near unless said otherwise).
+    public func seek(to s: Double, landing: Landing = .near) {
         let limit = duration > 0 ? max(0, duration - 0.5) : .greatestFiniteMagnitude
         let to = min(max(0, s), limit)
         if to < position { ended = false }
@@ -289,15 +325,67 @@ public final class PlayerModel {
         showCues(at: to)
         seekCount += 1
         let mine = seekCount
-        player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        // Playing on through the seek: no waiting to minimise stalling once
+        // it lands (quickStart), so the picture moves as soon as AVPlayer
+        // has the first frames.
+        let playing = player.rate != 0
+        if playing {
+            player.automaticallyWaitsToMinimizeStalling = false
+            quickStart = to
+            armQuickStartGuard()
+        }
+        let (before, after) = Self.tolerance(landing)
+        player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: after) { [weak self] finished in
             MainActor.assumeIsolated {
                 // Only the latest seek clears the target: an earlier one
                 // that ends (cancelled by the next) must not put the old
                 // time back on the bar.
                 guard let self, self.seekCount == mine else { return }
                 self.seekTarget = nil
+                if finished, playing, !self.ended {
+                    // Where it landed (a keyframe a little before, perhaps):
+                    // the film counts as moving half a second past it.
+                    self.quickStart = self.player.currentTime().seconds
+                    self.player.playImmediately(atRate: self.speed)
+                }
                 self.remote.update(self)
             }
+        }
+    }
+
+    static func tolerance(_ landing: Landing) -> (CMTime, CMTime) {
+        let s = { (x: Double) in CMTime(seconds: x, preferredTimescale: 600) }
+        switch landing {
+        case .exact: return (.zero, .zero)
+        case .near: return (s(nearBefore), s(nearAfter))
+        case .after: return (.zero, s(nearAfter))
+        }
+    }
+
+    /// Whether second `t` is in what AVPlayer has loaded.
+    private func isLoaded(_ t: Double) -> Bool {
+        guard let ranges = player.currentItem?.loadedTimeRanges else { return false }
+        return ranges.contains { r in
+            let range = r.timeRangeValue
+            return t >= range.start.seconds && t <= range.end.seconds - 0.5
+        }
+    }
+
+    /// The normal waiting comes back: the film moves after a seek, or ten
+    /// seconds passed without (a stall then waits for the buffer as usual).
+    private func endQuickStart() {
+        quickStart = nil
+        quickStartGuard?.cancel()
+        quickStartGuard = nil
+        player.automaticallyWaitsToMinimizeStalling = true
+    }
+
+    private func armQuickStartGuard() {
+        quickStartGuard?.cancel()
+        quickStartGuard = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            self?.endQuickStart()
         }
     }
 
@@ -387,7 +475,7 @@ public final class PlayerModel {
         guard let w = watch, index != audio else { return }
         audio = index
         if w.isHLS {
-            restart(audio: index, burn: w.burntSubtitle)
+            restart(audio: index)
         } else if let item = player.currentItem {
             Task { await applyAudio(item) }
         }
@@ -413,27 +501,15 @@ public final class PlayerModel {
         remember(choice)
     }
 
-    /// Shows a subtitle: a text one is fetched and drawn here; a picture one
-    /// the stream can't carry is burnt in by the server.
+    /// Shows a subtitle: its file is fetched and its lines drawn here.
     private func useSubtitle(_ choice: SubChoice?) {
-        guard let w = watch else { return }
+        guard watch != nil else { return }
         subtitle = choice
         switch choice {
         case let .online(id): delay = online.first { $0.id == id }?.delayS ?? 0
         default: delay = UserDefaults.standard.double(forKey: delayKey)
         }
-        let track: WatchTrack? = { if case let .track(i) = choice { return w.subtitles.first { $0.index == i } }; return nil }()
-        if let track, track.url == nil {
-            clearLines()
-            if w.burntSubtitle != track.index { restart(audio: nil, burn: track.index) }
-        } else if w.burntSubtitle != nil {
-            // Leaving a burnt-in one: a clean stream first (a file track is
-            // read from the new stream, whose address it carries).
-            restart(audio: nil, burn: nil)
-            if case .track = choice { clearLines() } else { fetchLines(choice) }
-        } else {
-            fetchLines(choice)
-        }
+        fetchLines(choice)
         remote.update(self)
     }
 
@@ -603,8 +679,8 @@ public final class PlayerModel {
     // ------------------------------------------------------------ streams
 
     /// A fresh stream of the same play from the same second (another audio
-    /// track or burnt-in subtitle for HLS, or after a failure).
-    private func restart(audio: Int?, burn: Int?) {
+    /// track for HLS, or after a failure).
+    private func restart(audio: Int?) {
         guard let w = watch else { return }
         let at = position
         let wasPlaying = player.timeControlStatus != .paused
@@ -612,13 +688,13 @@ public final class PlayerModel {
         Task {
             do {
                 let fresh: WatchOut = try await api.post(base + "/watch", WatchIn(caps: caps, season: request.season, episode: request.episode,
-                                                                                  audio: w.isHLS ? (audio ?? self.audio) : nil, burnSubtitle: burn, replace: w.ticket))
+                                                                                  audio: w.isHLS ? (audio ?? self.audio) : nil, replace: w.ticket))
                 watch = fresh
                 online = fresh.onlineSubtitles
                 stopped = false
                 load(fresh, at: at, play: wasPlaying)
                 // A file track's address carries the ticket: read it from the new stream.
-                if case .track = subtitle, fresh.burntSubtitle == nil { fetchLines(subtitle) }
+                if case .track = subtitle { fetchLines(subtitle) }
             } catch let e as APIError where e.status == 403 {
                 fail(e.message)
             } catch {

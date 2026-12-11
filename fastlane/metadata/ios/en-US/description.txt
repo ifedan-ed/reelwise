@@ -1,0 +1,24 @@
+Reelwise: your films and shows, from your own server.
+
+Reelwise is the companion app for a Reelwise server you or a friend runs at home. Browse your own library, keep track of what you've watched, and decide what to watch next together. Your media, your server, your way.
+
+YOUR LIBRARY, BEAUTIFULLY ORGANISED
+• Browse the films and TV series on your server, with posters, plots, cast and ratings
+• Pick up where you left off with the next episode of every show you're watching
+• See what's new on the server and what everyone's been enjoying
+
+KEEP TRACK
+• Mark films and episodes as watched, rate them out of 10 and add a comment
+• Keep a watchlist, favourites and lists of your own
+• Your history follows you between your phone, your TV and the web
+
+FIND SOMETHING TO WATCH
+• Search by title, by actor or director, or describe the plot in your own words
+• Suggestions based on what you've watched
+• Ask the server's owner to add a film or show
+
+PLAY YOUR WAY
+• Play from your server in the app, or open titles in VLC, Infuse, Swiftfin or Streamyfin
+• Works alongside Jellyfin: what you watch there shows up in your history
+
+Reelwise does not include any films, TV shows or channels, and does not provide any content. It requires an account on a Reelwise server, which you or the person who invited you hosts.

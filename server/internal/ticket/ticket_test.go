@@ -214,7 +214,7 @@ func TestTicketCarriesTheQuality(t *testing.T) {
 	api := NewSigner(Keys{API: testMAC("k"), Media: MediaMAC("media secret"), SignLibraryWithMedia: true}, c.now)
 	media := NewSigner(Keys{Media: MediaMAC("media secret")}, c.now)
 	cl := libClaims()
-	cl.Plan = plan.Plan{Mode: plan.Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "480p"}.String()
+	cl.Plan = plan.Plan{Mode: plan.Transcode, Audio: 1, Channels: 2, Quality: "480p"}.String()
 	tk := api.Sign(cl)
 	got, err := media.Verify(tk)
 	if err != nil {
@@ -229,7 +229,7 @@ func TestTicketCarriesTheQuality(t *testing.T) {
 	}
 	// The same claims at another quality are another ticket; neither can
 	// be turned into the other without the key.
-	cl.Plan = plan.Plan{Mode: plan.Transcode, Audio: 1, Channels: 2, Burn: -1, Quality: "1080p"}.String()
+	cl.Plan = plan.Plan{Mode: plan.Transcode, Audio: 1, Channels: 2, Quality: "1080p"}.String()
 	other := api.Sign(cl)
 	payload := func(tk string) string { return strings.Split(strings.TrimPrefix(tk, mediaMark), ".")[0] }
 	sig := func(tk string) string { return strings.Split(strings.TrimPrefix(tk, mediaMark), ".")[1] }

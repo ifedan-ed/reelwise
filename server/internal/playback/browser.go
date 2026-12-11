@@ -38,11 +38,14 @@ import (
 func JellyfinDevice(u store.User) string { return "movienight-" + strconv.Itoa(int(u.ID)) }
 
 // BrowserCaps is what the browser says it decodes (jfplay.Caps for
-// Jellyfin's device profile, plan.Caps for a library file), and how many
-// audio channels its output has (0: not said).
+// Jellyfin's device profile, plan.Caps for a library file), how many
+// audio channels its output has (0: not said), and whether it draws
+// picture subtitles (PGS, VobSub) itself from a file it plays as it is
+// (mpv does); only then are such tracks offered (subpick.go).
 type BrowserCaps struct {
 	DirectContainers, DirectVideo, DirectAudio, HLSVideo, HLSAudio []string
 	AudioChannels                                                  int
+	PictureSubs                                                    bool
 }
 
 func (c BrowserCaps) jellyfin() jfplay.Caps {
@@ -56,10 +59,8 @@ type WatchRequest struct {
 	Caps            BrowserCaps
 	// Audio picks an audio track; nil keeps the file's default.
 	Audio *int
-	// Burn is an image subtitle to burn into the picture; nil burns none.
-	Burn *int
 	// Replace is the ticket of the play this one continues (another audio
-	// track, a burnt-in subtitle, another quality, an expired ticket): the
+	// track, another quality, an expired ticket): the
 	// same Movie Night play goes on and the old transcode is stopped.
 	Replace string
 	// Quality is a Quality menu preset's id (quality.Presets); "" plays
@@ -78,7 +79,7 @@ type Track struct {
 	Label    string
 	Language *string
 	Codec    string
-	Kind     string // subtitles only: text, ass or image (jfplay.SubtitleKind)
+	Kind     string // subtitles only: text or ass (jfplay.SubtitleKind; image tracks are not listed)
 	Default  bool
 	Forced   bool
 	HI       bool // subtitles: for the hard of hearing (SDH)
@@ -132,11 +133,10 @@ type Watch struct {
 	Search bool
 	// Subtitle is the file's subtitle to start with, SubtitleOnline the
 	// stored one (at most one is set; neither: none). On a new play it is
-	// PickSubtitle's choice (subpick.go); on a restart, the burnt-in one,
-	// as the player keeps its own choice.
+	// PickSubtitle's choice (subpick.go); on a restart none, as the
+	// player keeps its own choice.
 	Subtitle       *int
 	SubtitleOnline *int64
-	Burnt          *int
 	Chapters       []Mark
 	Segments       []Stretch
 	Next           *Next
@@ -250,15 +250,14 @@ func (s *Service) Watch(ctx context.Context, u store.User, media string, tmdbID 
 	if err != nil {
 		return Watch{}, err
 	}
-	req := jfplay.InfoRequest{UserID: uid, Caps: r.Caps.jellyfin(), AudioIndex: r.Audio, BurnSubtitle: r.Burn, NoDirect: r.Burn != nil,
-		Quality: q}
+	req := jfplay.InfoRequest{UserID: uid, Caps: r.Caps.jellyfin(), AudioIndex: r.Audio, Quality: q}
 	info, err := s.jf.PlaybackInfo(ctx, auth, itemID, req)
 	if err != nil {
 		return Watch{}, jellyfinDown(err)
 	}
 	src := info.Source
-	if err := checkTracks(src, r.Audio, r.Burn); err != nil {
-		return Watch{}, err
+	if r.Audio != nil && !hasStream(src, "Audio", *r.Audio) {
+		return Watch{}, apierr.New(http.StatusUnprocessableEntity, "The file has no such audio track")
 	}
 	// A preset remembered on this device may be larger than this file:
 	// then the file plays as it would at Original (its audio copied, its
@@ -279,21 +278,16 @@ func (s *Service) Watch(ctx context.Context, u store.User, media string, tmdbID 
 		}
 		src = info.Source
 	}
-	// The subtitle to start with, on a new play: a picture subtitle is
-	// burnt in from the first second, so it asks Jellyfin once more for
-	// that stream here rather than the player restarting it.
+	// The subtitle to start with, on a new play. It never changes the
+	// stream: the player draws it (a picture one only from the file
+	// itself, by a player that says it can).
+	direct := src.SupportsDirectPlay && !req.NoDirect
+	pictures := direct && r.Caps.PictureSubs
 	var start startSub
-	if prev == nil && r.Burn == nil {
-		if start, err = s.startSubtitle(ctx, u, media, tmdbID, item.Season, item.Episode, src.ID, jellyfinCandidates(src),
+	if prev == nil {
+		if start, err = s.startSubtitle(ctx, u, media, tmdbID, item.Season, item.Episode, src.ID, jellyfinCandidates(src, pictures),
 			streamLanguage(src, req.AudioIndex)); err != nil {
 			return Watch{}, err
-		}
-		if start.burn != nil {
-			req.BurnSubtitle, req.NoDirect = start.burn, true
-			if info, err = s.jf.PlaybackInfo(ctx, auth, itemID, req); err != nil {
-				return Watch{}, jellyfinDown(err)
-			}
-			src = info.Source
 		}
 	}
 	if prev != nil && prev.PlaySession != "" {
@@ -371,7 +365,7 @@ func (s *Service) Watch(ctx context.Context, u store.User, media string, tmdbID 
 	out.Ticket = s.tickets.Sign(ticket.Claims{Member: u.ID, Item: itemID, Source: src.ID, PlaySession: info.PlaySessionID,
 		Device: auth.Device, Play: out.Play, Runtime: jfplay.Seconds(runtime), Credits: credits})
 	switch {
-	case src.SupportsDirectPlay && !req.NoDirect:
+	case direct:
 		out.Mode, out.URL = "direct", stream.FileURL(stream.Prefix, out.Ticket, src.Container)
 	case src.TranscodingURL != "":
 		u, err := stream.HLSURL(out.Ticket, src.TranscodingURL, itemID)
@@ -384,7 +378,7 @@ func (s *Service) Watch(ctx context.Context, u store.User, media string, tmdbID 
 		return Watch{}, errNotPlayable
 	}
 
-	out.Audio, out.Subs = tracks(src, out.Ticket)
+	out.Audio, out.Subs = tracks(src, out.Ticket, pictures)
 	a := defaultAudio(src)
 	if r.Audio != nil {
 		a = *r.Audio
@@ -392,7 +386,7 @@ func (s *Service) Watch(ctx context.Context, u store.User, media string, tmdbID 
 	if a >= 0 {
 		out.AudioIdx = &a
 	}
-	if err := s.finishSubtitles(ctx, u, &out, r.Burn, start, src.ID); err != nil {
+	if err := s.finishSubtitles(ctx, u, &out, start, src.ID); err != nil {
 		return Watch{}, err
 	}
 	for _, at := range src.MediaAttachments {
@@ -418,27 +412,6 @@ func jellyfinSource(src jfplay.Source) quality.Source {
 		}
 	}
 	return out
-}
-
-// checkTracks refuses an audio track the file does not have, and a burn-in
-// of anything but an image subtitle (text is shown by the player, never
-// burnt in).
-func checkTracks(src jfplay.Source, audio, burn *int) error {
-	if audio != nil && !hasStream(src, "Audio", *audio) {
-		return apierr.New(http.StatusUnprocessableEntity, "The file has no such audio track")
-	}
-	if burn == nil {
-		return nil
-	}
-	for _, st := range src.MediaStreams {
-		if st.Type == "Subtitle" && st.Index == *burn {
-			if jfplay.SubtitleKind(st.Codec, st.IsTextSubtitleStream) != "image" {
-				return apierr.New(http.StatusUnprocessableEntity, "Only picture subtitles are burnt in")
-			}
-			return nil
-		}
-	}
-	return apierr.New(http.StatusUnprocessableEntity, "The file has no such subtitle track")
 }
 
 func hasStream(src jfplay.Source, kind string, index int) bool {
@@ -485,7 +458,7 @@ func label(st jfplay.MediaStream, n int) string {
 
 // tracks lists the audio and subtitle tracks, each text or ASS subtitle
 // with the proxy address the player reads it from.
-func tracks(src jfplay.Source, tk string) (audio, subs []Track) {
+func tracks(src jfplay.Source, tk string, pictures bool) (audio, subs []Track) {
 	audio, subs = []Track{}, []Track{}
 	defSub := -1
 	if src.DefaultSubtitleStreamIndex != nil {
@@ -502,6 +475,12 @@ func tracks(src jfplay.Source, tk string) (audio, subs []Track) {
 			audio = append(audio, Track{Index: st.Index, Label: label(st, len(audio)+1), Language: lang, Codec: st.Codec,
 				Default: st.Index == defAudio, Channels: st.Channels})
 		case "Subtitle":
+			if jfplay.SubtitleKind(st.Codec, st.IsTextSubtitleStream) == "image" && !pictures {
+				// A picture subtitle (PGS, VobSub) is never burnt in: it is
+				// offered only to a player that draws it from the file
+				// itself (pictures). A text one can be found online instead.
+				continue
+			}
 			forced, hi := jellyfinFlags(st)
 			t := Track{Index: st.Index, Label: jellyfinSubLabel(st, forced, hi, len(subs)+1), Language: lang, Codec: st.Codec,
 				Kind: jfplay.SubtitleKind(st.Codec, st.IsTextSubtitleStream), Default: st.Index == defSub,
@@ -556,15 +535,15 @@ func jellyfinSubLabel(st jfplay.MediaStream, forced, hi bool, n int) string {
 
 // jellyfinCandidates are a Jellyfin source's subtitles as the choice sees
 // them.
-func jellyfinCandidates(src jfplay.Source) []SubCandidate {
+func jellyfinCandidates(src jfplay.Source, pictures bool) []SubCandidate {
 	var out []SubCandidate
 	for _, st := range src.MediaStreams {
-		if st.Type != "Subtitle" {
-			continue
+		picture := jfplay.SubtitleKind(st.Codec, st.IsTextSubtitleStream) == "image"
+		if st.Type != "Subtitle" || (picture && !pictures) {
+			continue // as tracks lists them
 		}
 		forced, hi := jellyfinFlags(st)
-		out = append(out, SubCandidate{Key: trackKey(st.Index), Language: st.Language, Forced: forced, HI: hi,
-			Picture: jfplay.SubtitleKind(st.Codec, st.IsTextSubtitleStream) == "image"})
+		out = append(out, SubCandidate{Key: trackKey(st.Index), Language: st.Language, Forced: forced, HI: hi, Picture: picture})
 	}
 	return out
 }
@@ -585,12 +564,10 @@ func streamLanguage(src jfplay.Source, audio *int) string {
 }
 
 // startSub is the subtitle a new play starts with: a file track or a
-// stored online one (key), the stored tracks it was chosen among, and the
-// picture subtitle to burn in when that is the one.
+// stored online one (key), and the stored tracks it was chosen among.
 type startSub struct {
 	key    string
 	online []subtitles.Track
-	burn   *int
 }
 
 // startSubtitle chooses a new play's subtitle (subpick.go) among the
@@ -607,16 +584,8 @@ func (s *Service) startSubtitle(ctx context.Context, u store.User, media string,
 	for _, t := range online {
 		cands = append(cands, SubCandidate{Key: onlineKey(t.ID), Language: t.Language, HI: t.HearingImpaired, Online: true})
 	}
-	if out.key, err = s.chooseSubtitle(ctx, u, media, tmdbID, file, cands, audio); err != nil {
-		return out, err
-	}
-	for _, c := range cands {
-		if c.Key == out.key && c.Picture {
-			n, _ := keyIndex(c.Key)
-			out.burn = &n
-		}
-	}
-	return out, nil
+	out.key, err = s.chooseSubtitle(ctx, u, media, tmdbID, file, cands, audio)
+	return out, err
 }
 
 // onlineTracks are the subtitles found online for a file.
@@ -636,17 +605,11 @@ func onlineKey(id int64) string { return "o" + strconv.FormatInt(id, 10) }
 
 // finishSubtitles fills a Watch answer's subtitles: the stored online
 // tracks, whether Search online works, and the one to start with (the
-// burnt-in one on a restart; start's choice on a new play).
-func (s *Service) finishSubtitles(ctx context.Context, u store.User, out *Watch, burn *int, start startSub, file string) error {
+// start's choice on a new play; none on a restart).
+func (s *Service) finishSubtitles(ctx context.Context, u store.User, out *Watch, start startSub, file string) error {
 	out.Search = s.online != nil && s.online.Enabled()
 	out.Online = start.online
-	if burn != nil || start.burn != nil {
-		b := burn
-		if b == nil {
-			b = start.burn
-		}
-		out.Burnt, out.Subtitle = b, b
-	} else if n, ok := keyIndex(start.key); ok {
+	if n, ok := keyIndex(start.key); ok {
 		out.Subtitle = &n
 	} else if strings.HasPrefix(start.key, "o") {
 		id, err := strconv.ParseInt(start.key[1:], 10, 64)

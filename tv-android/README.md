@@ -235,7 +235,7 @@ well above the phone's:
 | | Version codes |
 |---|---|
 | Phone (Expo app) | 1, 2, 3, ... (8 on production; 7 was the Expo TV bundle; 9 is the first fastlane APK) |
-| This app | 1001 and up (1008 is the first fastlane APK; 2.2.4 is 1018 as the APK at `/tv`, 1019 on `tv:production`): `--tv-version-code` of the release script, above every TV build |
+| This app | 1001 and up (1008 is the first fastlane APK; 2.2.4 is 1018 as the APK at `/tv`; 2.2.5 is 1020 on `tv:production`): `--tv-version-code` of the release script, above every TV build |
 
 `--tv-play-track tv:internal` (or `tv:production`) puts the bundle on that
 track; `--play-status draft` leaves it for Play Console, `completed`

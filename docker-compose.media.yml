@@ -34,6 +34,7 @@ services:
       MEDIA_SECRET: ${MEDIA_SECRET:?set MEDIA_SECRET in .env (openssl rand -base64 32)}
       MEDIA_LIBRARIES: /media
       MEDIA_CACHE_DIR: /cache
+      MEDIA_CACHE_MAX_GB: ${MEDIA_CACHE_MAX_GB:-20}
       MEDIA_MAX_TRANSCODES: ${MEDIA_MAX_TRANSCODES:-2}
       MEDIA_HWACCEL: ${MEDIA_HWACCEL:-none}
     volumes:

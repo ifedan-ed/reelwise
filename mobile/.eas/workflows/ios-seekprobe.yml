@@ -1,0 +1,49 @@
+# Timed seeks of the native iPhone app on an iPhone simulator: the flow
+# .maestro/ios/seekprobe.yaml plays three library films and seeks each to
+# the middle, near the end and back, on an ios-native-sim build made
+# earlier, against the live server. A measurement, not a test: the
+# SEEKPROBE lines in the Maestro log (the job's artifacts) are the result.
+#   T=$(mktemp); TEST_USER=seekprobe COMPOSE_DIR=<live checkout> scripts/test-session.sh > "$T"
+#   scripts/e2e.sh "$T" .eas/workflows/ios-seekprobe.yml -F build_id=<id> -F flow=seekprobe
+#   TEST_USER=seekprobe COMPOSE_DIR=<live checkout> scripts/test-session.sh --end; rm "$T"
+name: ios-seekprobe
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        type: string
+        required: true
+        description: An ios-native-sim build
+      flow:
+        type: string
+        required: true
+        description: The flow's name in .maestro/ios (walk, profiles)
+      appearance:
+        type: string
+        required: false
+        default: light
+        description: light or dark
+      device:
+        type: string
+        required: false
+        default: iPhone 16 Pro
+        description: The simulator
+
+jobs:
+  iphone:
+    name: iPhone walkthrough (${{ inputs.appearance }})
+    type: maestro
+    environment: development
+    params:
+      build_id: ${{ inputs.build_id }}
+      flow_path: ['.maestro/ios/${{ inputs.flow }}.yaml']
+      device_identifier: ${{ inputs.device }}
+    hooks:
+      before_maestro_tests:
+        - run: xcrun simctl ui booted appearance ${{ inputs.appearance }} || true
+      after_maestro_tests:
+        - run: |
+            mkdir -p ~/.maestro/tests/shots
+            cp -f *.png .maestro/ios/*.png ~/.maestro/tests/shots/ 2>/dev/null || true
+            xcrun simctl spawn booted log show --last 15m --predicate 'process == "MovieNight"' --style compact > ~/.maestro/tests/shots/app-log.txt 2>/dev/null || true

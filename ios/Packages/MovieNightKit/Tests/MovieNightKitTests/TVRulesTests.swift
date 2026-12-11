@@ -62,14 +62,14 @@ final class TVRulesTests: XCTestCase {
         {"ticket":"t","mode":"hls","url":"/s","title":"A",
          "subtitles":[{"index":3,"label":"English - Default - SUBRIP","language":"eng","url":"/sub/3"},
                       {"index":4,"label":"English SDH","language":"eng","hearing_impaired":true,"url":"/sub/4"},
-                      {"index":5,"label":"PGS","language":"fre"}]}
+                      {"index":5,"label":"French","language":"fre","external":true,"url":"/sub/5"}]}
         """#)
         let online = try API.decoder.decode([OnlineSubtitle].self, from: Data(#"[{"id":12,"label":"English · OpenSubtitles","language":"en","url":"/o/12","source":"opensubtitles"}]"#.utf8))
         let list = PlayerChoices.subtitles(w, online: online, current: .online(12))
         XCTAssertEqual(list.map(\.id), ["off", "t3", "t4", "t5", "o12"])
         XCTAssertEqual(list.map(\.label), ["Off", "English", "English", "French", "English"])
         XCTAssertEqual(list[2].detail, "HI")
-        XCTAssertEqual(list[3].detail, "Burnt in")
+        XCTAssertEqual(list[3].detail, "File")
         XCTAssertEqual(list[4].detail, "OpenSubtitles")
         XCTAssertEqual(list.filter(\.selected).map(\.id), ["o12"])
         XCTAssertEqual(PlayerChoices.subtitles(w, online: [], current: nil).filter(\.selected).map(\.id), ["off"])
