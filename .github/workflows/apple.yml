@@ -13,6 +13,11 @@
 #           scripts/tv-walk.sh (not in this public copy) sets them,
 #           starts the run and removes them again. The screenshots show that
 #           server's catalogue, so they leave the runner only sealed.
+#   seekprobe
+#           timed seeks of the iPhone app on a simulator against a real
+#           server (Maestro, mobile/.maestro/ios/seekprobe.yaml), only while
+#           MN_PROBE_RECIPIENT, MN_PROBE_SERVER and MN_PROBE_TOKEN are set
+#           (the maintainer's scripts/seek-probe.sh); results sealed.
 name: Apple apps
 
 on:
@@ -129,3 +134,57 @@ jobs:
         run: |
           cat out/walk/result.txt
           grep -q '^exit=0$' out/walk/result.txt
+
+  seekprobe:
+    if: vars.MN_PROBE_RECIPIENT != ''
+    timeout-minutes: 90
+    runs-on: macos-26
+    steps:
+      - name: Keep the server's name out of the log
+        env:
+          MN_PROBE_SERVER: ${{ secrets.MN_PROBE_SERVER }}
+        run: |
+          host="${MN_PROBE_SERVER#https://}"
+          echo "::add-mask::$host"
+      - uses: actions/checkout@v4
+      - run: mkdir -p out/probe
+      - name: The app for the simulator
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$XCODE"
+          cd ios
+          scripts/xcodegen.sh
+          xcodebuild build -project MovieNight.xcodeproj -scheme MovieNight -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -50; exit 1; }
+          dest=$(scripts/simulator.sh)
+          echo "DEST=$dest" >> "$GITHUB_ENV"
+          xcrun simctl boot "$dest" || true
+          xcrun simctl bootstatus "$dest" -b
+          xcrun simctl install "$dest" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/MovieNight.app"
+      - name: Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.13.0 bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: The seeks
+        env:
+          MN_PROBE_SERVER: ${{ secrets.MN_PROBE_SERVER }}
+          MN_PROBE_TOKEN: ${{ secrets.MN_PROBE_TOKEN }}
+        run: |
+          set -uo pipefail
+          q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$MN_PROBE_SERVER")
+          code=0
+          maestro --device "$DEST" test mobile/.maestro/ios/seekprobe.yaml \
+            -e MAESTRO_E2E_ACCESS="$MN_PROBE_TOKEN" -e MN_SERVER_Q="$q" \
+            --debug-output out/probe/debug > out/probe/maestro.txt 2>&1 || code=$?
+          grep -rhoa "SEEKPROBE [^\"]*" out/probe/debug | sort -u > out/probe/seekprobe.txt || true
+          echo "exit=$code lines=$(wc -l < out/probe/seekprobe.txt)" > out/probe/result.txt
+          exit 0
+      - if: always()
+        uses: ifedan-ed/app-release/actions/seal@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f
+        with:
+          path: out/probe
+          name: movienight-seekprobe
+          recipient: ${{ vars.MN_PROBE_RECIPIENT }}
+      - name: The probe's result
+        run: cat out/probe/result.txt
