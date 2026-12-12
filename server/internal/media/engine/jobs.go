@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,6 +85,14 @@ type job struct {
 	made    int // the highest segment known to be complete in this run
 	touched time.Time
 	ended   bool // stopped; a request that still holds it starts nothing
+	// gaps are a remux's segments that no run can make: the keyframe list
+	// puts a keyframe where the file has none, so no piece starts there
+	// and the picture of that stretch is in the segment before
+	// (gatherLocked). Found once, every run cuts the file the same way, so
+	// a request for one is answered as not found at once instead of
+	// restarting ffmpeg, which could not make it either.
+	gaps map[int]bool
+	log  *slog.Logger // the engine's (nil in tests that make a job by hand)
 }
 
 // run is one ffmpeg process of a job.
@@ -171,7 +180,8 @@ func (e *Engine) jobFor(ctx context.Context, r Request) (*job, error) {
 		sum := sha256.Sum256([]byte(key))
 		e.jobSeq++
 		j = &job{key: key, play: r.Play, file: r.File, plan: r.Plan, probe: p, starts: starts, firstKey: firstKey,
-			dir: filepath.Join(e.cfg.CacheDir, jobsDir, hex.EncodeToString(sum[:12])+"-"+strconv.FormatUint(e.jobSeq, 10)), made: -1, last: -1}
+			dir: filepath.Join(e.cfg.CacheDir, jobsDir, hex.EncodeToString(sum[:12])+"-"+strconv.FormatUint(e.jobSeq, 10)), made: -1, last: -1,
+			log: e.log}
 		e.jobs[key] = j
 	}
 	e.mu.Unlock()
@@ -216,9 +226,9 @@ func (e *Engine) Init(ctx context.Context, r Request) (string, error) {
 		resume(rn) // the player is here: a paused run goes on
 		j.mu.Unlock()
 		first := filepath.Join(j.dir, strconv.Itoa(rn.start)+".m4s")
-		_, err := e.wait(ctx, j, rn, first)
+		_, err := e.wait(ctx, j, rn, first, -1)
 		if err == nil {
-			return e.wait(ctx, j, rn, path)
+			return e.wait(ctx, j, rn, path, -1)
 		}
 		j.mu.Lock()
 		replaced := j.run != rn
@@ -271,6 +281,10 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 		return "", ErrNotFound
 	}
 	j.last = n
+	if j.gaps[n] {
+		j.mu.Unlock()
+		return "", ErrNotFound
+	}
 	path := filepath.Join(j.dir, strconv.Itoa(n)+".m4s")
 	// A segment on disk is served whichever run made it: every run cuts
 	// the film at the same places (keyframes.go), so it is the same film
@@ -296,11 +310,13 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 		resume(rn)
 	}
 	j.mu.Unlock()
-	return e.wait(ctx, j, rn, path)
+	return e.wait(ctx, j, rn, path, n)
 }
 
-// wait waits for path to appear while rn runs.
-func (e *Engine) wait(ctx context.Context, j *job, rn *run, path string) (string, error) {
+// wait waits for path to appear while rn runs. path is segment n's, or
+// with n < 0 another file (the init segment); a segment found meanwhile to
+// be a gap (job.gaps) is not found at once.
+func (e *Engine) wait(ctx context.Context, j *job, rn *run, path string, n int) (string, error) {
 	deadline := time.NewTimer(segmentWait)
 	defer deadline.Stop()
 	tick := time.NewTicker(pollEvery)
@@ -341,7 +357,11 @@ func (e *Engine) wait(ctx context.Context, j *job, rn *run, path string) (string
 			if j.run == rn {
 				j.gatherLocked()
 			}
+			gap := n >= 0 && j.gaps[n]
 			j.mu.Unlock()
+			if gap {
+				return "", ErrNotFound
+			}
 		}
 	}
 }
@@ -531,7 +551,8 @@ func (j *job) gatherLocked() {
 			// The piece begins a later segment: the one gathered is done.
 			if !j.finishLocked() {
 				// No piece of its own (the keyframe list and the file
-				// disagree): it can't be made by this run.
+				// disagree): no run can make it (job.gaps).
+				j.gapLocked(rn.gathering)
 				rn.gathering++
 			}
 		}
@@ -540,6 +561,22 @@ func (j *job) gatherLocked() {
 	if closed(rn.done) && rn.err == nil && !rn.killing.Load() && len(rn.pieces) > 0 {
 		// ffmpeg reached the end: what is left is the last segment.
 		j.finishLocked()
+	}
+}
+
+// gapLocked notes segment n as one no run can make (job.gaps), once.
+// j.mu is held.
+func (j *job) gapLocked(n int) {
+	if j.gaps[n] {
+		return
+	}
+	if j.gaps == nil {
+		j.gaps = map[int]bool{}
+	}
+	j.gaps[n] = true
+	if j.log != nil {
+		j.log.Warn("media: the keyframe list puts a segment where the file has no keyframe; it is answered as not found",
+			"play", j.play, "segment", n)
 	}
 }
 

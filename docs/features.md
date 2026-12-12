@@ -62,6 +62,8 @@ What people find on the website. The iPhone, Android and TV apps show most of th
 - Skip intro, recap, credits and preview where the file or Jellyfin marks them; Resume or Start over; the next episode.
 - Keyboard shortcuts, and a double tap on either side of a phone screen to jump 10 seconds.
 - Subtitles chosen for you: in Profile → Subtitles, your language and when they show (Off, Forced and foreign audio, or Always). A subtitle you pick for a title is used next time on any device, and for a show it carries to the next episode.
+- Text subtitles only (the file's own, the files beside it, ones found online). Picture subtitles (PGS, VobSub) are never burnt into the video, so a subtitle never turns a play or a seek into a conversion; the Android app, whose player draws them itself, still lists them for a file it plays as it is.
+- Quick seeks: a seek starts the copy or conversion at the segment it lands in, a copied film's run starts 12 seconds early so a jump back of 10 seconds is already made, and the iPhone and Apple TV apps land on the nearest keyframe and play again as soon as the picture is there.
 
 ## Emails
 

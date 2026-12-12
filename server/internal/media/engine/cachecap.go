@@ -18,7 +18,8 @@ import (
 //
 //  1. segments more than keepBehind behind the last one each play asked
 //     for (a jump back that far makes them again);
-//  2. extracted subtitles and fonts, least recently used first;
+//  2. extracted subtitles and fonts, least recently used first, never
+//     those an extraction is writing at that moment (Engine.hold);
 //  3. whole plays, the longest untouched first; the play asked of last is
 //     never ended this way.
 //
@@ -69,10 +70,8 @@ func (e *Engine) keepUnderCap() {
 		if used <= e.cfg.CacheMax {
 			return
 		}
-		size := dirSize(o.path)
-		if os.RemoveAll(o.path) == nil {
-			used -= size
-		}
+		// One an extraction is writing now is left (removeCached)
+		used -= e.removeCached(o.path)
 	}
 	// 3. Whole plays, the longest untouched first, never the latest.
 	jobs := e.jobsByTouch()

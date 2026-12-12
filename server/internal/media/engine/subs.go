@@ -68,6 +68,9 @@ func (e *Engine) Subtitle(ctx context.Context, file string, index int, format st
 		touch(dir)
 		return want, nil
 	}
+	// Held from here until the file is found: the cache cap and the sweep
+	// leave the folder and its temporary one alone meanwhile
+	defer e.hold(dir)()
 	_, err, _ = e.extract.Do("subs:"+key, func() (any, error) {
 		if exists(want) {
 			return nil, nil
@@ -238,6 +241,7 @@ func (e *Engine) Attachment(ctx context.Context, file string, index int) (string
 		touch(dir)
 		return out, mime, nil
 	}
+	defer e.hold(dir)() // as Subtitle's
 	_, err, _ = e.extract.Do("font:"+key+":"+strconv.Itoa(index), func() (any, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err

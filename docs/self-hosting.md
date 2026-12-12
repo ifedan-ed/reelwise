@@ -142,7 +142,13 @@ A TMDB, IMDb or TVDB id in a folder or file name (`[tmdbid-949]`, `{imdb-tt01132
 
 Every film or episode plays in the browser with Play here, in the cheapest way the browser allows: the file as it is, the picture copied into HLS when only the container doesn't suit (an MKV, cheap), or converted to H.264 when the browser can't decode the picture (HEVC in Chrome, for example). `MEDIA_MAX_TRANSCODES` caps how many films convert at once (2).
 
-A copy or a conversion starts at once: the media service starts ffmpeg as soon as Play is pressed, while the player is still loading, and cuts the film into two-second segments, so the player waits only for the first two seconds to be made. A seek starts the same way from the segment it lands in. On a CPU without a GPU, a 1080p conversion usually starts in one to three seconds; a copy in about one. Picture subtitles (PGS, VobSub) are not offered and never drawn into the picture; the players show text subtitles.
+A copy or a conversion starts at once: the media service starts ffmpeg as soon as Play is pressed, while the player is still loading, and cuts the film into two-second segments, so the player waits only for the first two seconds to be made. A seek starts the same way from the segment it lands in; a copy's new run starts 12 seconds before it, so a jump back of 10 seconds right after is already made. On a CPU without a GPU, a 1080p conversion usually starts in one to three seconds; a copy in about one. A copy runs at most two minutes ahead of the player and a conversion ten, and the segments of a stretch the person seeked away from are deleted.
+
+The iPhone and Apple TV apps get every film as HLS, MP4 files too (copied, never converted for that): Apple's player seeks slowly in a large MP4 played as a file, about 10 seconds a seek, against 2.5 to 3 seconds in the media service's HLS. The website and the Android apps play an MP4 as it is.
+
+Picture subtitles (PGS, VobSub) are never drawn into the picture: the players show text subtitles (the file's, the files beside it, ones found online), and only the Android app, whose player draws picture subtitles itself, lists them for a file it plays as it is.
+
+The media service keeps its segments, the subtitles and fonts it takes out of files and each file's keyframe list in its cache (`MEDIA_CACHE_DIR`, `/cache` in the container). `MEDIA_CACHE_MAX_GB` caps it (20 by default): over it, segments far behind each player go first, then the least recently used subtitles, then whole idle plays. With `docker-compose.media-host.yml`, `MEDIA_CACHE_FOLDER` puts the cache in a folder on the host instead of Docker's volume, for example on the big disk with the films rather than a small system disk; the folder must be writable by uid 1000.
 
 The player's Quality choice (1080p at 8 Mbps, 720p at 4 Mbps, 480p at 1.5 Mbps) converts the film to that size and bitrate as it plays, to save data on a phone. Each such play is a conversion and counts towards `MEDIA_MAX_TRANSCODES`. When none is free, a change of quality is refused with a message and the film plays on as it was; a play started with a lower quality kept on that device plays at the file's own quality and says so.
 
@@ -163,6 +169,13 @@ Use the same version as the Reelwise machine. Next to the compose file, write a 
 MEDIA_SECRET=...           # the same as on the Reelwise machine
 MEDIA_FOLDER=/srv/media    # the folder with the films and shows
 MEDIA_BIND=100.64.0.7      # this machine's private address, such as its Tailscale one
+```
+
+and, to keep the cache on another disk, two more (see above):
+
+```sh
+MEDIA_CACHE_FOLDER=/srv/cache/reelwise-media   # owned by uid 1000
+MEDIA_CACHE_MAX_GB=20
 ```
 
 Then start it with `docker compose -f docker-compose.media-host.yml up -d`. It listens on port 8100 of that address only.

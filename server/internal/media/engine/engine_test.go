@@ -813,3 +813,74 @@ func TestPreparedRunFarIntoTheFilmIsNotPaused(t *testing.T) {
 		t.Fatalf("init: %v", err)
 	}
 }
+
+// A segment the keyframe list places where the file has no keyframe gets
+// no piece of its own (its picture is in the segment before): it is
+// answered as not found at once, and never starts ffmpeg again. Before
+// 2026-12-12 every request for it restarted ffmpeg there, which could not
+// make it either.
+func TestSegmentWithoutAPieceIsNotRemade(t *testing.T) {
+	e := newEngine(t, 1)
+	file := filepath.Join(t.TempDir(), "film.mkv")
+	mediatest.H264MKV(t, file) // a keyframe every two seconds
+	ctx := context.Background()
+	p, err := e.Probe(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.keyframes.get(ctx, file, p); err != nil {
+		t.Fatal(err)
+	}
+	// The list says 7 s where the file's keyframe is at 6 s: segment 3
+	// starts at 7 s, and no piece starts there
+	e.keyframes.mu.Lock()
+	kf := e.keyframes.m[file].Keyframes
+	moved := false
+	for i, k := range kf {
+		if k > 5.99 && k < 6.01 { // the file's own timestamps
+			kf[i], moved = k+1, true
+		}
+	}
+	e.keyframes.mu.Unlock()
+	if !moved {
+		t.Fatalf("no keyframe at 6 s: %v", kf)
+	}
+	r := Request{File: file, Plan: plan.Plan{Mode: plan.Remux, Audio: 1, AudioCopy: true}, Play: "gap"}
+	if _, err := e.Segment(ctx, r, 0); err != nil {
+		t.Fatal(err)
+	}
+	last := Segments(20) - 1
+	if _, err := e.Segment(ctx, r, last); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	j := e.jobs[jobKey(r.Play, r.Plan)]
+	e.mu.Unlock()
+	j.mu.Lock()
+	rn, start := j.run, j.starts[3]
+	j.mu.Unlock()
+	if start < 6.9 || start > 7.1 { // on the segments' clock (StartTime taken off)
+		t.Fatalf("segment 3 starts at %v, want 7", start)
+	}
+	for range 3 {
+		ask, cancel := context.WithTimeout(ctx, 10*time.Second)
+		t0 := time.Now()
+		_, err := e.Segment(ask, r, 3)
+		cancel()
+		if !errors.Is(err, ErrNotFound) || time.Since(t0) > 2*time.Second {
+			t.Fatalf("segment 3: %v after %v, want not found at once", err, time.Since(t0))
+		}
+	}
+	j.mu.Lock()
+	again := j.run != rn
+	j.mu.Unlock()
+	if again {
+		t.Fatal("asking for the segment without a piece started ffmpeg again")
+	}
+	// The segments around it are there, and the one before holds its time
+	for _, n := range []int{2, 4} {
+		if _, err := e.Segment(ctx, r, n); err != nil {
+			t.Fatalf("segment %d: %v", n, err)
+		}
+	}
+}

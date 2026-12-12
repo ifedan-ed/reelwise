@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,6 +69,12 @@ type Engine struct {
 	jobSeq     uint64 // numbers the jobs' folders (jobFor)
 
 	extract singleflight.Group // subtitle and font extraction, one per file
+	// inUse counts the extractions writing into each cache folder now
+	// (subtitles/<key>, fonts/<key>), so the cap and the sweep leave them
+	// alone (removeCached). cacheMu guards it and is held across every such
+	// removal, so a removal and the start of an extraction never interleave.
+	cacheMu sync.Mutex
+	inUse   map[string]int
 	stop    chan struct{}
 	wg      sync.WaitGroup
 }
@@ -191,10 +198,48 @@ func (e *Engine) sweepCache() {
 		for _, en := range entries {
 			info, err := en.Info()
 			if err == nil && info.ModTime().Before(cut) {
-				_ = os.RemoveAll(filepath.Join(root, en.Name()))
+				e.removeCached(filepath.Join(root, en.Name()))
 			}
 		}
 	}
+}
+
+// hold marks the cache folder dir as being written by an extraction until
+// the returned func is called: removeCached leaves it, and its temporary
+// folders beside it (dir.tmp-*), alone meanwhile.
+func (e *Engine) hold(dir string) (release func()) {
+	e.cacheMu.Lock()
+	if e.inUse == nil {
+		e.inUse = map[string]int{}
+	}
+	e.inUse[dir]++
+	e.cacheMu.Unlock()
+	return func() {
+		e.cacheMu.Lock()
+		if e.inUse[dir]--; e.inUse[dir] <= 0 {
+			delete(e.inUse, dir)
+		}
+		e.cacheMu.Unlock()
+	}
+}
+
+// removeCached removes a cache folder or file (an extraction's folder, or
+// one of its temporary folders, dir.tmp-*) unless an extraction holds it,
+// and says how many bytes went. The check and the removal are one step
+// under cacheMu, so an extraction that starts holds its folder either
+// before (it is left) or after (it writes into a fresh one).
+func (e *Engine) removeCached(path string) int64 {
+	e.cacheMu.Lock()
+	defer e.cacheMu.Unlock()
+	name, _, _ := strings.Cut(filepath.Base(path), ".tmp-")
+	if e.inUse[filepath.Join(filepath.Dir(path), name)] > 0 {
+		return 0
+	}
+	size := dirSize(path)
+	if os.RemoveAll(path) != nil {
+		return 0
+	}
+	return size
 }
 
 func clearDir(dir string) error {

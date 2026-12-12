@@ -23,7 +23,7 @@ The iPhone and Android phone apps report the device's time zone to your server w
 - Rate from 1 to 10 with a comment; mark watched just now, yesterday or on a date you pick, watched again, or remove a past watch; tick, heart and rate single episodes.
 - Watchlist, Favorites and lists: your own and everyone's, starred lists, smart lists, sorting, Copy to my lists, a list on Home, and a new list straight from Add to a list.
 - Requests for a film, a season or single episodes, followed to Available; Asked by a kid, answered with Request it or Say no.
-- The player: exact seeks, double tap to jump 10 seconds, audio and subtitle tracks, subtitle delay, Download subtitles (machine-translated ones on request), speed, chapters, Skip intro, recap and credits, picture in picture, AirPlay, lock-screen controls, and Up next at the end of an episode.
+- The player: quick seeks to the nearest keyframe (a 10-second skip is exact when that part is loaded), every film as HLS, double tap to jump 10 seconds, audio and subtitle tracks, subtitle delay, Download subtitles (machine-translated ones on request), speed, chapters, Skip intro, recap and credits, picture in picture, AirPlay, lock-screen controls, and Up next at the end of an episode.
 - Profile: subtitle language and when subtitles show, the weekly, monthly and yearly emails, time zone, Jellyfin, signed-in devices, and Sign in a TV (type the TV's code or scan its QR code).
 - Notifications, sent by your server straight to Apple: a request ready to watch, a new episode of a show you watch, a kid asking for a title (answered from the notification with Request it or Say no), and a TV asking to sign in (signed in from the notification). Each kind can be switched off per profile in Profile → Notifications.
 - Offline: answers are kept for a week, and changes wait on the phone until your server has them.
@@ -90,7 +90,7 @@ into it.
 - Search with its own on-screen keyboard. The D-pad moves between the keys and the results as you type, and Back works without pressing search.
 - Describe a film into the remote's microphone and, with an AI endpoint set up, a "Best guess" row names it once the normal results are on screen.
 - Back returns where you were: each row keeps its place, and the player resumes at the same second, even after Android has closed the app.
-- Title pages with seasons and episodes, Start over, and More like this.
+- Title pages with seasons and episodes, Start over, and More like this. Coming back up to the buttons scrolls the page to its top, so the title is always in view.
 - Favourites, Watchlist and your own lists, with Add to list and New list.
 - Requests for a film, a whole season or single episodes.
 - Profile with what you watched lately and your requests, and "Who's watching?" with the PIN pad.
@@ -121,6 +121,8 @@ Without the `MN_TV_KEYSTORE`, `MN_TV_KEYSTORE_PASSWORD`, `MN_TV_KEY_ALIAS` and `
 Ratings, marking watched, settings and kids' requests are done on the website or the phone.
 
 It is the tvOS side of the iPhone app (the same bundle id and App Store app). Signing in works as on Android TV below the address step.
+
+Getting it: Reelwise for Apple TV is on the App Store, [apps.apple.com/app/reelwise/id6819115915](https://apps.apple.com/app/reelwise/id6819115915). Install it on the Apple TV from the App Store app (search Reelwise) and type your own server's address when it asks. The iPhone app is not on the App Store yet; build it yourself as above.
 
 Building it yourself: on a Mac with Xcode, `ios/scripts/xcodegen.sh`, then open `ios/MovieNight.xcodeproj` and run the `MovieNightTV` scheme on an Apple TV or its simulator, with your own team and bundle id in `ios/project.yml`.
 

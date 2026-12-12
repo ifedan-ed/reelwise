@@ -463,7 +463,10 @@ segments. When it starts, the media service reads ahead the lists of
 every film in `MEDIA_LIBRARIES` that isn't Matroska, one at a time in the
 background, so no first play waits on ffprobe; a start after the first
 passes over the kept ones quickly. A list read by ffprobe is logged with
-the reason ("media: keyframes by ffprobe").
+the reason ("media: keyframes by ffprobe"). Where a file's index names a
+keyframe the file does not have, no piece starts at that segment (its
+picture is in the one before): it is logged once and answered 404 at
+once, and ffmpeg is never restarted for it.
 ffmpeg is paused (SIGSTOP) ten minutes past the last segment the player
 asked for and carried on when the player is within six minutes. The
 player reads two and a half minutes ahead of what it shows, so it never
