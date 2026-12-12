@@ -1,0 +1,58 @@
+# The title page's top is always in reach by remote (flow native-title-up of
+# the Android TV walkthrough workflow, .github/workflows/android-tv-walk.yml,
+# on its test APK), as a temporary test user (MAESTRO_E2E_ACCESS, its device
+# token; the server in MAESTRO_SERVER, URL-encoded).
+#
+# The Office's page (its seasons and episodes make it longer than the
+# screen): Down through the episodes to More like this, then Up back to the
+# buttons. The buttons are the page's first focusable row; the title above
+# them must be on screen again (before 2026-12-12 the page scrolled only far
+# enough to show the buttons, the title stayed cut off and Up did nothing).
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+- openLink: "movienight://title/tv/2316"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 20000
+# The episodes and More like this load after the page.
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 4000
+    optional: true
+- takeScreenshot: title-up-1-opened
+# Down into More like this (the page scrolls the row up).
+- repeat:
+    times: 4
+    commands:
+      - pressKey: Remote Dpad Down
+      - extendedWaitUntil:
+          visible: "never-on-screen"
+          timeout: 800
+          optional: true
+- takeScreenshot: title-up-2-more-like-this
+# Up to the buttons: the whole top of the page is back.
+- repeat:
+    times: 5
+    commands:
+      - pressKey: Remote Dpad Up
+      - extendedWaitUntil:
+          visible: "never-on-screen"
+          timeout: 800
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "title-name"
+    timeout: 5000
+- assertVisible:
+    id: "title-name"
+- takeScreenshot: title-up-3-top

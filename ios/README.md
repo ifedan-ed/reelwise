@@ -262,6 +262,11 @@ Every push that changes `ios/` runs both apps' XCTest suites on GitHub's
 macOS runners (the public copy's `.github/workflows/apple.yml`: an iPhone
 simulator and an Apple TV simulator, unsigned).
 
+- Seek times: `scripts/seek-probe.sh OUT` (not in the public copy) runs
+  `mobile/.maestro/ios/seekprobe.yaml` on an iPhone simulator on GitHub
+  (apple.yml, job seekprobe) against the live server and prints the
+  SEEKPROBE lines: ms from a tap on the bar to the film playing 1 s past
+  that second.
 - MovieNightKit on Linux, in the official Swift image:
   `docker run --rm -v $PWD/ios/Packages/MovieNightKit:/src -w /src swift:6.2-noble swift test`.
 - Every release build (GitHub's macOS runner) and the `ios-native-sim`

@@ -19,7 +19,14 @@ struct TitleView: View {
     @State private var lists = false
     @State private var busy = false
     @State private var availableSince: Date?
-    @FocusState private var playFocused: Bool
+    /// Which of the action buttons has the focus (nil: none). They are the
+    /// page's first focusable row, so the focus coming into it scrolls the
+    /// page back to its top: the name and the story above can't take the
+    /// focus, and tvOS's own scrolling only brought the button on screen,
+    /// leaving them cut off with nothing above to move Up to (seen on the
+    /// Android TV app, 2026-12-12).
+    @FocusState private var action: Action?
+    private enum Action: Hashable { case play, startOver, request, watchlist, favorite, lists }
 
     private var base: String { API.titlePath(media, id) }
 
@@ -55,11 +62,13 @@ struct TitleView: View {
     }
 
     private func page(_ d: TitleDetail, _ s: TitleState) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header(d)
                     .padding(.horizontal, 80)
                     .padding(.top, 200)
+                    .id("title-top")
                 buttons(d, s)
                     .padding(.horizontal, 80)
                     .focusSection()
@@ -84,6 +93,10 @@ struct TitleView: View {
                 }
                 credits(d).padding(.horizontal, 80).padding(.bottom, 80)
             }
+        }
+        .onChange(of: action) { _, now in
+            if now != nil { withAnimation { proxy.scrollTo("title-top", anchor: .top) } }
+        }
         }
     }
 
@@ -154,7 +167,7 @@ struct TitleView: View {
                         Label(busy ? "Requesting" : "Request", systemImage: "arrow.down.circle.fill")
                     }
                     .disabled(busy)
-                    .focused($playFocused)
+                    .focused($action, equals: .request)
                     .accessibilityIdentifier("title-request")
                 case let .status(symbol, label):
                     Label(label, systemImage: symbol).font(.headline)
@@ -166,18 +179,21 @@ struct TitleView: View {
             Button { Task { await toggle("watchlist", on: !s.watchlist, d) } } label: {
                 Label("Watchlist", systemImage: s.watchlist ? "checkmark" : "plus")
             }
+            .focused($action, equals: .watchlist)
             .accessibilityIdentifier("title-watchlist")
             .accessibilityValue(s.watchlist ? "On" : "Off")
             Button { Task { await toggle("favorite", on: !s.favorite, d) } } label: {
                 Label("Favorite", systemImage: s.favorite ? "heart.fill" : "heart")
             }
+            .focused($action, equals: .favorite)
             .accessibilityIdentifier("title-favorite")
             .accessibilityValue(s.favorite ? "On" : "Off")
             Button { lists = true } label: { Label("Add to List", systemImage: "text.badge.plus") }
+                .focused($action, equals: .lists)
                 .accessibilityIdentifier("title-lists")
         }
         .labelStyle(.titleAndIcon)
-        .onAppear { playFocused = true }
+        .onAppear { action = s.inLibrary || RequestButton.of(s, profile: model.me?.profile) == .play ? .play : .request }
     }
 
     @ViewBuilder private func playButtons(_ d: TitleDetail) -> some View {
@@ -187,13 +203,14 @@ struct TitleView: View {
             Button { play(d, n, fromStart: false, at: Double(r.positionS)) } label: {
                 Label(resumeLabel(r), systemImage: "play.fill")
             }
-            .focused($playFocused)
+            .focused($action, equals: .play)
             .accessibilityIdentifier("title-resume")
             Button { play(d, n, fromStart: true) } label: { Label("Start Over", systemImage: "arrow.counterclockwise") }
+                .focused($action, equals: .startOver)
                 .accessibilityIdentifier("title-start-over")
         } else {
             Button { play(d, n, fromStart: false) } label: { Label(label, systemImage: "play.fill") }
-                .focused($playFocused)
+                .focused($action, equals: .play)
                 .accessibilityIdentifier("title-play")
         }
     }

@@ -1,4 +1,7 @@
-# Timed seeks on three library films (measurement run, not a test).
+# Timed seeks on three library films (a measurement run, not a test), on an
+# iPhone simulator. MAESTRO_E2E_ACCESS (a device token) and MN_SERVER_Q (the
+# server address, URL-encoded) come with -e; scripts/seek-probe.sh starts it
+# on GitHub (apple.yml, job seekprobe).
 appId: com.example.movienight
 ---
 - launchApp:
@@ -9,7 +12,7 @@ appId: com.example.movienight
 - runFlow:
     file: link.yaml
     env:
-      LINK: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=https%3A%2F%2Fmovies.example.com"
+      LINK: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MN_SERVER_Q}"
 - extendedWaitUntil:
     visible: "never-on-screen"
     timeout: 8000

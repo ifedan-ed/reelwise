@@ -31,6 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,7 +160,23 @@ fun TitleScreen(s: Screen.Title) {
                             Text(listOfNotNull(label, left?.let { "$it min left" }).joinToString("  ·  "), color = Palette.text2, fontSize = Tv.small, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
-                    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // The buttons are the page's first focusable row: the title,
+                    // the facts and the story above them can't take the focus, so
+                    // the page itself goes back to its top whenever the focus comes
+                    // into the row (Up from the episodes or More like this scrolled
+                    // only far enough to show the row, leaving the title cut off
+                    // with nothing above to press Up to), and Up in the row scrolls
+                    // there too.
+                    val toTop: () -> Unit = { if (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0) scope.launch { list.animateScrollToItem(0) } }
+                    Row(Modifier.padding(top = 20.dp)
+                        .onFocusChanged { if (it.hasFocus) toTop() }
+                        .onPreviewKeyEvent { e ->
+                            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0)) {
+                                toTop(); true
+                            } else false
+                        }
+                        .testTag("title-actions"),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (state.inLibrary) {
                             TvButton(
                                 if (r != null) "Resume" + (label?.let { " $it" } ?: "") else "Play" + (label?.let { " $it" } ?: ""),
