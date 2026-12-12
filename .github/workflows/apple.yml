@@ -170,6 +170,9 @@ jobs:
         env:
           MN_PROBE_SERVER: ${{ secrets.MN_PROBE_SERVER }}
           MN_PROBE_TOKEN: ${{ secrets.MN_PROBE_TOKEN }}
+          # The runner's first XCTest driver start is slow: Maestro's 15 s
+          # default timed out (2026-12-12).
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
         run: |
           set -uo pipefail
           q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$MN_PROBE_SERVER")
