@@ -140,15 +140,23 @@ Name files the way Radarr, Sonarr, Plex or Jellyfin do and they match on their o
 
 A TMDB, IMDb or TVDB id in a folder or file name (`[tmdbid-949]`, `{imdb-tt0113277}`, `[tvdbid-81189]`) settles the match. Subtitle files beside a video are found by name, with the language in it: `Inception (2010).en.srt`, `Inception (2010).fr.forced.ass`. Trailers, samples and extras folders are left out. A file that can't be read, or whose name matches nothing, is listed under its library; Match puts it right with its TMDB id, and the fix stays over later scans.
 
-Every film or episode plays in the browser with Play here, in the cheapest way the browser allows: the file as it is, the picture copied into HLS when only the container doesn't suit (an MKV, cheap), or converted to H.264 when the browser can't decode the picture (HEVC in Chrome, for example). `MEDIA_MAX_TRANSCODES` caps how many films convert at once (2).
+#### How a film reaches each player
 
-A copy or a conversion starts at once: the media service starts ffmpeg as soon as Play is pressed, while the player is still loading, and cuts the film into two-second segments, so the player waits only for the first two seconds to be made. A seek starts the same way from the segment it lands in; a copy's new run starts 12 seconds before it, so a jump back of 10 seconds right after is already made. On a CPU without a GPU, a 1080p conversion usually starts in one to three seconds; a copy in about one. A copy runs at most two minutes ahead of the player and a conversion ten, and the segments of a stretch the person seeked away from are deleted.
+Each player tells the server what it decodes, and the media service sends the film one of three ways:
 
-The iPhone and Apple TV apps get every film as HLS, MP4 files too (copied, never converted for that): Apple's player seeks slowly in a large MP4 played as a file, about 10 seconds a seek, against 2.5 to 3 seconds in the media service's HLS. The website and the Android apps play an MP4 as it is.
+| Player | What it gets |
+|---|---|
+| Website | The file as it is when the browser decodes its container, picture and default sound (an MP4 or WebM, for example); HLS otherwise, or for another audio track |
+| Android app (mpv) and Android TV app (Media3) | The file as it is, MKV included, when the player decodes everything in it; HLS otherwise |
+| iPhone and Apple TV apps | Always HLS, MP4 files too |
 
-Picture subtitles (PGS, VobSub) are never drawn into the picture: the players show text subtitles (the file's, the files beside it, ones found online), and only the Android app, whose player draws picture subtitles itself, lists them for a file it plays as it is.
+HLS here is the film cut into segments by ffmpeg on the media service. Where the player decodes the picture's codec, the picture is copied, not re-encoded: each segment starts on one of the file's own keyframes, about every two seconds of film, longer where the file's keyframes are further apart. The sound is copied when the player takes its codec, and otherwise made AAC (stereo, or 5.1 when the player has six channels), which costs little. ffmpeg starts when Play is pressed, from where the film will start, and a seek far from what is made starts it again from the segment the seek lands in; for a copied picture the new run starts 12 seconds earlier, so the segments just before the seek are made too. A copy runs up to two minutes ahead of the last segment the player asked for, then pauses.
 
-The media service keeps its segments, the subtitles and fonts it takes out of files and each file's keyframe list in its cache (`MEDIA_CACHE_DIR`, `/cache` in the container). `MEDIA_CACHE_MAX_GB` caps it (20 by default): over it, segments far behind each player go first, then the least recently used subtitles, then whole idle plays. With `docker-compose.media-host.yml`, `MEDIA_CACHE_FOLDER` puts the cache in a folder on the host instead of Docker's volume, for example on the big disk with the films rather than a small system disk; the folder must be writable by uid 1000.
+A conversion encodes the picture again, as H.264 (x264's `veryfast` preset on the CPU, or the GPU set in `MEDIA_HWACCEL`). It happens only when the player can't decode the picture (HEVC in Chrome, 10-bit H.264), for HDR on a player without HDR (tone-mapped), and for a lower Quality picked in the player. It keeps several CPU cores busy for a 1080p film until ffmpeg is ten minutes ahead of the player, then pauses. `MEDIA_MAX_TRANSCODES` caps how many run at once (2); another play that needs one is told to try again in a moment.
+
+The segments are kept in the media service's cache, `/cache` in the container (`MEDIA_CACHE_DIR`), with the subtitles and fonts it takes out of files and each file's list of keyframes. A play's segments go when the play ends, or two minutes after the player stops asking; when a seek starts a new run, the old run's segments are deleted except the 12 seconds before the seek. `MEDIA_CACHE_MAX_GB` caps the cache (20): over it, segments more than two minutes behind each player go first, then the least recently used subtitles and fonts, then whole plays, the longest untouched first. With `docker-compose.media-host.yml`, `MEDIA_CACHE_FOLDER` puts the cache in a folder on the host instead of Docker's volume, such as one on the disk with the films; it must be writable by uid 1000.
+
+Subtitles never change the stream. Text tracks (SubRip and other text in the file or beside it, and subtitles found online) are sent as WebVTT, styled ASS and SSA tracks as ASS, and each player draws them over the picture. Picture subtitles (PGS, VobSub) are never drawn into the video: they are listed only in the Android app, whose player reads them from the file it plays as it is. Elsewhere a text subtitle can be found with Download subtitles.
 
 The player's Quality choice (1080p at 8 Mbps, 720p at 4 Mbps, 480p at 1.5 Mbps) converts the film to that size and bitrate as it plays, to save data on a phone. Each such play is a conversion and counts towards `MEDIA_MAX_TRANSCODES`. When none is free, a change of quality is refused with a message and the film plays on as it was; a play started with a lower quality kept on that device plays at the file's own quality and says so.
 
@@ -212,7 +220,7 @@ On the Reelwise machine, set `MEDIA_PUBLIC_URL=https://media.example.com` in `.e
 
 ### Hardware encoding
 
-Without a GPU, conversions run on the CPU with x264's `veryfast` preset and whole-pixel motion search (`subme=0`, as Jellyfin uses: about a quarter faster for a few percent more data), and 4K is converted to 1080p. With a GPU, pass its device into the `media` container and say which encoder to use:
+Without a GPU, conversions run on the CPU with x264's `veryfast` preset and whole-pixel motion search (`subme=0`, as Jellyfin uses, which encodes about a quarter more frames a second than the preset alone for a few percent more data), and 4K is converted to 1080p. With a GPU, pass its device into the `media` container and say which encoder to use:
 
 | GPU | Setting | Device |
 |---|---|---|
