@@ -10,6 +10,49 @@ and JSON fields. The phone app's types are made from that file. Errors are
 `{"detail": "..."}`. A write from a browser must carry
 `X-Requested-With: movienight`.
 
+Regenerating the description and the phone app's types after changing
+the API:
+
+```sh
+server/scripts/go.sh run ./cmd/api -openapi | jq --indent 1 . > docs/openapi.json
+cd mobile && npm run types      # rewrites src/lib/openapi.d.ts
+```
+
+The description is also served at `/api/v1/openapi.json`, with
+interactive docs at `/api/v1/docs`; both need a signed-in person. The
+scrobble endpoints are the one exception to `X-Requested-With`, because
+Kodi and Jellyfin call them with a token.
+
+## How it fits together
+
+```
+ Browser ─────────────────┐
+ iPhone / Android app ────┤
+ Kodi add-on (token) ─────┼── Caddy (TLS) ── api (127.0.0.1:8137): website, /api/v1,
+ Jellyfin plugin (token) ─┘                  sign-in, add-on downloads, stream proxy
+                                               │
+                                             media (:8100, next to the files):
+                                             scans, ffprobe, ffmpeg; optionally
+                                             the video straight to browsers
+                                             (MEDIA_PUBLIC_URL)
+
+ worker: the scheduled jobs and the work api queues for it (library scans).
+
+ api and worker use Postgres (data, sessions), Valkey (caches, queues;
+ password VALKEY_PASSWORD), Meilisearch (search) and the movienight-images volume (TMDB's pictures,
+ served at /img/). They call TMDB (and its weekly people file), IMDb's
+ ratings file, and optionally Jellyfin, Radarr, Sonarr, MDBList, the subtitle sites,
+ an AI endpoint through LiteLLM, and SMTP or SMTP2GO.
+```
+
+A request goes from Reelwise to Radarr or Sonarr, which hand the
+release to the download client; Reelwise reads their queue and lists
+back for the button's Downloading and Available, and their history every
+minute, so an imported file is scanned for and plays a minute or two later
+([public/docs/requests.md](../docs/requests.md)):
+
+![How a request goes](../docs/images/request-flow.svg)
+
 ## Commands
 
 One image holds every command:

@@ -16,6 +16,8 @@ With `MOVIENIGHT_VERSION=latest` each pull takes the newest build; a release num
 
 When you fetch a newer `docker-compose.yml` as well, compare `.env` with the newest `compose/.env.example` first: a compose file that needs a new setting stops with a message naming it. Compose files from December 2026 on need `VALKEY_PASSWORD` (`openssl rand -hex 32`); add it to `.env`, and the next `docker compose up -d` restarts Valkey with the password and the services with it.
 
+Browsers load the website's files with `Cache-Control: no-cache`, so an upgrade shows at the next page load.
+
 `migrate` runs before `api` and `worker` on every start and applies any new database migrations. `api` and `worker` refuse to start on a schema they weren't built for, so a failed migration stops the upgrade instead of running new code on an old database.
 
 Rolling back: migrations go forward only. To go back to an older version after an upgrade that added migrations (new files in `server/db/migrations/`), restore the backup you took before it, then set the older `MOVIENIGHT_VERSION` and run `docker compose up -d` (built from source: check out the older commit and `docker compose up -d --build`). Without new migrations, going back to the older version is enough.
@@ -93,7 +95,7 @@ Keep your `.env` too: `SECRET_KEY` decrypts the stored Jellyfin tokens.
 | `docker compose exec api admin updates list` | Lists the phone app updates published from this server and the runtimes phones ask about; `publish`, `rollback`, `prune -keep N` and `delete -id ID` manage them ([Apps](devices.md#over-the-air-updates-from-your-own-server)) |
 | `docker compose exec postgres psql -U movienight -c "SELECT max(version) FROM schema_migrations"` | Shows which migration the database is at |
 
-On the website, admins also get Profile → Rescan Jellyfin library and Sync MDBList lists now.
+Admins are `OWNER_USERNAME` and the names in `ADMIN_USERS`. On the website they also get Profile → Rescan Jellyfin library and Sync MDBList lists now, and can remove a curated or MDBList list for everyone. The top of their Profile says when something Reelwise does by itself went wrong, such as an unfinished library sync or MDBList refusing requests.
 
 ## More than one server process
 
@@ -101,10 +103,85 @@ On the website, admins also get Profile → Rescan Jellyfin library and Sync MDB
 
 ## Deleting someone
 
-There is no self-service delete button. Deleting a person's `users` row deletes everything of theirs:
+There is no self-service delete button. To delete a person:
 
-```sh
-docker compose exec -T postgres psql -U movienight -d movienight -c "DELETE FROM users WHERE username = 'alice'"
-```
+1. Take a backup (above).
+2. Sign out their phones and TVs:
+   `docker compose exec api admin devices signout <username>`.
+3. Remove them from your sign-in provider, or from what grants them
+   Reelwise there, so they can't sign in and get a fresh account.
+4. Delete their data. Every per-person table cascades from `users`, and
+   so do the account's profiles with all of theirs:
 
-Their data remains in your backups until those expire.
+   ```sh
+   docker compose exec -T postgres psql -U movienight -d movienight -c "DELETE FROM users WHERE username = 'alice'"
+   ```
+
+   If `USER_ALIASES` names them, take that out too.
+5. Outside Reelwise, as needed: their Jellyfin account. Their requests
+   are Reelwise's rows and go with step 4; what Radarr and Sonarr
+   downloaded stays for the household.
+
+Their data remains in your backups until those expire. The logs only
+ever had their numeric id.
+
+## What other services learn
+
+- The AI model gets titles, ratings and comments for "Picked for you" and
+  the digests' wording, and the words of a search for the best guess. It
+  never gets names or email addresses.
+- TMDB gets searches and title ids, and the server's own picture
+  requests; people's browsers and phones don't contact TMDB.
+- MDBList gets list links, searches and title ids. Radarr and Sonarr get
+  the title of each request (its TMDB or TheTVDB id), never who asked.
+- The subtitle sites get a title's IMDb or TMDB id, its name and year,
+  the episode and the language; OpenSubtitles also gets the file's hash.
+  None of them learns who searched.
+- Error reports, when they are set up, carry the error, its stack trace,
+  the browser or OS, the app version and the page's path without its
+  query; no names, emails, tokens or request bodies. The website and the
+  app send them through Reelwise, so the collector never sees a visitor's
+  IP address.
+- People download their data in Profile → Download my data
+  (`/api/v1/export`, one JSON file).
+
+## Troubleshooting
+
+The api writes request lines and the best-guess log. The worker writes the
+syncs, the AI rows and the digests. Read them with
+`docker compose logs api` or `... logs worker`.
+
+- No "Best guess" in search. The website and the phone only ask for one
+  when a search has 4 or more words and matched no title closely. Check
+  `SEARCH_AI_MODEL` and `LITELLM_API_KEY`, then grep the api log for
+  `search AI`.
+- "MDBList refused Reelwise's requests". MDBList's own limit for the key
+  was reached. The background scores fill keeps to its share
+  (`SCORES_FILL_SHARE`), so something else spent the rest: another app on
+  the same key, or many lists. Kept scores and lists go on showing, and it
+  asks again when MDBList says its count starts again (midnight UTC). If
+  it happens every day, lower `SCORES_FILL_SHARE` or get a bigger MDBList
+  plan.
+- Profile says the library sync didn't finish. Jellyfin's answer was
+  incomplete or listed nothing, so nothing was removed. Check
+  `JELLYFIN_USER_ID` and that user's library access, then press Rescan
+  Jellyfin library. The worker log has a `library sync` line.
+- Home says "Picked for you couldn't be made just now". The AI didn't
+  answer, or none of its picks were found on TMDB. Reelwise waits 10
+  minutes, then twice as long after each failure, up to 6 hours. Check the
+  `LITELLM_*` settings and grep the worker log for `AI rows`.
+- Plays don't show up. The person must connect Jellyfin in Profile →
+  Jellyfin. "Get my Jellyfin plays now" on that page syncs at once. A failed
+  read shows at the top of Profile and as a `plays sync` line in the worker
+  log. Plays that Jellyfin lists without a date are not added, and the
+  person is told how many.
+- The webhook or the plugin gets 503. `JELLYFIN_WEBHOOK_SECRET` is empty.
+- Kodi asks to connect again. Its token ran out after 90 days unused or a
+  year in all, or it was signed out. The TV says which. Open the add-on and
+  type its new code in Profile → Kodi and other players.
+- `docker compose up` says network `movienight-ai` not found. Run
+  `docker network create movienight-ai`, or start the LiteLLM stack first.
+- A setting seems ignored. Unknown names in `.env` are ignored silently.
+  Compare the spelling with [configuration](configuration.md).
+- The phone app's sign-in and update problems are in
+  [mobile/README.md](https://github.com/ifedan-ed/reelwise/blob/main/mobile/README.md).
