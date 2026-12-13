@@ -136,7 +136,12 @@ func New(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, log *slog.Log
 	// What a kid's profile may not do or open, and the titles of the lists
 	// hidden from a profile, in front of every operation (the ones
 	// registered above in api.New too).
-	a.UseGuard(profiles.NewGuard(authn, rwDeps.Titles, q).Middleware)
+	// With CATALOG_DISCOVERY off, also every title outside the library.
+	var library profiles.LibrarySource
+	if !cfg.CatalogDiscovery {
+		library = rwDeps.State
+	}
+	a.UseGuard(profiles.NewGuard(authn, rwDeps.Titles, q, library).Middleware)
 	if err := routes.RegisterAll(rwDeps); err != nil {
 		return nil, err
 	}

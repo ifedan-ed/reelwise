@@ -32,7 +32,9 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   right ("In your library", "Not in your library"), updating as you type.
   The remote moves freely: Right (or Down at the bottom) from the keys goes
   into the results, Left at a row's first card or Up on the first row comes
-  back to the key last used; there is no Search key to press. Back in the
+  back to the key last used; there is no Search key to press. Right
+  pressed before the results are for the words typed (just after the last
+  letter) waits on the key and goes in when they arrive. Back in the
   results goes to the keys, Back on the keys to the drawer. A mic key uses
   the TV's speech recognizer when it has one (hidden otherwise); a keyboard
   key opens the TV's own keyboard on the words (Back hides it, Right then
@@ -235,7 +237,7 @@ well above the phone's:
 | | Version codes |
 |---|---|
 | Phone (Expo app) | 1, 2, 3, ... (8 on production; 7 was the Expo TV bundle; 9 is the first fastlane APK) |
-| This app | 1001 and up (1008 is the first fastlane APK; 2.2.4 is 1018 as the APK at `/tv`; 2.2.5 is 1020 on `tv:production`; 2.2.6 is 1021 as the APK at `/tv`; 2.2.7 is 1023 as the APK at `/tv`): `--tv-version-code` of the release script, above every TV build |
+| This app | 1001 and up (1008 is the first fastlane APK; 2.2.4 is 1018 as the APK at `/tv`; 2.2.5 is 1020 on `tv:production`; 2.2.6 is 1021 as the APK at `/tv`; 2.2.7 is 1023 as the APK at `/tv`; 2.2.8 is 1024 as the APK at `/tv`): `--tv-version-code` of the release script, above every TV build |
 
 `--tv-play-track tv:internal` (or `tv:production`) puts the bundle on that
 track; `--play-status draft` leaves it for Play Console, `completed`
@@ -322,6 +324,11 @@ title rows. Flow search-timing (`search-timing.yaml`) times Search: two
 titles and two described plots, three times each, the next words 2.5 s
 after the results; a test build logs each search's time from asking to the
 frame that draws the results (tag `mn-search`, in the walk's logcat.txt).
+Flow native-search-right (`native-search-right.yaml`) types "house" and
+goes Right at once after the last letter, then Right along every card of
+both rows (`search-right-rows.yaml`: past the tenth, the rows scrolling with
+the focus), Down, Up and Up back to the keys, then a second search on the
+same page ("houses") the same way.
 
 The walk runs on GitHub, on the public copy's Linux runner: the workflow
 `.github/workflows/android-tv-walk.yml` (`public/.github/workflows/` here)

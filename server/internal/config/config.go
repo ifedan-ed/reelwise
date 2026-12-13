@@ -203,6 +203,11 @@ type Config struct {
 	TMDBLanguage    string // default en-US
 	WatchRegion     string // default US
 	HideAdultTitles bool
+	// CatalogDiscovery (CATALOG_DISCOVERY, default true): titles beyond this
+	// server's own library are shown (TMDB's trending and popular rows,
+	// Discover, search of TMDB, recommendations, people's pages, requests).
+	// false keeps every screen to the library alone: the App Review demo.
+	CatalogDiscovery bool
 
 	// MDBList: optional.
 	MDBListAPIKey string
@@ -382,6 +387,7 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	c.TMDBLanguage = r.withDefault("TMDB_LANGUAGE", "en-US")
 	c.WatchRegion = r.withDefault("WATCH_REGION", "US")
 	c.HideAdultTitles = r.boolean("HIDE_ADULT_TITLES", false)
+	c.CatalogDiscovery = r.boolean("CATALOG_DISCOVERY", true)
 
 	c.MDBListAPIKey = r.optional("MDBLIST_API_KEY")
 

@@ -1,0 +1,45 @@
+# From the first result card: Right along the whole first row, Down and
+# Right along the second, Up to the first and Up out to the keys. Each row
+# holds more cards than the screen shows (more than ten), so the row must
+# scroll with the focus and the focus must reach card 10 and beyond. Shared
+# by native-search-right.yaml.
+appId: com.example.movienight
+---
+- repeat:
+    times: 30
+    commands:
+      - pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "result-lib-[1-9][0-9]"
+      focused: true
+    timeout: 5000
+- takeScreenshot: search-right-02-row-end
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "result-tmdb-.*"
+      focused: true
+    timeout: 3000
+- repeat:
+    times: 30
+    commands:
+      - pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "result-tmdb-[1-9][0-9]"
+      focused: true
+    timeout: 5000
+- takeScreenshot: search-right-03-second-row-end
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "result-lib-.*"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Up
+- extendedWaitUntil:
+    visible:
+      id: "key-.*"
+      focused: true
+    timeout: 3000

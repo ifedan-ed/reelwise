@@ -79,7 +79,7 @@ func build(cfg *config.Config, pool *pgxpool.Pool, kv valkey.Client, cl *clients
 		imdb:     imdb.New(pool, cl.Upstream(), imdb.URL),
 		catalog:  catalog.New(cfg, pool, cl, log),
 		scores:   scoresFiller(cfg, pool, cl, st, log),
-		lists:    lists.New(pool, q, t, st, homecfg.New(q, st), log),
+		lists:    lists.New(pool, q, t, st, homecfg.New(q, st, cfg.CatalogDiscovery), log),
 		digests:  digest.New(cfg, pool, cl, mail.New(cfg), log),
 		titles:   t,
 		libs:     rw.NewLibraries(cfg, pool, kv, cl, t, log),

@@ -27,11 +27,16 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 			return []schema.Row{}, nil, err
 		}
 		return []schema.Row{{Landscape: &schema.LandscapeRow{ID: key, Title: homecfg.RowTitle(tab, key, nil), Style: "landscape", Items: items}}}, nil, nil
-	case "because":
+	case "because", "ai":
+		if !r.d.Cfg.CatalogDiscovery {
+			// Titles from beyond the library: none while CATALOG_DISCOVERY is off.
+			return []schema.Row{}, nil, nil
+		}
+		if key == "ai" {
+			return r.aiRows(ctx, u)
+		}
 		got, err := r.because(ctx, u, tab)
 		return got, nil, err
-	case "ai":
-		return r.aiRows(ctx, u)
 	}
 	page, err := r.rows.Load(ctx, *u, tab, key, 1, rows.RowSize, "", "list")
 	if err != nil {
@@ -65,7 +70,8 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 
 // heroCards is the big swipeable banner: the two newest library additions
 // with a backdrop, then up to five trending titles not yet watched. TMDB
-// being down leaves the library's two alone (a deliberate degrade).
+// being down leaves the library's two alone (a deliberate degrade), and so
+// does CATALOG_DISCOVERY off (TMDB is not asked).
 func (r *routes) heroCards(ctx context.Context, u *store.User, tab string) ([]schema.Card, error) {
 	media := homecfg.TabMedia(tab)
 	keys, _, err := r.rows.PersonalKeys(ctx, *u, "recent", media, 6, 0)
@@ -82,11 +88,14 @@ func (r *routes) heroCards(ctx context.Context, u *store.User, tab string) ([]sc
 			lib = append(lib, m)
 		}
 	}
-	trend, err := r.rows.Trending(ctx, media, 1)
-	if err != nil && !errors.Is(err, rows.ErrTMDBDown) {
-		return nil, err
+	var hot []*titles.Meta
+	if r.d.Cfg.CatalogDiscovery {
+		trend, err := r.rows.Trending(ctx, media, 1)
+		if err != nil && !errors.Is(err, rows.ErrTMDBDown) {
+			return nil, err
+		}
+		hot = r.rows.Remember(ctx, trend, media)
 	}
-	hot := r.rows.Remember(ctx, trend, media)
 	cards, err := r.rows.Cards(ctx, *u, append(append([]*titles.Meta{}, lib...), hot...))
 	if err != nil {
 		return nil, err

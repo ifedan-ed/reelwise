@@ -1,1 +1,5 @@
-Reelwise everywhere: every screen, message and device name now uses the app's name. Home has Movies and Shows tabs.
+The app is called Reelwise on every screen now.
+Home has Movies and Shows tabs.
+Seeking in a film is quicker.
+Subtitle fixes.
+Pressing Up on a title page goes back to the top.

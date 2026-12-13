@@ -197,6 +197,23 @@ func Catalog(tab string, lists []store.List) []string {
 	return keys
 }
 
+// beyondLibrary are the row kinds whose titles come from outside the
+// library (TMDB's lists, its recommendations, the AI's picks): none of them
+// is offered while CATALOG_DISCOVERY is off.
+var beyondLibrary = map[string]bool{"because": true, "ai": true, "trending": true, "popular": true,
+	"upcoming": true, "top_rated": true, "genre": true, "provider": true}
+
+// LibraryOnly is keys less the rows of titles from outside the library.
+func LibraryOnly(keys []string) []string {
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if kind, _, _ := strings.Cut(k, ":"); !beyondLibrary[kind] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Row is one entry of a tab's rows.
 type Row struct {
 	Key string `json:"key"`
@@ -247,10 +264,24 @@ func Merge(saved []Row, tab string, available []string) []Row {
 type Service struct {
 	q        *store.Queries
 	settings *settings.Service
+	// discovery is CATALOG_DISCOVERY: off offers only the library's rows.
+	discovery bool
 }
 
-// New makes the service.
-func New(q *store.Queries, s *settings.Service) *Service { return &Service{q: q, settings: s} }
+// New makes the service. discovery is CATALOG_DISCOVERY.
+func New(q *store.Queries, s *settings.Service, discovery bool) *Service {
+	return &Service{q: q, settings: s, discovery: discovery}
+}
+
+// catalog is every row key a tab can show on this server: Catalog, less
+// the rows from outside the library while CATALOG_DISCOVERY is off.
+func (s *Service) catalog(tab string, lists []store.List) []string {
+	keys := Catalog(tab, lists)
+	if !s.discovery {
+		keys = LibraryOnly(keys)
+	}
+	return keys
+}
 
 // CleanTab is tab when it is one, else "for_you".
 func CleanTab(tab string) string {
@@ -291,7 +322,7 @@ func (s *Service) Config(ctx context.Context, userID int32, tab string, lists []
 	if _, err := s.settings.User(ctx, userID, settingKey(tab), &saved); err != nil {
 		return nil, err
 	}
-	return Merge(saved, tab, Catalog(tab, lists)), nil
+	return Merge(saved, tab, s.catalog(tab, lists)), nil
 }
 
 // Save keeps a tab's rows (keys the tab cannot show are dropped).
@@ -302,7 +333,7 @@ func (s *Service) Save(ctx context.Context, userID int32, tab string, rows []Row
 		return err
 	}
 	allowed := map[string]bool{}
-	for _, k := range Catalog(tab, lists) {
+	for _, k := range s.catalog(tab, lists) {
 		allowed[k] = true
 	}
 	clean := make([]Row, 0, len(rows))

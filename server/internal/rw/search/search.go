@@ -214,6 +214,9 @@ func (s *service) search(ctx context.Context, in *searchIn) (*rw.Body[schema.Sea
 	keywordsOnly := !vocab.Knows(q) && !vocab.Knows(fixed)
 
 	// Every search of every wording at once; TMDB's pages share one gate.
+	// CATALOG_DISCOVERY off searches the library alone: no catalog, TMDB,
+	// MDBList or people (State.Cards keeps any other title out as well).
+	discovery := s.d.Cfg.CatalogDiscovery
 	gate := make(chan struct{}, TMDBPagesAtOnce)
 	got := make([]wording, len(queries))
 	var wg sync.WaitGroup
@@ -225,11 +228,16 @@ func (s *service) search(ctx context.Context, in *searchIn) (*rw.Body[schema.Sea
 		}()
 		go func() {
 			defer wg.Done()
-			if s.d.Cfg.CatalogEnabled {
+			if s.d.Cfg.CatalogEnabled && discovery {
 				got[i].cat = s.meili(ctx, text, clients.CatalogIndex, catLimit, m, keywordsOnly)
 			}
 		}()
-		go func() { defer wg.Done(); got[i].tmdb, got[i].tmdbMore = s.tmdbSearch(ctx, text, page, gate) }()
+		go func() {
+			defer wg.Done()
+			if discovery {
+				got[i].tmdb, got[i].tmdbMore = s.tmdbSearch(ctx, text, page, gate)
+			}
+		}()
 	}
 	wg.Wait()
 
@@ -240,7 +248,7 @@ func (s *service) search(ctx context.Context, in *searchIn) (*rw.Body[schema.Sea
 		tmdbMore = tmdbMore || g.tmdbMore
 		// A Meilisearch search that came back full may have more behind it.
 		libFull = libFull || len(g.lib) >= min(libLimit, maxHits)
-		catFull = catFull || (s.d.Cfg.CatalogEnabled && len(g.cat) >= min(catLimit, maxHits))
+		catFull = catFull || (s.d.Cfg.CatalogEnabled && discovery && len(g.cat) >= min(catLimit, maxHits))
 	}
 	named := func(names ...string) float64 {
 		best := 0.0
@@ -361,7 +369,7 @@ func (s *service) search(ctx context.Context, in *searchIn) (*rw.Body[schema.Sea
 
 	// MDBList's search can find titles the others miss; asked only when the
 	// rest come up short (and the query has 3 or more characters).
-	if len(found) < 3 && s.d.Clients.MDBList.Enabled() && utf8.RuneCountInString(q) >= 3 {
+	if discovery && len(found) < 3 && s.d.Clients.MDBList.Enabled() && utf8.RuneCountInString(q) >= 3 {
 		extra, err := s.mdblist(ctx, id.User, q, m, owned, found)
 		if err != nil {
 			// Deliberate degrade (as the Python): MDBList is only a
@@ -453,7 +461,7 @@ func (s *service) search(ctx context.Context, in *searchIn) (*rw.Body[schema.Sea
 		}
 	}
 	out := schema.SearchOut{Library: library, TMDB: found[:min(len(found), shown)], People: people, First: "library",
-		AI: s.worthAsking(q, bestNamed), Page: page, More: more}
+		AI: discovery && s.worthAsking(q, bestNamed), Page: page, More: more}
 	if bestOther > bestLib {
 		out.First = "tmdb"
 	}
@@ -611,7 +619,8 @@ func (s *service) searchAI(ctx context.Context, in *searchAIIn) (*rw.Body[schema
 	// "worth asking" check: that is only the hint /search gives the apps,
 	// so any text sent straight here is asked.
 	q := strings.TrimSpace(in.Q)
-	enabled := s.d.Clients.SearchAI.Enabled()
+	// Off with CATALOG_DISCOVERY off too: the AI names films from anywhere.
+	enabled := s.d.Clients.SearchAI.Enabled() && s.d.Cfg.CatalogDiscovery
 	if q == "" || !enabled {
 		return rw.Out(schema.AiGuessOut{Enabled: enabled, Matches: []schema.AiGuess{}}), nil
 	}

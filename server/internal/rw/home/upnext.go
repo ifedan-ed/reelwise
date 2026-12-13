@@ -470,7 +470,7 @@ func (r *routes) finishUpNext(ctx context.Context, u *store.User, cands []upNext
 	}
 	allowed := func(media string, id int) bool { return true }
 	var status map[userstate.Key]arr.Media
-	if userstate.Restricted(*u) {
+	if r.d.State.Restricted(*u) {
 		st, err := r.d.State.Load(ctx, *u, keys)
 		if err != nil {
 			return nil, err

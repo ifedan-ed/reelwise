@@ -82,7 +82,7 @@ func setup(t *testing.T) (syncer, *fakeMDBList, *pgxpool.Pool) {
 	q := store.New(pool)
 	st := settings.New(q)
 	tt := titles.New(q, func() titles.Fetcher { return nil }, "US", quiet)
-	svc := lists.New(pool, q, tt, st, homecfg.New(q, st), quiet)
+	svc := lists.New(pool, q, tt, st, homecfg.New(q, st, true), quiet)
 	return syncer{svc, clients.NewMDBList(srv.Client(), srv.URL, "key", kv, quiet)}, f, pool
 }
 

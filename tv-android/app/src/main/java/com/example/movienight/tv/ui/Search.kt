@@ -44,6 +44,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -229,13 +230,33 @@ fun SearchScreen() {
     /** The focus to the key last used (Left or Up from the results, Back). */
     fun toKeys() { attempt { keyFocus.getValue(lastKey).requestFocus() } }
 
+    // Right from the keys before the results on screen are for the words
+    // typed (the pause after the last key, or their answer still on its
+    // way): the focus waits on the key and goes in once they are. Going
+    // into the older results would put it on cards about to be replaced:
+    // the focused card went with them, the focus fell to the drawer or to
+    // nothing, and Right no longer moved along the results (2.2.7).
+    var enterWhenReady by remember { mutableStateOf(false) }
+    var atKeys by remember { mutableStateOf(false) }
+
     /** The focus into the results: the card left last, else the first one.
-     * False when there are none (the focus stays where it is). */
+     * False when there are none (the focus stays where it is). Results for
+     * older words are not entered: the words are searched at once (no
+     * typing pause) and the focus goes in when their results arrive. */
     fun toResults(): Boolean {
+        val words = SearchKeys.query(text)
+        if (words.isNotEmpty() && (words != q || resultsFor != q || res == null)) {
+            q = words
+            enterWhenReady = true
+            return true
+        }
+        enterWhenReady = false
         val row = focusRows.firstOrNull() ?: return false
         val first = "$row|${cardsOf(row).first().key}"
         val back = at.key?.let { cardFocus[it] }
-        if (back == null || attempt { back.requestFocus() }.isFailure) attempt { cardFocus[first]?.requestFocus() }
+        if (back == null || !attempt { back.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) {
+            attempt { cardFocus[first]?.requestFocus(FocusDirection.Enter) }
+        }
         return true
     }
 
@@ -272,6 +293,20 @@ fun SearchScreen() {
             KeyKind.System -> systemKeyboard = true
             else -> { said = false; text = SearchKeys.type(text, key) }
         }
+        // Typing on: Right is pressed again for the new words' results.
+        enterWhenReady = false
+    }
+
+    // Their results on screen: in, if Right asked for them (a frame later,
+    // once the new cards are composed to take the focus).
+    LaunchedEffect(res, resultsFor) {
+        if (!enterWhenReady || res == null || resultsFor != SearchKeys.query(text)) return@LaunchedEffect
+        withFrameNanos { }
+        // Only from where Right was pressed: moved to the drawer meanwhile,
+        // the focus stays there. Nothing found from the words box (the TV
+        // keyboard's Search): to the keys, as before.
+        if (!enterWhenReady || !(atKeys || fieldFocused)) { enterWhenReady = false; return@LaunchedEffect }
+        if (!toResults() && fieldFocused) toKeys()
     }
 
     // Back: from the results or the words box to the keys; from the keys
@@ -296,11 +331,12 @@ fun SearchScreen() {
             // Typed from the results, the focus goes to the keys first: the
             // card it was on may not be in the next results.
             if (fieldFocused || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            if (e.key == Key.Backspace) { if (inResults) toKeys(); said = false; text = text.dropLast(1); return@onPreviewKeyEvent true }
+            if (e.key == Key.Backspace) { if (inResults) toKeys(); said = false; enterWhenReady = false; text = text.dropLast(1); return@onPreviewKeyEvent true }
             val c = e.utf16CodePoint
             if (c <= 0 || c > Char.MAX_VALUE.code || !SearchKeys.typable(c.toChar())) return@onPreviewKeyEvent false
             if (inResults) toKeys()
             said = false
+            enterWhenReady = false
             text = SearchKeys.typeChar(text, c.toChar())
             true
         },
@@ -311,7 +347,10 @@ fun SearchScreen() {
             val shape = RoundedCornerShape(12.dp)
             BasicTextField(
                 value = text,
-                onValueChange = { said = BestGuess.inOneGo(text, it); text = it.take(SearchKeys.MAX_LENGTH) },
+                onValueChange = {
+                    if (it != text) enterWhenReady = false
+                    said = BestGuess.inOneGo(text, it); text = it.take(SearchKeys.MAX_LENGTH)
+                },
                 singleLine = true,
                 textStyle = TextStyle(color = Palette.text, fontSize = 20.sp),
                 cursorBrush = SolidColor(Palette.accent),
@@ -377,7 +416,7 @@ fun SearchScreen() {
             // column is kept across the wide space key, and the edges are
             // known, so Right and Down go out into the results.
             Column(
-                Modifier.onPreviewKeyEvent { e ->
+                Modifier.onFocusChanged { atKeys = it.hasFocus }.onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val dir = when (e.key) {
                         Key.DirectionUp -> Dir.Up
@@ -387,7 +426,7 @@ fun SearchScreen() {
                         else -> return@onPreviewKeyEvent false
                     }
                     when (val m = grid.move(cursor, dir)) {
-                        is KeyMove.To -> { cursor = m.pos; attempt { keyFocus.getValue(m.key.id).requestFocus() }; true }
+                        is KeyMove.To -> { cursor = m.pos; enterWhenReady = false; attempt { keyFocus.getValue(m.key.id).requestFocus() }; true }
                         // Left of the keys is the drawer, as on every page.
                         is KeyMove.Out -> when (m.dir) {
                             Dir.Left -> false

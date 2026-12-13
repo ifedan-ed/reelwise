@@ -425,7 +425,9 @@ func (t *Title) build(ctx context.Context, u store.User, media string, id int) (
 		u := "https://www.imdb.com/title/" + *meta.IMDbID + "/"
 		out.IMDbURL = &u
 	}
-	if c, _ := d["belongs_to_collection"].(map[string]any); c != nil {
+	// The collection's own poster is of films beyond the library: none
+	// while CATALOG_DISCOVERY is off.
+	if c, _ := d["belongs_to_collection"].(map[string]any); c != nil && t.d.Cfg.CatalogDiscovery {
 		out.Collection = &schema.Collection{ID: ip(c, "id"), Name: sp(c, "name"), Poster: sp(c, "poster_path"), Backdrop: sp(c, "backdrop_path")}
 	}
 	if out.Scores, err = t.keptScores(ctx, media, id); err != nil {

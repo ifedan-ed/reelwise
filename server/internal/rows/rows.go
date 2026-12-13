@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,7 +102,7 @@ func New(cfg *config.Config, q *store.Queries, c *cache.Cache, cl *clients.Set, 
 
 // ForDeps builds the loader (and the lists service) from the routes' deps.
 func ForDeps(d *rw.Deps) (*Loader, *lists.Service, *homecfg.Service) {
-	h := homecfg.New(d.Q, d.Settings)
+	h := homecfg.New(d.Q, d.Settings, d.Cfg.CatalogDiscovery)
 	ls := lists.New(d.Pool, d.Q, d.Titles, d.Settings, h, d.Log)
 	return New(d.Cfg, d.Q, d.Cache, d.Clients, d.Titles, ls, d.State, d.Log), ls, h
 }
@@ -152,6 +153,61 @@ func (l *Loader) Discover(ctx context.Context, media string, page int, filters m
 	return l.tmdbList(ctx, key, func(ctx context.Context) ([]clients.JSON, error) {
 		return l.cl.TMDB.Discover(ctx, media, page, filters)
 	})
+}
+
+// LibraryMost is the most library titles LibraryDiscover reads: Discover
+// over the library is for a small one (the App Review demo's handful of
+// films); a bigger library keeps CATALOG_DISCOVERY on.
+const LibraryMost = 2000
+
+// LibraryDiscover is Discover while CATALOG_DISCOVERY is off: one page of
+// the library's titles of media (newest additions first) that pass the
+// cleaned filters (lists.CleanFilters). A streaming service or an original
+// language matches nothing: the library knows neither. The sort is the
+// library's own order.
+func (l *Loader) LibraryDiscover(ctx context.Context, media string, page int, f map[string]any) (Page, error) {
+	if f["provider"] != nil || f["language"] != nil {
+		return Page{}, nil
+	}
+	got, err := l.q.RecentLibraryPage(ctx, store.RecentLibraryPageParams{Media: media, Lim: LibraryMost})
+	if err != nil {
+		return Page{}, err
+	}
+	keys := make([]string, len(got))
+	for i, r := range got {
+		keys[i] = titles.Key(r.MediaType, int(r.TmdbID))
+	}
+	metas, err := l.metasFor(ctx, keys, PageSize)
+	if err != nil {
+		return Page{}, err
+	}
+	genre := ""
+	if g, ok := f["genre"].(string); ok {
+		id, _ := strconv.Atoi(g)
+		if genre = titles.Genres(media)[id]; genre == "" {
+			return Page{}, nil // not a genre of this media: nothing has it
+		}
+	}
+	yearFrom, _ := f["year_from"].(int)
+	yearTo, _ := f["year_to"].(int)
+	minRating, _ := f["min_rating"].(float64)
+	var kept []*titles.Meta
+	for _, m := range metas {
+		switch {
+		case genre != "" && !slices.Contains(m.Genres, genre):
+		case yearFrom != 0 && (m.Year == nil || *m.Year < yearFrom):
+		case yearTo != 0 && (m.Year == nil || *m.Year > yearTo):
+		case minRating != 0 && (m.VoteAverage == nil || *m.VoteAverage < minRating):
+		default:
+			kept = append(kept, m)
+		}
+	}
+	from := (page - 1) * PageSize
+	if from >= len(kept) {
+		return Page{}, nil
+	}
+	to := min(from+PageSize, len(kept))
+	return Page{Metas: kept[from:to], More: to < len(kept)}, nil
 }
 
 // Trending is TMDB's trending of the week (media "" for both).
@@ -366,6 +422,10 @@ func (l *Loader) Load(ctx context.Context, u store.User, tab, key string, page, 
 			return Page{}, err
 		}
 		return l.ListPage(ctx, lst, page, size, media, sort)
+	case !l.cfg.CatalogDiscovery:
+		// Everything below is titles from TMDB, beyond the library: none
+		// while CATALOG_DISCOVERY is off (and TMDB is not asked).
+		return Page{}, nil
 	case kind == "recs":
 		rmedia, rid, _ := strings.Cut(arg, ":")
 		id, err := strconv.Atoi(rid)

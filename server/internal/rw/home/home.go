@@ -182,6 +182,18 @@ func (r *routes) discover(ctx context.Context, in *discoverIn) (*rw.Body[schema.
 	}
 	f := lists.CleanFilters(raw)
 	media := f["media"].(string)
+	if !r.d.Cfg.CatalogDiscovery {
+		// CATALOG_DISCOVERY off: Discover browses the library alone.
+		page, err := r.rows.LibraryDiscover(ctx, media, in.Page, f)
+		if err != nil {
+			return nil, r.d.Fail(ctx, err)
+		}
+		items, err := r.rows.Cards(ctx, id.User, page.Metas)
+		if err != nil {
+			return nil, r.d.Fail(ctx, err)
+		}
+		return rw.Out(schema.PageOut{Items: items, More: page.More, Page: in.Page}), nil
+	}
 	results, err := r.rows.Discover(ctx, media, in.Page, lists.TMDBFilters(f, r.d.Cfg.WatchRegion))
 	if err != nil {
 		return nil, r.d.Fail(ctx, err)

@@ -703,3 +703,30 @@ func TestTheJellyfinImageProxy(t *testing.T) {
 		}
 	}
 }
+
+// CATALOG_DISCOVERY off (the App Review demo): the library alone is
+// searched; the catalog, TMDB, MDBList and people are not asked, and the
+// AI's guess is off.
+func TestWithDiscoveryOffSearchFindsTheLibraryAlone(t *testing.T) {
+	e := testbase.BaseEnv(t)
+	e["CATALOG_DISCOVERY"] = "off"
+	s, f, alice := start(t, e)
+	s.SeedLibrary(t)
+	var asked atomic.Int32
+	f.TMDB.Override("/search/multi", func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		fakes.Reply(w, fakes.JSON{"results": []fakes.JSON{fakes.Movie(777), {"id": 1, "media_type": "person", "name": "Movie Star"}}, "total_pages": 1})
+	})
+	f.Meili.Catalog = []fakes.JSON{cat(9340, "Movie Goonies", 0.93, 6433)}
+	r := search(t, alice, q("movie 603"))
+	if strings.Join(field(r.Library, "key"), ",") != "movie:603" || len(r.TMDB) != 0 || len(r.People) != 0 || r.AI || r.More["tmdb"] {
+		t.Fatalf("%+v", r)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("TMDB was searched %d times", n)
+	}
+	ai := alice.Do(t, "GET", "/api/v1/search/ai?q=a+vampire+in+a+castle", nil)
+	if ai.StatusCode != 200 || ai.Map(t)["enabled"] != false {
+		t.Fatal(ai.StatusCode, ai.Body)
+	}
+}

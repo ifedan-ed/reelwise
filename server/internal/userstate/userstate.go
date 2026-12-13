@@ -78,13 +78,19 @@ type State struct {
 	// hidden is the page's titles that are in a list hidden from this
 	// profile (empty for a profile that hides no list).
 	hidden map[Key]bool
+	// libraryOnly: CATALOG_DISCOVERY is off, so only library titles are
+	// shown to anyone.
+	libraryOnly bool
 }
 
 // Restricted reports whether some titles are kept from this profile: a
-// kid's (its age limit) or one with lists hidden from it. Pages that build
-// cards without Load (Up next) ask it before loading the state just to
-// filter.
-func Restricted(u store.User) bool { return u.IsKid || len(u.HiddenLists) > 0 }
+// kid's (its age limit), one with lists hidden from it, or anyone's when
+// CATALOG_DISCOVERY is off (everything outside the library). Pages that
+// build cards without Load (Up next) ask it before loading the state just
+// to filter.
+func (s *Service) Restricted(u store.User) bool {
+	return u.IsKid || len(u.HiddenLists) > 0 || !s.cfg.CatalogDiscovery
+}
 
 // AgeReader reads the age ratings of titles not rated yet (titles.Service).
 type AgeReader interface {
@@ -134,7 +140,7 @@ func (s *Service) Load(ctx context.Context, u store.User, keys []string) (*State
 	st := &State{UserID: userID, Library: map[Key]string{}, Watchlist: map[Key]bool{}, Watched: map[Key]int{},
 		Ratings: map[Key]int{}, Favorites: map[Key]bool{}, Arr: map[Key]arr.Media{},
 		jfPublic: strings.TrimRight(s.cfg.JellyfinPublicURL, "/"), maxAge: kidLimit(u), ages: map[Key]*int{},
-		hidden: map[Key]bool{}}
+		hidden: map[Key]bool{}, libraryOnly: !s.cfg.CatalogDiscovery}
 	var medias []string
 	var ids []int32
 	var want []Key
@@ -233,13 +239,17 @@ func (s *Service) readAges(ctx context.Context, st *State, want []Key) {
 	}
 }
 
-// Allowed reports whether this person may see the title: not when it is in
-// a list hidden from their profile; else always, but on a kid profile only
-// a title whose known rating is within its limit.
+// Allowed reports whether this person may see the title: not when it is
+// outside the library while CATALOG_DISCOVERY is off, nor when it is in a
+// list hidden from their profile; else always, but on a kid profile only a
+// title whose known rating is within its limit.
 func (st *State) Allowed(media string, id int) bool {
 	k := Key{media, id}
 	if media != "tv" {
 		k.Media = "movie"
+	}
+	if _, inLib := st.Library[k]; st.libraryOnly && !inLib {
+		return false
 	}
 	if st.hidden[k] {
 		return false
@@ -256,7 +266,7 @@ func (st *State) Allowed(media string, id int) bool {
 // collage posters, /titles/fill, the rate prompt). A profile kept from
 // nothing gets keys back without a query.
 func (s *Service) Visible(ctx context.Context, u store.User, keys []string) ([]string, error) {
-	if !Restricted(u) || len(keys) == 0 {
+	if !s.Restricted(u) || len(keys) == 0 {
 		return keys, nil
 	}
 	st, err := s.Load(ctx, u, keys)
@@ -270,6 +280,18 @@ func (s *Service) Visible(ctx context.Context, u store.User, keys []string) ([]s
 		}
 	}
 	return out, nil
+}
+
+// InLibrary reports whether one title is in the library (Jellyfin's or
+// Reelwise's own): the title guard's question while CATALOG_DISCOVERY is
+// off. One state query, as for a page of one card.
+func (s *Service) InLibrary(ctx context.Context, u store.User, media string, id int) (bool, error) {
+	st, err := s.LoadKeys(ctx, u, []Key{{media, id}})
+	if err != nil {
+		return false, err
+	}
+	_, in := st.Library[Key{media, id}]
+	return in, nil
 }
 
 // LoadKeys is Load for Keys.

@@ -425,8 +425,10 @@ func (t *Title) related(ctx context.Context, u store.User, media string, id int)
 		return schema.RelatedOut{}, err
 	}
 	out := schema.RelatedOut{Recommendations: st.Cards(recMetas)}
-	if haveColl {
-		out.Collection = &schema.RelatedCollection{Name: collName, Items: st.Cards(collMetas)}
+	// While CATALOG_DISCOVERY is off the cards hold library titles alone,
+	// and a collection none of whose films is here is left out.
+	if coll := st.Cards(collMetas); haveColl && (t.d.Cfg.CatalogDiscovery || len(coll) > 0) {
+		out.Collection = &schema.RelatedCollection{Name: collName, Items: coll}
 	}
 	return out, nil
 }

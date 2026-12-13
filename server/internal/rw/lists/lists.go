@@ -82,6 +82,10 @@ func Register(d *rw.Deps) {
 	d.LimitQuery(http.MethodGet, "/api/v1/mdblist/lists", "q", rw.NameChars)
 }
 
+// MsgLibraryOnly is what MDBList's lists answer while CATALOG_DISCOVERY is
+// off: they are titles from beyond the library.
+const MsgLibraryOnly = "This server shows only its own library."
+
 func (r *routes) visible(ctx context.Context, userID, listID int32) (*store.List, error) {
 	l, err := r.lists.GetVisible(ctx, userID, listID)
 	if err != nil {
@@ -525,6 +529,10 @@ func (r *routes) explore(ctx context.Context, in *struct {
 	if _, err := r.d.User(ctx); err != nil {
 		return nil, err
 	}
+	if !r.d.Cfg.CatalogDiscovery {
+		msg := MsgLibraryOnly
+		return rw.Out(schema.MDBListExploreOut{Mode: "browse", Results: []schema.MDBListSummary{}, Error: &msg, Enabled: true}), nil
+	}
 	mdb, err := r.mdb(ctx)
 	if err != nil {
 		return nil, r.d.Fail(ctx, err)
@@ -654,6 +662,9 @@ func (r *routes) follow(ctx context.Context, in *rw.Body[schema.FollowIn]) (*rw.
 	// is then synced every night. No allowance (docs/limits.md).
 	if _, err := r.d.User(ctx); err != nil {
 		return nil, err
+	}
+	if !r.d.Cfg.CatalogDiscovery {
+		return nil, rw.Err(http.StatusForbidden, MsgLibraryOnly)
 	}
 	ref, ok := clients.ParseListURL(in.Body.Ref)
 	if !ok {

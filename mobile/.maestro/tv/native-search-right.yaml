@@ -1,0 +1,127 @@
+# Search's results by remote, every card along a row (flow
+# native-search-right of the Android TV walkthrough workflow,
+# .github/workflows/android-tv-walk.yml, on its test APK), as a temporary
+# test user (MAESTRO_E2E_ACCESS, its device token; the server in
+# MAESTRO_SERVER, URL-encoded).
+#
+# "house" (five letters, more than a dozen titles in the library) typed on
+# the on-screen keys, and Right pressed at once after the last letter:
+# before 2.2.8 the focus went into the results for "hous" still on screen,
+# those were replaced by the results for "house" a moment later, the
+# focused card went with them, and the focus fell to the drawer or to
+# nothing, so Right no longer moved along the results. Now the focus waits
+# on the key for the new results and goes in then. Then Right along the
+# whole first row (the row scrolls with the focus), Down and Right along the
+# second, Up to the first and out to the keys; a second search on the same
+# page ("houses"), the same again.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+- openLink: "movienight://search"
+- extendedWaitUntil:
+    visible:
+      id: "key-a"
+      focused: true
+    timeout: 20000
+# The keys (SearchKeys.kt), six to a row under the action row:
+# abcdef / ghijkl / mnopqr / stuvwx / yz1234 / 567890.
+# h
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "key-h"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Center
+# o
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "key-o"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Center
+# u
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "key-u"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Center
+# s
+- pressKey: Remote Dpad Left
+- pressKey: Remote Dpad Left
+- extendedWaitUntil:
+    visible:
+      id: "key-s"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Center
+# e, the last letter
+- pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "key-e"
+      focused: true
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 2500
+    optional: true
+- pressKey: Remote Dpad Center
+# At once: Right to "f", Right into the results.
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "result-lib-0"
+      focused: true
+    timeout: 8000
+- assertVisible: "house"
+- takeScreenshot: search-right-01-in
+- runFlow: search-right-rows.yaml
+# A second search on the same page: "houses" (from "f", the key last
+# passed: down to "x", left to "s").
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Down
+- repeat:
+    times: 5
+    commands:
+      - pressKey: Remote Dpad Left
+- extendedWaitUntil:
+    visible:
+      id: "key-s"
+      focused: true
+    timeout: 3000
+- pressKey: Remote Dpad Center
+# At once: Right along the keys into the results.
+- repeat:
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Right
+- extendedWaitUntil:
+    visible:
+      id: "result-lib-0"
+      focused: true
+    timeout: 8000
+- assertVisible: "houses"
+- takeScreenshot: search-right-04-second
+- runFlow: search-right-rows.yaml

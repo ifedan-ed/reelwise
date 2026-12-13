@@ -23,7 +23,8 @@ import (
 //     403 on a kid's profile (kidForbidden);
 //   - every route about one title (/api/v1/title/{media}/{tmdb_id}/...:
 //     its page, seasons, marks, request, Play, Play here, subtitles)
-//     answers 403 when the title is in a list hidden from the profile
+//     answers 404 for a title outside the library while CATALOG_DISCOVERY
+//     is off (library, non-nil), and 403 when the title is in a list hidden from the profile
 //     (users.hidden_lists, migration 0039), or, on a kid's profile, is
 //     above its age limit or has no known rating. Play and Play here are
 //     such routes, and the stream proxy only serves what they handed out,
@@ -34,9 +35,15 @@ import (
 // operation the guard has no rule for is not even looked at, and the
 // sign-in it resolves for one that has is the one the handler then reuses.
 type Guard struct {
-	auth  *auth.Authenticator
-	ages  AgeSource
-	lists ListSource
+	auth    *auth.Authenticator
+	ages    AgeSource
+	lists   ListSource
+	library LibrarySource
+}
+
+// LibrarySource says whether a title is in the library (userstate.Service).
+type LibrarySource interface {
+	InLibrary(ctx context.Context, u store.User, media string, id int) (bool, error)
 }
 
 // AgeSource is a title's age rating (titles.Service.Age).
@@ -49,10 +56,15 @@ type ListSource interface {
 	TitleInLists(ctx context.Context, arg store.TitleInListsParams) (bool, error)
 }
 
-// NewGuard makes the guard.
-func NewGuard(a *auth.Authenticator, ages AgeSource, lists ListSource) *Guard {
-	return &Guard{auth: a, ages: ages, lists: lists}
+// NewGuard makes the guard. library is nil unless CATALOG_DISCOVERY is
+// off: then every title page outside the library is refused.
+func NewGuard(a *auth.Authenticator, ages AgeSource, lists ListSource, library LibrarySource) *Guard {
+	return &Guard{auth: a, ages: ages, lists: lists, library: library}
 }
+
+// MsgNotInLibrary is what a title outside the library reads while
+// CATALOG_DISCOVERY is off.
+const MsgNotInLibrary = "Not in this server's library"
 
 // titlePrefix is the path every route about one title starts with.
 const titlePrefix = "/api/v1/title/{media}/{tmdb_id}"
@@ -75,7 +87,7 @@ func (g *Guard) Middleware(ctx huma.Context, next func(huma.Context)) {
 		return
 	}
 	id, err := g.auth.Optional(ctx.Context())
-	if err != nil || id == nil || !(id.User.IsKid || len(id.User.HiddenLists) > 0) {
+	if err != nil || id == nil || !(id.User.IsKid || len(id.User.HiddenLists) > 0 || (title && g.library != nil)) {
 		// A profile kept from nothing (nearly all of them) costs no more
 		// than the sign-in the handler reuses; the handler answers
 		// sign-in trouble as it always does.
@@ -95,6 +107,17 @@ func (g *Guard) Middleware(ctx huma.Context, next func(huma.Context)) {
 	if err != nil || (media != "movie" && media != "tv") {
 		next(ctx) // not a title: the handler's validation answers
 		return
+	}
+	if g.library != nil {
+		in, err := g.library.InLibrary(ctx.Context(), id.User, media, tmdbID)
+		if err != nil {
+			g.refuse(ctx, apierr.Internal())
+			return
+		}
+		if !in {
+			g.refuse(ctx, apierr.New(http.StatusNotFound, MsgNotInLibrary))
+			return
+		}
 	}
 	allowed, err := g.Allowed(ctx.Context(), id.User, media, tmdbID)
 	if err != nil {
