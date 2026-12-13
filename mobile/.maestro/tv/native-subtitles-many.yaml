@@ -1,0 +1,160 @@
+# The subtitle menu with many subtitles, and each subtitle's own delay
+# (flow native-subtitles-many of the Android TV walkthrough workflow, on
+# its test APK), as a temporary test user (MAESTRO_E2E_ACCESS, its device
+# token; the server in MAESTRO_SERVER, URL-encoded). Before the run the user
+# has no subtitle picked for Convoy (9584), and the film has 18 stored
+# stand-in subtitles found online, the first with a delay of +2.0 s, the
+# second with none (scripts/tv-android-walk.sh makes them for this flow;
+# the walk removes them after).
+#
+# 1. The last of the 18 picked; the menu opened again has the focus on it
+#    (before 2026-12-13 a choice that far down had no row on screen to take
+#    the focus, and the remote moved nowhere), Download subtitles is
+#    reachable below it and Off above.
+# 2. Each subtitle keeps its own delay: stand-in 1 shows +2.0 s, stand-in 2
+#    0.0 s, and back to stand-in 1 +2.0 s again.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+- openLink: "movienight://title/movie/9584"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: "title-start-over"
+    commands:
+      - pressKey: Remote Dpad Right
+      - pressKey: Remote Dpad Center
+- runFlow:
+    when:
+      notVisible:
+        id: "title-start-over"
+    commands:
+      - pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible:
+      id: "player-time"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 4000
+    optional: true
+- runFlow: subtitles-menu.yaml
+# 1. Off has the focus; down to the 18th stand-in (Off, the file's English,
+#    then stand-ins 1 to 18) and pick it.
+- assertVisible:
+    id: "menu-0"
+    focused: true
+- repeat:
+    times: 19
+    commands:
+      - pressKey: Remote Dpad Down
+- assertVisible:
+    id: "menu-online-17"
+    focused: true
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    notVisible:
+      id: "menu-subtitles"
+    timeout: 5000
+- runFlow: subtitles-menu.yaml
+- assertVisible:
+    id: "menu-online-17"
+    focused: true
+- takeScreenshot: subs-many-1-reopened
+- repeat:
+    while:
+      notVisible:
+        id: "menu-download"
+        focused: true
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Down
+- assertVisible:
+    id: "menu-download"
+    focused: true
+- repeat:
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Up
+- assertVisible:
+    id: "menu-0"
+    focused: true
+- takeScreenshot: subs-many-2-top
+# 2. Stand-in 1 (+2.0 s), stand-in 2 (none), stand-in 1 again: the delay
+#    row under the list shows each one's own.
+- repeat:
+    while:
+      notVisible:
+        id: "menu-online-0"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- runFlow: subtitles-menu.yaml
+- repeat:
+    while:
+      notVisible:
+        id: "delay-less"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Down
+- assertVisible:
+    id: "delay-value"
+    text: "\\+2\\.0 s"
+- repeat:
+    while:
+      notVisible:
+        id: "menu-online-1"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Center
+- runFlow: subtitles-menu.yaml
+- repeat:
+    while:
+      notVisible:
+        id: "delay-less"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Down
+- assertVisible:
+    id: "delay-value"
+    text: "0\\.0 s"
+- repeat:
+    while:
+      notVisible:
+        id: "menu-online-0"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Up
+- pressKey: Remote Dpad Center
+- runFlow: subtitles-menu.yaml
+- repeat:
+    while:
+      notVisible:
+        id: "delay-less"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Down
+- assertVisible:
+    id: "delay-value"
+    text: "\\+2\\.0 s"
+- takeScreenshot: subs-many-3-delay

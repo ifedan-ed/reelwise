@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"movienight/server/internal/clients"
+	"movienight/server/internal/subtitles"
 	"movienight/server/internal/ticket"
 )
 
@@ -120,4 +121,47 @@ func (p *Proxy) FileName(ctx context.Context, c ticket.Claims) (string, error) {
 		return "", nil
 	}
 	return path.Base(strings.ReplaceAll(name, "\\", "/")), nil
+}
+
+// maxSubtitle caps one subtitle read (a film's longest text track is a few
+// hundred kilobytes).
+const maxSubtitle = 8 << 20
+
+// Subtitle is one of the ticket's file's own text subtitle tracks as WebVTT
+// (by stream index), from the media service or Jellyfin, as the players
+// get it; subtitles.ErrNoTrack when that index is no text subtitle. The
+// online subtitles align a new track against it (subtitles/align.go).
+func (p *Proxy) Subtitle(ctx context.Context, c ticket.Claims, index int) ([]byte, error) {
+	rel := "subtitles/" + strconv.Itoa(index) + ".vtt"
+	var target *url.URL
+	switch {
+	case c.Library() && p.media != nil:
+		target, _, _ = p.libraryTarget(c, rel, nil)
+	case !c.Library() && p.base != nil:
+		target, _, _ = p.target(c, rel, nil)
+	}
+	if target == nil {
+		return nil, errors.New("stream: the ticket's source is not set up")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if c.Library() {
+		p.media.Authorize(req)
+	} else {
+		req.Header.Set("Authorization", clients.AuthHeader(p.apiKey, c.Device, "Reelwise"))
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest:
+		return nil, subtitles.ErrNoTrack
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("stream: a subtitle read got HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, maxSubtitle))
 }

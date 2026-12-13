@@ -1,0 +1,24 @@
+# Opens the player's Subtitles menu: Down brings the controls (play/pause
+# focused), right past forward 10 is Subtitles, OK opens it.
+appId: com.example.movienight
+---
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 6000
+    optional: true
+- pressKey: Remote Dpad Down
+- extendedWaitUntil:
+    visible:
+      id: "player-toggle"
+    timeout: 5000
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible:
+      id: "menu-subtitles"
+    timeout: 8000
+- extendedWaitUntil:
+    visible: "never-on-screen"
+    timeout: 1500
+    optional: true

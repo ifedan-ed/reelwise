@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,9 +59,18 @@ private val Ink = Color(0xFF0B0D12)
 internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close: () -> Unit) {
     val w = play.watch ?: return
     val focus = remember(menu) { FocusRequester() }
+    val list = remember(menu) { LazyListState() }
     // The choice in use takes the focus when a page opens, and again when a
-    // removed subtitle takes the focused row with it.
-    LaunchedEffect(menu, play.online.size) { attempt { focus.requestFocus() } }
+    // removed subtitle takes the focused row with it. Its row is scrolled
+    // into the list first: a lazy list composes only the rows on screen, so
+    // a choice further down (the last of many subtitles found online) had
+    // no row to take the focus, nothing in the panel had it, and the remote
+    // could move nowhere (2026-12-13).
+    LaunchedEffect(menu, play.online.size) {
+        list.scrollToItem(selectedRow(play, menu))
+        withFrameNanos { }
+        attempt { focus.requestFocus() }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.align(Alignment.CenterEnd).width(420.dp).fillMaxHeight()
@@ -67,12 +78,12 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
                 .padding(horizontal = 18.dp, vertical = Tv.safeY),
         ) {
             when (menu) {
-                Menu.Subtitles -> SubtitlesPage(play, focus, go, close)
-                Menu.Search -> SearchPage(play, focus, go, close)
+                Menu.Subtitles -> SubtitlesPage(play, focus, list, go, close)
+                Menu.Search -> SearchPage(play, focus, list, go, close)
                 Menu.Languages -> {
                     Head("Language", back = true)
                     val langs = play.languages?.languages.orEmpty()
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list) {
                         itemsIndexed(langs) { i, l ->
                             val on = l.code == play.language
                             Item(l.name, on, { play.chooseLanguage(l.code); go(Menu.Search) }, "lang-${l.code}",
@@ -82,7 +93,7 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
                 }
                 Menu.Audio -> {
                     Head("Audio")
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list) {
                         itemsIndexed(w.audio) { i, a ->
                             val on = a.index == play.audio || (play.audio == null && i == 0)
                             Item(a.label, on, { play.chooseAudio(a.index); close() }, "menu-$i", if (on) Modifier.focusRequester(focus) else Modifier)
@@ -92,7 +103,7 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
                 Menu.Chapters -> {
                     Head("Chapters")
                     val now = w.chapters.indexOfLast { it.startS * 1000 <= play.position }.coerceAtLeast(0)
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list) {
                         itemsIndexed(w.chapters) { i, c ->
                             Item(c.name.ifBlank { "Chapter ${i + 1}" }, i == now, { play.seekTo((c.startS * 1000).toLong()); close() }, "chapter-$i",
                                 if (i == now) Modifier.focusRequester(focus) else Modifier, detail = clock((c.startS * 1000).toLong()))
@@ -101,7 +112,7 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
                 }
                 Menu.Speed -> {
                     Head("Speed")
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list) {
                         itemsIndexed(SPEEDS) { i, x ->
                             val on = x == play.speed
                             Item(if (x == 1f) "Normal" else "${trimSpeed(x)}×", on, { play.chooseSpeed(x); close() }, "speed-$i",
@@ -114,14 +125,39 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
     }
 }
 
+/** The row of the page's choice in its list (0: the first row). */
+private fun selectedRow(play: PlaySession, menu: Menu): Int {
+    val w = play.watch ?: return 0
+    return when (menu) {
+        Menu.Subtitles -> play.subtitle?.let { subtitleRow(play, it) } ?: 0
+        Menu.Search -> 0
+        Menu.Languages -> play.languages?.languages.orEmpty().indexOfFirst { it.code == play.language }.coerceAtLeast(0)
+        Menu.Audio -> w.audio.indexOfFirst { it.index == play.audio }.coerceAtLeast(0)
+        Menu.Chapters -> w.chapters.indexOfLast { it.startS * 1000 <= play.position }.coerceAtLeast(0)
+        Menu.Speed -> SPEEDS.indexOf(play.speed).coerceAtLeast(0)
+    }
+}
+
+/** A subtitle's row on the Subtitles page (Off is row 0, then the file's
+ * tracks, then those found online); null when it isn't listed. */
+private fun subtitleRow(play: PlaySession, c: SubChoice): Int? {
+    val w = play.watch ?: return null
+    return when (c) {
+        is SubChoice.Track -> w.subtitles.indexOfFirst { it.index == c.index }.takeIf { it >= 0 }?.let { 1 + it }
+        is SubChoice.Online -> play.online.indexOfFirst { it.id == c.id }.takeIf { it >= 0 }?.let { 1 + w.subtitles.size + it }
+    }
+}
+
 @Composable
-private fun SubtitlesPage(play: PlaySession, focus: FocusRequester, go: (Menu) -> Unit, close: () -> Unit) {
+private fun SubtitlesPage(play: PlaySession, focus: FocusRequester, list: LazyListState, go: (Menu) -> Unit, close: () -> Unit) {
     val w = play.watch ?: return
     Head("Subtitles")
     val current = play.subtitle
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("menu-subtitles")) {
+    // A choice no longer in the list (a removed subtitle): Off takes the focus.
+    val listed = current == null || subtitleRow(play, current) != null
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list, modifier = Modifier.testTag("menu-subtitles")) {
         item {
-            Item("Off", current == null, { play.chooseSubtitle(null); close() }, "menu-0", if (current == null) Modifier.focusRequester(focus) else Modifier)
+            Item("Off", current == null, { play.chooseSubtitle(null); close() }, "menu-0", if (current == null || !listed) Modifier.focusRequester(focus) else Modifier)
         }
         itemsIndexed(w.subtitles) { i, t ->
             val on = current == SubChoice.Track(t.index)
@@ -162,14 +198,14 @@ private fun SubtitlesPage(play: PlaySession, focus: FocusRequester, go: (Menu) -
 }
 
 @Composable
-private fun SearchPage(play: PlaySession, focus: FocusRequester, go: (Menu) -> Unit, close: () -> Unit) {
+private fun SearchPage(play: PlaySession, focus: FocusRequester, list: LazyListState, go: (Menu) -> Unit, close: () -> Unit) {
     Head("Download subtitles", back = true)
     val f = play.found
     val langName = play.languages?.languages?.firstOrNull { it.code == play.language }?.name ?: play.language.uppercase(Locale.ROOT)
     val first = remember { FocusRequester() }
     // Once results come in, the best one has the focus.
     LaunchedEffect(f) { if (f != null && f.results.isNotEmpty()) attempt { first.requestFocus() } }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("search-results")) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list, modifier = Modifier.testTag("search-results")) {
         item {
             Item("Language", false, { go(Menu.Languages) }, "search-language", Modifier.focusRequester(focus), detail = langName, icon = "globe")
         }

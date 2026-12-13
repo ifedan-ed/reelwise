@@ -52,14 +52,30 @@ const (
 	fileTTL = 24 * time.Hour
 	// maxDelay is the delay a track may be given, either way.
 	maxDelay = 10 * time.Minute
+	// alignWait is how long adding a subtitle waits for its alignment
+	// against the film's own text track (align.go); one that takes longer
+	// (the file's subtitles being read for the first time) finishes in the
+	// background within alignTimeout and is there from the next play.
+	alignWait    = 15 * time.Second
+	alignTimeout = 10 * time.Minute
+	// alignIndexes: the stream indexes tried for the film's own subtitle
+	// tracks (they follow the picture and the sound tracks).
+	alignIndexes = 40
 )
 
 // Files is what the search reads of the playing file: its name, and two
-// Range reads for the moviehash. The stream proxy implements it.
+// Range reads for the moviehash; and, to align a subtitle added to it
+// (align.go), its own text subtitle tracks as WebVTT, by stream index
+// (ErrNoTrack for an index that is no text subtitle). The stream proxy
+// implements it.
 type Files interface {
 	FileName(ctx context.Context, c ticket.Claims) (string, error)
 	ReadRange(ctx context.Context, c ticket.Claims, off int64, n int) ([]byte, int64, error)
+	Subtitle(ctx context.Context, c ticket.Claims, index int) ([]byte, error)
 }
+
+// ErrNoTrack: the file has no text subtitle at that index.
+var ErrNoTrack = errors.New("subtitles: no such text subtitle in the file")
 
 // Service is the online subtitles: search, the stored tracks, their delay.
 type Service struct {
@@ -509,7 +525,87 @@ func (s *Service) Add(ctx context.Context, u store.User, it Item, source, id str
 	if err != nil {
 		return Track{}, err
 	}
-	return s.track(u, row.ID, row.Language, row.Source, row.SourceRef, row.Release, row.HearingImpaired, row.Format, row.DelayMs, row.AddedBy, row.AddedAt), nil
+	delayMs := row.DelayMs
+	if format == FormatVTT {
+		if d, ok := s.alignNew(ctx, it.File, row.ID, body); ok {
+			delayMs = int32(d * 1000)
+		}
+	}
+	return s.track(u, row.ID, row.Language, row.Source, row.SourceRef, row.Release, row.HearingImpaired, row.Format, delayMs, row.AddedBy, row.AddedAt), nil
+}
+
+// alignNew aligns a just-added subtitle with the film's own text tracks
+// and sets its delay when a steady offset is found (align.go). It waits up
+// to alignWait; a slower alignment carries on in the background, and the
+// answer then says nothing changed yet. ok: the delay set, in seconds.
+func (s *Service) alignNew(ctx context.Context, c ticket.Claims, id int64, body string) (float64, bool) {
+	f := s.files.Load()
+	if f == nil || *f == nil {
+		return 0, false
+	}
+	files := *f
+	type found struct {
+		delay float64
+		ok    bool
+	}
+	done := make(chan found, 1)
+	go func() {
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), alignTimeout)
+		defer cancel()
+		best := Alignment{}
+	tracks:
+		for i := range alignIndexes {
+			// The first read of a film's subtitles extracts them all, which
+			// can outlast one request on a big file: the media service goes
+			// on with it, so a failed read is tried again.
+			var ref []byte
+			var err error
+			for try := 0; ; try++ {
+				if ref, err = files.Subtitle(actx, c, i); err == nil || errors.Is(err, ErrNoTrack) || actx.Err() != nil || try == 5 {
+					break
+				}
+				s.log.InfoContext(actx, "subtitles: the film's own subtitle couldn't be read for aligning yet", "index", i, "err", err)
+				select {
+				case <-actx.Done():
+				case <-time.After(20 * time.Second):
+				}
+			}
+			switch {
+			case actx.Err() != nil:
+				break tracks
+			case err != nil:
+				continue
+			}
+			if a := Align(body, string(ref)); a.Matched > best.Matched {
+				best = a
+			}
+		}
+		if !best.OK {
+			s.log.InfoContext(actx, "subtitles: not aligned", "id", id, "matched", best.Matched, "why", best.Why)
+			done <- found{}
+			return
+		}
+		// A delay someone set meanwhile is theirs: left alone.
+		if r, err := s.q.OnlineSubtitleGet(actx, id); err != nil || r.DelayMs != 0 {
+			done <- found{}
+			return
+		}
+		if err := s.SetDelay(actx, id, best.Delay); err != nil {
+			s.log.WarnContext(actx, "subtitles: the alignment's delay wasn't saved", "id", id, "err", err)
+			done <- found{}
+			return
+		}
+		s.log.InfoContext(actx, "subtitles: aligned with the film's own track", "id", id, "delay_s", best.Delay, "matched", best.Matched)
+		done <- found{best.Delay, true}
+	}()
+	select {
+	case r := <-done:
+		return r.delay, r.ok
+	case <-time.After(alignWait):
+		return 0, false
+	case <-ctx.Done():
+		return 0, false
+	}
 }
 
 func truncate(s string, n int) string {

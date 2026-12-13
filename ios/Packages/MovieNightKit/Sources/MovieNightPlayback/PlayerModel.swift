@@ -532,7 +532,8 @@ public final class PlayerModel {
         subtitle = choice
         switch choice {
         case let .online(id): delay = online.first { $0.id == id }?.delayS ?? 0
-        default: delay = UserDefaults.standard.double(forKey: delayKey)
+        case let .track(i): delay = UserDefaults.standard.double(forKey: delayKey(i))
+        case nil: delay = 0
         }
         fetchLines(choice)
         remote.update(self)
@@ -588,7 +589,7 @@ public final class PlayerModel {
 
     /// Moves the subtitles by `by` seconds (positive: later). A stored online
     /// subtitle's delay is saved on the server for every device once the
-    /// taps stop; the file's own tracks keep one per title on this phone.
+    /// taps stop; each of the file's own tracks keeps its own on this device.
     public func shiftDelay(_ by: Double) {
         delay = min(Self.delayLimit, max(-Self.delayLimit, ((delay + by) * 10).rounded() / 10))
         if case let .online(id) = subtitle {
@@ -600,10 +601,8 @@ public final class PlayerModel {
                 if Task.isCancelled { return }
                 await saveDelay()
             }
-        } else if delay == 0 {
-            UserDefaults.standard.removeObject(forKey: delayKey)
-        } else {
-            UserDefaults.standard.set(delay, forKey: delayKey)
+        } else if case let .track(i) = subtitle {
+            if delay == 0 { UserDefaults.standard.removeObject(forKey: delayKey(i)) } else { UserDefaults.standard.set(delay, forKey: delayKey(i)) }
         }
         showCues(at: position)
     }
@@ -615,7 +614,9 @@ public final class PlayerModel {
         do { let _: Blank = try await api.put("/api/v1/subtitles/\(id)/delay", SubtitleDelayIn(delayS: value)) } catch { say((error as? APIError)?.message ?? "Not saved") }
     }
 
-    private var delayKey: String { "player.subdelay.\(request.media).\(request.tmdbId)" }
+    /// A file track's delay on this device, one per track: one per title
+    /// moved a newly chosen track by the last one's offset (2026-12-13).
+    private func delayKey(_ track: Int) -> String { "player.subdelay.\(request.media).\(request.tmdbId).\(track)" }
 
     /// Opens Download subtitles: the languages once, then a search at once.
     public func openSearch() {

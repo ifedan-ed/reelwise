@@ -126,7 +126,7 @@ val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
  * Subtitles found online (Download subtitles, as on the website): the
  * search, adding one (it shows at once, the film plays on), removing one,
  * and each stored one's delay, saved on the server for every device. The
- * file's own tracks keep one delay per title on this TV. A pick in the
+ * file's own tracks keep one delay each on this TV. A pick in the
  * menu is remembered by the server for the title's next play.
  *
  * Reports (POST /watch/report): start once the picture moves, progress
@@ -517,9 +517,14 @@ class PlaySession(
     private fun useSubtitle(choice: SubChoice?) {
         val w = watch ?: return
         subtitle = choice
+        // Each track's own delay: a stored online one's from the server, a
+        // file track's from this TV, kept per track. One delay per title for
+        // the file's tracks moved a newly chosen track by the last one's
+        // offset (2026-12-13).
         delayS = when (choice) {
             is SubChoice.Online -> online.firstOrNull { it.id == choice.id }?.delayS ?: 0.0
-            else -> prefs.getFloat(delayKey(), 0f).toDouble()
+            is SubChoice.Track -> prefs.getFloat(delayKey(choice.index), 0f).toDouble()
+            null -> 0.0
         }
         val track = (choice as? SubChoice.Track)?.let { c -> w.subtitles.firstOrNull { it.index == c.index } }
         when {
@@ -583,7 +588,7 @@ class PlaySession(
 
     /** Moves the subtitles by `by` seconds (positive: later). A stored online
      * subtitle's delay is saved on the server for every device once the
-     * presses stop; the file's own tracks keep one per title on this TV. */
+     * presses stop; each of the file's own tracks keeps its own on this TV. */
     fun shiftDelay(by: Double) {
         val d = ((delayS + by) * 10).roundToLong() / 10.0
         delayS = d.coerceIn(-DELAY_LIMIT, DELAY_LIMIT)
@@ -597,7 +602,8 @@ class PlaySession(
                     saveDelay()
                 }
             }
-            else -> prefs.edit().apply { if (delayS == 0.0) remove(delayKey()) else putFloat(delayKey(), delayS.toFloat()) }.apply()
+            is SubChoice.Track -> prefs.edit().apply { if (delayS == 0.0) remove(delayKey(c.index)) else putFloat(delayKey(c.index), delayS.toFloat()) }.apply()
+            null -> Unit
         }
         showCues()
     }
@@ -609,7 +615,7 @@ class PlaySession(
         attempt { api.put<Ok, SubtitleDelayIn>("/api/v1/subtitles/$id/delay", SubtitleDelayIn(value)) }.onFailure { say(it.message ?: "Not saved") }
     }
 
-    private fun delayKey() = "subdelay:$media:$tmdbId"
+    private fun delayKey(track: Int) = "subdelay:$media:$tmdbId:$track"
 
     /** Opens Download subtitles: the languages once, then a search at once. */
     fun openSearch() {

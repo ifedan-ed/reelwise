@@ -162,7 +162,8 @@ export class Player {
     this.episode = episode;
     this.destroyed = false;
     this.listeners = [];
-    this.delayKey = `subdelay:${media}:${tmdbId}`;
+    // A file track's delay in this browser, one per track (subdelay:...:<index>).
+    this.delayKey = (index) => `subdelay:${media}:${tmdbId}:${index}`;
   }
 
   // ---------------------------------------------------------------- start
@@ -238,7 +239,7 @@ export class Player {
     this.v = h("video.pl-video", { playsinline: true, preload: "auto", poster: info.backdrop, "aria-label": info.title });
     this.subLayer = h("div.pl-subs", { "aria-live": "off" });
     this.subs = new TextSubs(this.v, this.subLayer);
-    this.subs.delay = store(this.delayKey) || 0;
+    this.subs.delay = 0; // the chosen track's own, from startSub
     this.shift = 0; // the stream's clock against the file's (setShift)
     this.size = store("subsize") || 1;
     this.speed = 1;
@@ -906,10 +907,12 @@ export class Player {
     this.osd(t ? t.label : "Subtitles off");
   }
 
-  // A track found online keeps its own delay, on the server (every device
-  // gets it); the file's own tracks share one per title, in this browser.
+  // Each track keeps its own delay: one found online on the server (every
+  // device gets it), each of the file's own tracks in this browser. One per
+  // title for the file's tracks moved a newly chosen track by the last
+  // one's offset.
   useDelay(t) {
-    const d = isOnline(t) ? t.online.delay : store(this.delayKey) || 0;
+    const d = !t ? 0 : isOnline(t) ? t.online.delay : store(this.delayKey(t.index)) || 0;
     this.subs.setDelay(d);
     if (this.ass) this.ass.timeOffset = this.shift - d;
   }
@@ -920,7 +923,7 @@ export class Player {
     if (this.ass) this.ass.timeOffset = this.shift - d;
     const t = this.info.subtitles.find((s) => s.index === this.sub);
     if (isOnline(t)) this.online.saveDelay(t, d);
-    else if (d) store(this.delayKey, d); else unstore(this.delayKey);
+    else if (t) { if (d) store(this.delayKey(t.index), d); else unstore(this.delayKey(t.index)); }
     if (this.delayEl) this.delayEl.textContent = signed(d);
   }
 
