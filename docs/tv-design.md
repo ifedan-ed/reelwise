@@ -16,7 +16,7 @@ Two ways were weighed:
 | Player | Media3 ExoPlayer: hardware decoding, audio passthrough (AC-3, E-AC-3, DTS on a receiver), the TV's own MediaSession (remote keys, Google Assistant), frame-rate matching, track selection built in | libmpv in a SurfaceView: plays nearly anything and decodes through MediaCodec, but draws through its own renderer, has no MediaSession (the TV's media keys, the Assistant), and its C++ runtime clashed with React Native's (below) |
 | Effort | A new app: sign-in by code, profiles, Home, title, episodes, search, player, reports. About the size of the TV part of the Expo app | Smaller: the API layer exists; but every screen still has to be built for TV anyway |
 | Updates | A new APK or Play release for every change (no over-the-air updates) | Over-the-air JavaScript updates on channel android-tv |
-| Google Play | Same package (`com.example.movienight`) is possible: Play takes a separate TV bundle in the same listing, signed with the same upload key, with its own version codes. **the owner's call before anything is published** (see below) | Already in the listing's TV form factor |
+| Google Play | Same package (`com.example.movienight`) is possible: Play takes a separate TV bundle in the same listing, signed with the same upload key, with its own version codes. the owner's call before anything is published (see below) | Already in the listing's TV form factor |
 
 The choice is (a). What the owner asked for is a native feel, and only (a)
 gives it fully: the system's own TV components and focus, and the system's

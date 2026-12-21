@@ -43,7 +43,7 @@ type Config struct {
 	// once (MEDIA_MAX_TRANSCODES). Remuxes are cheap and not counted.
 	MaxTranscodes int
 	HW            HW
-	// IdleAfter: a job no segment was asked of for this long is stopped
+	// IdleAfter: a job with no active requests for this long is stopped
 	// (the player went away without saying so).
 	IdleAfter time.Duration
 	Log       *slog.Logger

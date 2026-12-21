@@ -234,7 +234,8 @@ class PlaySession(
     private var linesJob: Job? = null
     private var lastCues: List<Cue> = emptyList()
     private var delaySave: Job? = null
-    private var pendingDelay: Pair<Int, Double>? = null
+    private val delayEdits = OnlineDelays()
+    private var delayWriter: Job? = null
     /** Which reports go out (Reports.kt). */
     private val reports = Reports()
     /** Whether a failed stream gets a fresh one (Retry.kt). */
@@ -517,13 +518,18 @@ class PlaySession(
     private fun useSubtitle(choice: SubChoice?) {
         val w = watch ?: return
         subtitle = choice
-        // Each track's own delay: a stored online one's from the server, a
-        // file track's from this TV, kept per track. One delay per title for
-        // the file's tracks moved a newly chosen track by the last one's
-        // offset (2026-12-13).
+        // A stored download follows its id. A file track belongs to one
+        // movie or episode on this TV.
         delayS = when (choice) {
-            is SubChoice.Online -> online.firstOrNull { it.id == choice.id }?.delayS ?: 0.0
-            is SubChoice.Track -> prefs.getFloat(delayKey(choice.index), 0f).toDouble()
+            is SubChoice.Online -> delayEdits.value(choice.id, online.firstOrNull { it.id == choice.id }?.delayS ?: 0.0)
+            is SubChoice.Track -> delayKeys(choice.index).read(
+                { key -> if (prefs.contains(key)) prefs.getFloat(key, 0f) else null },
+                { old, key, value ->
+                    val edit = prefs.edit().remove(old)
+                    if (value != null) edit.putFloat(key, value)
+                    edit.apply()
+                }
+            ).toDouble()
             null -> 0.0
         }
         val track = (choice as? SubChoice.Track)?.let { c -> w.subtitles.firstOrNull { it.index == c.index } }
@@ -590,32 +596,45 @@ class PlaySession(
      * subtitle's delay is saved on the server for every device once the
      * presses stop; each of the file's own tracks keeps its own on this TV. */
     fun shiftDelay(by: Double) {
+        val selected = subtitle ?: return
         val d = ((delayS + by) * 10).roundToLong() / 10.0
         delayS = d.coerceIn(-DELAY_LIMIT, DELAY_LIMIT)
-        when (val c = subtitle) {
+        when (val c = selected) {
             is SubChoice.Online -> {
                 online = online.map { if (it.id == c.id) it.copy(delayS = delayS) else it }
                 delaySave?.cancel()
-                pendingDelay = c.id to delayS
+                delayEdits.set(c.id, delayS)
                 delaySave = scope.launch {
                     delay(DELAY_SAVE_AFTER_MS)
-                    saveDelay()
+                    saveDelays()
                 }
             }
-            is SubChoice.Track -> prefs.edit().apply { if (delayS == 0.0) remove(delayKey(c.index)) else putFloat(delayKey(c.index), delayS.toFloat()) }.apply()
-            null -> Unit
+            is SubChoice.Track -> {
+                val key = delayKeys(c.index).key
+                val edit = prefs.edit()
+                if (delayS == 0.0) edit.remove(key) else edit.putFloat(key, delayS.toFloat())
+                edit.apply()
+            }
         }
         showCues()
     }
 
-    /** Sends the delay waiting to be saved, if any. */
-    private suspend fun saveDelay() {
-        val (id, value) = pendingDelay ?: return
-        pendingDelay = null
-        attempt { api.put<Ok, SubtitleDelayIn>("/api/v1/subtitles/$id/delay", SubtitleDelayIn(value)) }.onFailure { say(it.message ?: "Not saved") }
+    /** A later tap cancels only the timer. Requests already sent finish in
+     * order, including the last batch when the play closes. */
+    private fun saveDelays() {
+        val batch = delayEdits.drain()
+        if (batch.isEmpty()) return
+        val previous = delayWriter
+        delayWriter = CoroutineScope(Dispatchers.Main).launch {
+            previous?.join()
+            for ((id, value) in batch) {
+                attempt { api.put<Ok, SubtitleDelayIn>("/api/v1/subtitles/$id/delay", SubtitleDelayIn(value)) }
+                    .onFailure { if (scope.isActive) say(it.message ?: "Not saved") }
+            }
+        }
     }
 
-    private fun delayKey(track: Int) = "subdelay:$media:$tmdbId:$track"
+    private fun delayKeys(track: Int) = fileDelayKeys(media, tmdbId, season, episode, track)
 
     /** Opens Download subtitles: the languages once, then a search at once. */
     fun openSearch() {
@@ -681,6 +700,7 @@ class PlaySession(
             try {
                 api.delete("/api/v1/subtitles/${t.id}")
             } catch (e: ApiError) { say(e.message ?: "Not removed"); return@launch }
+            delayEdits.remove(t.id)
             online = online.filter { it.id != t.id }
             if (subtitle == SubChoice.Online(t.id)) chooseSubtitle(null)
             say("Removed")
@@ -896,7 +916,8 @@ class PlaySession(
     fun release() {
         stop()
         // A delay changed just before leaving still reaches the server.
-        if (pendingDelay != null) CoroutineScope(Dispatchers.IO).launch { saveDelay() }
+        delaySave?.cancel()
+        saveDelays()
         ticker?.cancel()
         cueTicker?.cancel()
         scope.cancel()

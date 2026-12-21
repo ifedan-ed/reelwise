@@ -134,6 +134,20 @@ says in plain words when it is hit.
 
 ### Watches and progress
 
+The media service retires an idle HLS job two minutes after its last
+request finishes. A player waiting for the first frame or a new segment
+still counts as active. A segment request can wait up to 90 seconds.
+Explicit stops still end playback immediately. See `server/internal/media/engine/engine.go`
+and `server/internal/media/engine/jobs.go`.
+
+When HLS copies a video stream, the first run and a later seek use
+the same file clock. On a film with B-frames the first decode timestamp
+can be negative. Moving only the first run forward makes the next one
+overlap it. The remux keeps the original timestamps in
+`server/internal/media/engine/ffargs.go`. The regression test
+`TestRemuxClockAcrossRestartWithBFrames` checks the join with copied
+audio, converted audio and no audio.
+
 | What | Value | Where it's set | Why it exists / what happens when it's hit |
 |---|---|---|---|
 | Watch date | at most 1 day in the future, not before 1900. A date without a time means 20:00 that day in the person's own zone | hard-coded, `server/internal/rw/title/when.go`; reports from other players `server/internal/scrobble/scrobble.go` (`FutureSlack`, future check only) | 422 "watched_at is in the future" / "watched_at is too early" |
@@ -343,7 +357,7 @@ About the digests:
 
 | What | Value | Where it's set | Why it exists / what happens when it's hit |
 |---|---|---|---|
-| Page data kept in the tab | 60 s; any change you make clears it all | hard-coded, `web/static/js/api.js:6`, `:50` | Back and tab switches are instant. A reload starts fresh |
+| Page data kept in the tab | 60 s; any change you make clears it all | hard-coded, `web/static/js/api.js:6`, `:50` | Back and tab switches show the kept data without a request. A reload starts fresh |
 | "Rate it" bar | asked again at most every 5 min | hard-coded, `web/static/js/app.js:22` | |
 | A requested title's open page | asks for its status every 8 s while requested or downloading; once Radarr or Sonarr has the file, every 15 s until it plays, for at most 5 min (the phone app the same) | hard-coded, `web/static/js/actions.js` (`availableEvery`, `availableFor`), `mobile/src/components/TitleActions.tsx` (`AVAILABLE_FOR`) | The page turns to Play without a reload once the worker's scan or sync has the file (`arr-imports`); a file no library reads is not asked about for as long as the page stays open |
 | Genres and streaming services (Discover) | 1 h | hard-coded, `web/static/js/views/discover.js:30` | |
@@ -364,7 +378,10 @@ About the digests:
 | Play here: Quality | Original, 1080p at 8 Mbps, 720p at 4 Mbps, 480p at 1.5 Mbps (the whole stream; the sound is AAC at 192, 128 and 96 kbps, 480p and 720p in stereo). Only presets smaller than the file, in size or in bitrate, are offered. The choice is kept per browser (`mn:quality` in localStorage) | hard-coded, `server/internal/media/quality/quality.go` (`Presets`) | A lower quality is always a conversion: on the media service it takes one of the `MEDIA_MAX_TRANSCODES` slots; from Jellyfin, Jellyfin transcodes. With no slot free, a change is refused ("A lower quality has to be converted, and too many films are being converted right now. Try again in a moment.") and the film plays on as it was; a new play with a lower quality kept plays at Original and the player says so |
 | Play here: waiting for a segment | 90 s for the first byte, then 2 tries more | hard-coded, `web/static/js/player/player.js` (`FIRST_BYTE_WAIT`) | As long as the media service waits for a transcode's segment (`segmentWait`) |
 | Play here: resume prompt | only for a place past 30 s and before 95% of the runtime | hard-coded, `web/static/js/player/player.js` (`RESUME_MIN`, `RESUME_MAX_SHARE`) | |
-| Play here: subtitle delay and size | the delay of the file's own tracks per title, the size for every title, the volume, in this browser's localStorage (`mn:subdelay:<media>:<id>`, `mn:subsize`, `mn:volume`). A track added online keeps its delay on the server, for every device | `web/static/js/player/player.js`, `web/static/js/player/online.js` | The server's copy is saved 0.6 s after the last change |
+| Browser subtitle timing, size and volume | Each file track keeps its own delay. The localStorage key is `mn:subdelay:movie:<id>:<track>` or `mn:subdelay:tv:<id>:<season>:<episode>:<track>`. Size and volume apply across titles (`mn:subsize`, `mn:volume`). | `web/static/js/player/player.js` | A series-wide adjustment moves once to the first episode that uses that track. |
+| Android phone subtitle timing | Each episode and file track has its own delay in the app. Size applies across titles. | `mobile/src/lib/player/prefs.ts`, `mobile/src/lib/player/timing.ts` | Sign-out clears local player preferences. |
+| Android TV and Apple subtitle timing | A local offset belongs to one file track in one movie or episode. | `tv-android/app/src/main/java/com/example/movienight/tv/player/SubtitleDelays.kt`, `ios/Packages/MovieNightKit/Sources/MovieNightKit/SubtitleDelays.swift` | The first episode that uses a track inherits its old series offset once. Other episodes keep their own offsets. Movie settings stay in place. |
+| Downloaded subtitle timing | The server keeps it per downloaded track for all devices. | `web/static/js/player/online.js`, `mobile/src/lib/player/usePlayer.ts`, `PlaySession.kt`, `PlayerModel.swift` | The player sends changes 0.6 seconds after the last tap or when it closes. Changing a second track preserves the first save. |
 | The subtitle picked | one per person and title (a show's, for all its episodes), in Postgres (`subtitle_choices`), kept until the next pick | `server/internal/playback/subpick.go` | The automatic choice stores nothing; only a pick in the player's menu does |
 | MDBList list preview | draws the first 120 titles, then "…and N more once it's added" | hard-coded, `web/static/js/views/mdblist.js:71` | Following keeps every title |
 | Offline copy (service worker) | the app shell and static files, network first; never `/api` | `web/static/sw.js:29` | The site opens without a connection but shows no data |

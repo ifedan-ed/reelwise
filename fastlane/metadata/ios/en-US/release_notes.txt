@@ -1,1 +1,1 @@
-Reelwise everywhere: every screen, message and device name now uses the app's name.
+Adjust subtitle timing separately for each language and episode. When you return to an episode, Reelwise remembers its timing. Switching subtitles quickly also keeps your adjustments to downloaded tracks.

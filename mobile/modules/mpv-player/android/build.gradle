@@ -22,4 +22,5 @@ dependencies {
   // 1.0.0, not 1.1.0: 1.1.0's AAR asks for compileSdk 37, while Expo SDK 57
   // compiles against 36 with AGP 8.12, whose highest supported is 36.
   implementation 'dev.jdtech.mpv:libmpv:1.0.0'
+  testImplementation 'junit:junit:4.13.2'
 }

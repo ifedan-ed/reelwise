@@ -35,12 +35,7 @@ function b64ToUrl(b64: string): string {
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function normalizeServer(input: string): string {
-  let s = input.trim();
-  if (!s) return "";
-  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
-  return s.replace(/\/+$/, "");
-}
+export { normalizeServer } from "./serverAddress";
 
 function deviceName(): string {
   const name = Constants.deviceName || "";

@@ -26,6 +26,7 @@ export class OnlineSubs {
     this.found = null;     // the last search's answer
     this.machine = false;  // machine-translated results shown
     this.busy = false;
+    this.pending = new Map();
     this.sync(player.info);
   }
 
@@ -54,7 +55,7 @@ export class OnlineSubs {
 
   asTrack(t) {
     return { index: `o${t.id}`, label: t.label, language: t.language, kind: t.kind, url: t.url, hearing_impaired: t.hearing_impaired,
-      online: { id: t.id, delay: t.delay_s, canRemove: t.can_remove, release: t.release, hi: t.hearing_impaired } };
+      online: { id: t.id, delay: this.pending.get(t.id)?.delay ?? t.delay_s, canRemove: t.can_remove, release: t.release, hi: t.hearing_impaired } };
   }
 
   // merge puts the stored tracks after the file's own in a watch answer.
@@ -64,14 +65,31 @@ export class OnlineSubs {
 
   // ------------------------------------------------------------- the delay
 
-  // saveDelay keeps a stored track's delay on the server, once the [ and ]
-  // presses stop.
+  // Only another change to this same track can replace its pending save.
   saveDelay(t, d) {
     t.online.delay = d;
-    clearTimeout(this.delayTimer);
-    this.delayTimer = setTimeout(() => {
-      put(`/api/v1/subtitles/${t.online.id}/delay`, { delay_s: d }).catch((e) => toast(e.message, { error: true }));
-    }, DELAY_SAVE_AFTER);
+    const id = t.online.id;
+    this.cancelDelay(id);
+    this.pending.set(id, { delay: d, timer: setTimeout(() => this.sendDelay(id), DELAY_SAVE_AFTER) });
+  }
+
+  cancelDelay(id) {
+    const saved = this.pending.get(id);
+    if (!saved) return;
+    clearTimeout(saved.timer);
+    this.pending.delete(id);
+  }
+
+  sendDelay(id, keepalive = false) {
+    const saved = this.pending.get(id);
+    if (!saved) return;
+    this.cancelDelay(id);
+    put(`/api/v1/subtitles/${id}/delay`, { delay_s: saved.delay }, { keepalive })
+      .catch((e) => toast(e.message, { error: true }));
+  }
+
+  flushDelays() {
+    for (const id of this.pending.keys()) this.sendDelay(id, true);
   }
 
   // ------------------------------------------------------------- the panel
@@ -134,6 +152,7 @@ export class OnlineSubs {
       toast(e.message, { error: true });
       return;
     }
+    this.cancelDelay(t.online.id);
     this.tracks = this.tracks.filter((x) => x.index !== t.index);
     if (this.p.sub === t.index) await this.p.chooseSub(null);
     this.merge(this.p.info);

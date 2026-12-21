@@ -1,11 +1,10 @@
-// The player's remembered choices, as the website keeps them: a subtitle
-// delay per title (a file's subtitles are usually off by the same amount
-// every time) and one subtitle size. Cleared with everything else of the
-// person at sign-out.
+// One subtitle size and each file track's timing. Cleared at sign-out.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { Delays } from "./timing";
+import { timingKey } from "./timing";
 
 const PREFIX = "mn:player:";
-const delayKey = (media: string, tmdbId: number) => `${PREFIX}subdelay:${media}:${tmdbId}`;
+const oldKey = (media: string, tmdbId: number) => `${PREFIX}subdelay:${media}:${tmdbId}`;
 const SIZE_KEY = `${PREFIX}subsize`;
 
 async function read(key: string): Promise<number | null> {
@@ -18,14 +17,19 @@ async function read(key: string): Promise<number | null> {
   }
 }
 
-export async function loadPlayerPrefs(media: string, tmdbId: number): Promise<{ delay: number; size: number }> {
-  const [delay, size] = await Promise.all([read(delayKey(media, tmdbId)), read(SIZE_KEY)]);
-  return { delay: delay ?? 0, size: size ?? 1 };
+export async function loadPlayerPrefs(media: string, tmdbId: number, season: number | null, episode: number | null) {
+  const [raw, previous, size] = await Promise.all([
+    AsyncStorage.getItem(timingKey(media, tmdbId, season, episode)).catch(() => null),
+    read(oldKey(media, tmdbId)), read(SIZE_KEY),
+  ]);
+  return { raw, previous, size: size ?? 1 };
 }
 
-export function saveDelay(media: string, tmdbId: number, delay: number) {
-  const key = delayKey(media, tmdbId);
-  (delay ? AsyncStorage.setItem(key, String(delay)) : AsyncStorage.removeItem(key)).catch(() => {});
+export function saveDelays(media: string, tmdbId: number, season: number | null, episode: number | null, values: Delays) {
+  const key = timingKey(media, tmdbId, season, episode);
+  AsyncStorage.setItem(key, JSON.stringify(values))
+    .then(() => AsyncStorage.removeItem(oldKey(media, tmdbId)))
+    .catch(() => {});
 }
 
 export function saveSize(size: number) {

@@ -7,8 +7,6 @@ import { clearPlayerPrefs } from "./player/prefs";
 import { load, remove, save } from "./storage";
 import { clearTitleStates } from "./titleState";
 
-const DEFAULT_SERVER = "https://movienight.example.com";
-
 /** "3 changes made on this phone weren't saved: ..." */
 export function lostNote(n: number): string {
   return `${n} ${n === 1 ? "change" : "changes"} made on this phone (ratings, ticks, lists, ...) ${n === 1 ? "wasn't" : "weren't"} saved: ${n === 1 ? "it was" : "they were"} still waiting to reach Reelwise when this phone was signed out.`;
@@ -30,7 +28,7 @@ const Ctx = createContext<Session | null>(null);
 /** `onSignedOut` empties what the app keeps of the person (its cache). */
 export function SessionProvider({ children, onSignedOut }: { children: ReactNode; onSignedOut: () => void }) {
   const [ready, setReady] = useState(false);
-  const [server, setServer] = useState(DEFAULT_SERVER);
+  const [server, setServer] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState<number | null>(null);
 
@@ -57,7 +55,7 @@ export function SessionProvider({ children, onSignedOut }: { children: ReactNode
         const lost = await clearOutbox();
         if (lost) addSignOutNote(lostNote(lost));
       }
-      const srv = s || DEFAULT_SERVER;
+      const srv = s || "";
       configure(srv, t || "", () => { forget(); });
       setServer(srv);
       setToken(t);

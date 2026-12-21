@@ -100,9 +100,13 @@ export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: {
         {info.subtitle_search ? (
           <Item label="Download subtitles" on={false} icon="download" testID="player-download-subs" onPress={() => { onGo("online"); c.openSearch(); }} />
         ) : null}
-        <Head>Delay</Head>
-        <Stepper value={signed(p.delay)} lessLabel="Subtitles earlier" moreLabel="Subtitles later"
-          onLess={() => c.setDelay(p.delay - DELAY_STEP)} onMore={() => c.setDelay(p.delay + DELAY_STEP)} onReset={() => c.setDelay(0)} />
+        {p.sub != null ? (
+          <>
+            <Head>Delay</Head>
+            <Stepper value={signed(p.delay)} lessLabel="Subtitles earlier" moreLabel="Subtitles later"
+              onLess={() => c.setDelay(p.delay - DELAY_STEP)} onMore={() => c.setDelay(p.delay + DELAY_STEP)} onReset={() => c.setDelay(0)} />
+          </>
+        ) : null}
         <Head>Size</Head>
         <Stepper value={`${Math.round(p.size * 100)}%`} lessLabel="Smaller subtitles" moreLabel="Larger subtitles"
           onLess={() => c.sizeBy(-1)} onMore={() => c.sizeBy(1)} />

@@ -1,5 +1,1 @@
-The app is called Reelwise on every screen now.
-Home has Movies and Shows tabs.
-Seeking in a film is quicker.
-Subtitle fixes.
-Pressing Up on a title page goes back to the top.
+Adjust subtitle timing separately for each language and episode. When you return to an episode, Reelwise remembers its timing. Switching subtitles quickly also keeps your adjustments to downloaded tracks.

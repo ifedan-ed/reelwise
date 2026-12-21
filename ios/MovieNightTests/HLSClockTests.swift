@@ -4,8 +4,8 @@ import XCTest
 
 /// How AVPlayer places the media service's HLS on its timeline, measured.
 ///
-/// The stream is a test clip remuxed exactly as the media service remuxes
-/// (engine/ffargs.go), with a keyframe every 5 s, so its segments start
+/// The test clip uses the older remux format, with a keyframe every
+/// 5 seconds. Its segments start
 /// seconds away from the playlist's 6-second grid, and segments 10 and up
 /// come from a second ffmpeg run (as after a seek far ahead), overlapping
 /// segment 9. Every frame carries its own number as 16 black or white
@@ -38,35 +38,51 @@ final class HLSClockTests: XCTestCase {
             if item.status == .failed { XCTFail("failed: \(String(describing: item.error))"); return }
             try await Task.sleep(nanoseconds: 200_000_000)
         }
+        guard item.status == .readyToPlay else {
+            XCTFail("The test clip never became ready to play")
+            return
+        }
         print("MN-HLS ready status=\(item.status.rawValue) duration=\(item.duration.seconds)")
-        player.play()
-        try await Task.sleep(nanoseconds: 3_000_000_000)
-        player.pause()
-        try await Task.sleep(nanoseconds: 500_000_000)
-        measure("start+3s", player, output)
+        try await playSample(player)
+        XCTAssertTrue(measure("start+3s", player, output), "The opening picture never appeared")
 
         for target in [31.0, 95.0, 20.0, 61.0, 7.0, 130.0, 44.0] {
             player.pause()
             let done = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             try await Task.sleep(nanoseconds: 1_500_000_000)
-            measure("seek \(target) done=\(done)", player, output)
-            player.play()
-            try await Task.sleep(nanoseconds: 3_000_000_000)
-            player.pause()
-            try await Task.sleep(nanoseconds: 500_000_000)
-            measure("seek \(target) +3s", player, output)
+            XCTAssertTrue(done, "The seek to \(target) was interrupted")
+            let atTarget = measure("seek \(target) done=\(done)", player, output)
+            try await playSample(player)
+            let afterPlay = measure("seek \(target) +3s", player, output)
+            XCTAssertTrue(atTarget || afterPlay, "No picture was available for the seek to \(target)")
         }
         if let log = item.accessLog() {
             for e in log.events { print("MN-HLS access uri=\(e.uri ?? "-") seg=\(e.numberOfMediaRequests)") }
         }
     }
 
-    private func measure(_ label: String, _ player: AVPlayer, _ output: AVPlayerItemVideoOutput) {
+    // Measure three seconds of playback. A slow connection can spend
+    // the first few seconds fetching a fragment without moving the clock.
+    private func playSample(_ player: AVPlayer) async throws {
+        let start = player.currentTime().seconds
+        let deadline = Date().addingTimeInterval(20)
+        player.play()
+        defer { player.pause() }
+        while player.currentTime().seconds - start < 3 && Date() < deadline {
+            if player.currentItem?.status == .failed { break }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        player.pause()
+        XCTAssertGreaterThanOrEqual(player.currentTime().seconds - start, 3, "Playback stalled at \(start)")
+        try await Task.sleep(nanoseconds: 500_000_000)
+    }
+
+    private func measure(_ label: String, _ player: AVPlayer, _ output: AVPlayerItemVideoOutput) -> Bool {
         let t = player.currentTime()
         var shown = CMTime.invalid
         guard let pb = output.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &shown) else {
             print("MN-HLS \(label): player=\(fmt(t.seconds)) no frame")
-            return
+            return false
         }
         let n = Self.frameNumber(pb)
         let file = Double(n) / 25
@@ -74,6 +90,7 @@ final class HLSClockTests: XCTestCase {
         // Within two frames at 25 fps: the picture on screen is the frame
         // at the player's time (the output hands the one just shown).
         XCTAssertLessThan(abs(file - t.seconds), 0.085, label)
+        return true
     }
 
     private func fmt(_ v: Double) -> String { String(format: "%.3f", v) }

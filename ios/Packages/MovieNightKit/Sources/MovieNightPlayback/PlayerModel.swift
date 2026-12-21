@@ -130,7 +130,8 @@ public final class PlayerModel {
     private var cancellables = Set<AnyCancellable>()
     private var itemObservers = Set<AnyCancellable>()
     private var delaySave: Task<Void, Never>?
-    private var pendingDelay: (Int, Double)?
+    private var delayEdits = OnlineDelays()
+    private var delayWriter: Task<Void, Never>?
     private var remote = RemoteControls()
 
     public static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
@@ -531,8 +532,8 @@ public final class PlayerModel {
         guard watch != nil else { return }
         subtitle = choice
         switch choice {
-        case let .online(id): delay = online.first { $0.id == id }?.delayS ?? 0
-        case let .track(i): delay = UserDefaults.standard.double(forKey: delayKey(i))
+        case let .online(id): delay = delayEdits.value(id, fallback: online.first { $0.id == id }?.delayS ?? 0)
+        case let .track(i): delay = request.fileDelay(i)
         case nil: delay = 0
         }
         fetchLines(choice)
@@ -591,32 +592,40 @@ public final class PlayerModel {
     /// subtitle's delay is saved on the server for every device once the
     /// taps stop; each of the file's own tracks keeps its own on this device.
     public func shiftDelay(_ by: Double) {
+        guard subtitle != nil else { return }
         delay = min(Self.delayLimit, max(-Self.delayLimit, ((delay + by) * 10).rounded() / 10))
         if case let .online(id) = subtitle {
             online = online.map { var o = $0; if o.id == id { o.delayS = delay }; return o }
-            pendingDelay = (id, delay)
+            delayEdits.set(id, delay)
             delaySave?.cancel()
             delaySave = Task {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 if Task.isCancelled { return }
-                await saveDelay()
+                saveDelays()
             }
         } else if case let .track(i) = subtitle {
-            if delay == 0 { UserDefaults.standard.removeObject(forKey: delayKey(i)) } else { UserDefaults.standard.set(delay, forKey: delayKey(i)) }
+            request.setFileDelay(delay, for: i)
         }
         showCues(at: position)
     }
 
-    private func saveDelay() async {
-        guard let waiting = pendingDelay else { return }
-        let (id, value) = waiting
-        pendingDelay = nil
-        do { let _: Blank = try await api.put("/api/v1/subtitles/\(id)/delay", SubtitleDelayIn(delayS: value)) } catch { say((error as? APIError)?.message ?? "Not saved") }
+    /// Cancel only the timer. Requests finish in order even when the
+    /// previous request is still in flight as another tap is saved.
+    private func saveDelays() {
+        let batch = delayEdits.drain()
+        guard !batch.isEmpty else { return }
+        let previous = delayWriter
+        delayWriter = Task {
+            await previous?.value
+            for (id, value) in batch {
+                do {
+                    let _: Blank = try await api.put("/api/v1/subtitles/\(id)/delay", SubtitleDelayIn(delayS: value))
+                } catch {
+                    say((error as? APIError)?.message ?? "Not saved")
+                }
+            }
+        }
     }
-
-    /// A file track's delay on this device, one per track: one per title
-    /// moved a newly chosen track by the last one's offset (2026-12-13).
-    private func delayKey(_ track: Int) -> String { "player.subdelay.\(request.media).\(request.tmdbId).\(track)" }
 
     /// Opens Download subtitles: the languages once, then a search at once.
     public func openSearch() {
@@ -686,6 +695,7 @@ public final class PlayerModel {
             say((error as? APIError)?.message ?? "Not removed")
             return
         }
+        delayEdits.remove(t.id)
         online = online.filter { $0.id != t.id }
         if subtitle == .online(t.id) { chooseSubtitle(nil) }
         say("Removed")
@@ -797,7 +807,8 @@ public final class PlayerModel {
     /// everything let go.
     public func close() {
         stop()
-        if pendingDelay != nil { Task { await saveDelay() } }
+        delaySave?.cancel()
+        saveDelays()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         linesTask?.cancel()

@@ -87,16 +87,20 @@ stop there. Resume on a title page starts at the second it shows.
   target, so taps of +10 s add up.
 - Subtitles are drawn by the app from the player's time: WebVTT, SubRip and
   ASS (`MovieNightKit/Subtitles.swift`), with the delay by tenths of a
-  second, Download subtitles, and removing one found online.
+  second, Download subtitles, and removing one found online. The app
+  remembers a separate delay for each file track in a movie or episode.
+  The server keeps the delay on each downloaded subtitle across devices.
 
 AVPlayer places each HLS segment of the media service by its own timestamps
 (`tfdt`), so its time is the file's own time and the subtitles need no
 correction. `MovieNightTests/HLSClockTests` proves it on a clip whose frames
 carry their own number (`scripts/clock-test-stream.sh` makes the stream,
 cut as the media service cut remuxes before December 2026). The media
-service now lists each segment's true length and makes the same segment
-whichever ffmpeg run makes it, so the playlist's times and the segments'
-agree as well.
+service now lists each segment's true length and keeps a consistent
+timeline when the server restarts a remux. The server regression test
+`TestRemuxClockAcrossRestartWithBFrames` covers copied, converted and
+muted audio. The iOS test checks that playback advances and a picture is
+available after each seek. An unreachable test stream is reported as a skip.
 
 ## Layout
 

@@ -25,6 +25,7 @@ import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Button } from "@/components/ui";
 import { ApiError, takeSignOutReason } from "@/lib/api";
+import { initialAddress } from "@/lib/serverAddress";
 import { normalizeServer, pollTVCode, signInMethods, signInWithPassword, startTVCode, type SignedIn } from "@/lib/auth";
 import { setErrorReports } from "@/lib/errorReports";
 import { forgetAccount, linkUrl, parseAccounts, qrPath, rememberAccount, shortHost, type KnownAccount } from "@/lib/quickConnect";
@@ -42,7 +43,7 @@ type Step = { kind: "main" } | { kind: "address" } | { kind: "password"; account
 
 export function TVSignIn() {
   const { server, setSignedIn } = useSession();
-  const [srv, setSrv] = useState(server);
+  const [srv, setSrv] = useState(() => initialAddress(server));
   // What the server answered, kept with its address so an answer for the
   // address before a change never shows. false: no Movie Night answered.
   const [answer, setAnswer] = useState<{ srv: string; methods: SignInMethodsOut | false } | null>(null);
@@ -57,6 +58,7 @@ export function TVSignIn() {
   // What the server at srv offers; no answer means it isn't one (or is
   // down), and the address is asked for.
   useEffect(() => {
+    if (!srv) return;
     const ctrl = new AbortController();
     signInMethods(srv, ctrl.signal).then((m) => {
       if (ctrl.signal.aborted) return;
@@ -97,7 +99,7 @@ export function TVSignIn() {
   };
 
   const ok = methods !== null && methods !== false;
-  const askAddress = step.kind === "address" || methods === false;
+  const askAddress = !srv || step.kind === "address" || methods === false;
   const here = accounts.filter((a) => a.server === srv);
 
   return (
@@ -116,7 +118,7 @@ export function TVSignIn() {
       {askAddress ? (
         <AddressStep initial={methods === false ? srv : shortHost(srv)} failed={methods === false}
           onDone={(next) => { setSrv(next); setStep({ kind: "main" }); }}
-          onCancel={methods === false ? undefined : () => setStep({ kind: "main" })} />
+          onCancel={!srv || methods === false ? undefined : () => setStep({ kind: "main" })} />
       ) : !ok ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: 80 }} />
       ) : step.kind === "password" ? (
@@ -244,7 +246,7 @@ function AddressStep({ initial, failed, onDone, onCancel }: {
         hasTVPreferredFocus testID="tv-address" />
       {failed ? <Text style={st.err}>No Reelwise answered at this address.</Text> : null}
       <View style={st.formButtons}>
-        <Button kind="request" label="Continue" onPress={go} style={{ flex: 1 }} />
+        <Button kind="request" label="Continue" disabled={!value.trim()} onPress={go} style={{ flex: 1 }} />
         {onCancel ? <Button label="Cancel" onPress={onCancel} style={{ flex: 1 }} /> : null}
       </View>
     </View>

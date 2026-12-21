@@ -2,6 +2,7 @@
 // desktop against the Go server with fake upstreams
 // (server/internal/server/e2e_serve_test.go). Run with e2e/run.sh.
 import { createRequire } from "module";
+import { leavePlayer, perEpisode, rapidChanges } from "./subtitle-timing.mjs";
 
 const require = createRequire(import.meta.url);
 const { webkit, chromium, devices } = require("playwright");
@@ -521,6 +522,14 @@ async function playerFlow(page, name) {
     await until(page, "past the intro", async () => (await at(page)) >= 9.5);
   });
 
+  await step("Off leaves the size controls but hides subtitle timing", async () => {
+    await pick(page, "Subtitles", "Off");
+    const later = await page.locator('.pl-menu [aria-label="Subtitles later"]').count();
+    const larger = await page.locator('.pl-menu [aria-label="Larger subtitles"]').count();
+    await page.keyboard.press("Escape");
+    expect(!later && larger === 1, "inactive timing buttons offered with subtitles off");
+  });
+
   await step("subtitles show, and the delay moves them", async () => {
     await pick(page, "Subtitles", "English");
     await page.keyboard.press("Escape");
@@ -531,16 +540,23 @@ async function playerFlow(page, name) {
     await page.keyboard.press("]");
     await page.keyboard.press("]"); // +1.0 s: "Hello there" (1-3 s) now shows 2-4 s
     await page.waitForSelector(".pl-cue:has-text('Hello there')", { timeout: 3000 });
-    const kept = await page.evaluate(() => localStorage.getItem("mn:subdelay:movie:603"));
+    // The test file has English at index 3 and French at 4. Each keeps its own timing.
+    const kept = await page.evaluate(() => localStorage.getItem("mn:subdelay:movie:603:3"));
     expect(kept === "1", `delay kept as ${kept}`);
     await seekTo(page, 4.1); // 1 s later the next line ("A long line", 4-30 s) is not up yet
     await page.waitForTimeout(300);
     expect(await page.locator(".pl-cue:has-text('long')").count() === 0, "the delay did not move the next line");
     await seekTo(page, 5.2);
     await page.waitForSelector(".pl-cue i:has-text('long')", { timeout: 3000 });
+    await pick(page, "Subtitles", "French");
+    const delay = page.locator(".pl-menu output.pl-val").first();
+    await until(page, "French has its own delay", async () => (await delay.textContent()) === "0.0 s");
+    await pick(page, "Subtitles", "English");
+    await until(page, "English kept its delay", async () => (await delay.textContent()) === "+1.0 s");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("[");
     await page.keyboard.press("[");
-    expect(await page.evaluate(() => localStorage.getItem("mn:subdelay:movie:603")) === null, "the delay did not reset");
+    expect(await page.evaluate(() => localStorage.getItem("mn:subdelay:movie:603:3")) === null, "the delay did not reset");
     await pick(page, "Subtitles", "French");
     await page.waitForSelector(".pl-cue:has-text('Bonjour')", { timeout: 5000 });
     await page.waitForTimeout(300);
@@ -586,7 +602,7 @@ async function playerFlow(page, name) {
     await page.keyboard.press("]"); // +1.0 s: "Online hello" (1-3 s) now shows 2-4 s
     await page.waitForSelector(".pl-cue:has-text('Online hello')", { timeout: 3000 });
     expect(JSON.parse((await saved).postData()).delay_s === 1, "the delay was not saved on the server");
-    expect(await page.evaluate(() => localStorage.getItem("mn:subdelay:movie:603")) === null, "an online track's delay went to this browser");
+    expect(await page.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith("mn:subdelay:movie:603:"))), "an online track's delay went to this browser");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-player-online-cue.png` });
 
     await page.reload({ waitUntil: "networkidle" });
@@ -661,30 +677,28 @@ async function playerFlow(page, name) {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-player-playing.png` });
   });
 
-  // A picture subtitle is burnt in: one fresh stream (no second one from
-  // the old stream's ended segments), a word on the picture until it plays.
-  await step("a burnt-in subtitle restarts the stream once and says so while it prepares", async () => {
+  // The fake server includes a PGS stream. Web playback offers text tracks only.
+  await step("the subtitle menu excludes picture tracks and changing text keeps HLS playing", async () => {
     const watches = [];
     const count = (r) => { if (r.url().endsWith("/api/v1/title/movie/603/watch") && r.method() === "POST") watches.push(r.url()); };
-    page.on("request", count);
-    await page.locator(".pl-osd").evaluate((el) => {
-      window.__osd = [];
-      new MutationObserver(() => { if (!el.hidden) window.__osd.push(el.textContent); }).observe(el, { attributes: true, childList: true, subtree: true });
-    });
     if (await page.locator(".pl-menu").isVisible()) await page.keyboard.press("Escape");
     await wake();
-    await page.locator(`.pl-btn[aria-label="Subtitles"]`).click();
-    await page.locator(".pl-mi", { has: page.locator("small", { hasText: "burnt in" }) }).click();
-    await until(page, "playing again", async () => !(await video(page, (v) => v.paused)) && (await page.locator(".pl-spin").isHidden()), 20000);
-    const seen = await page.evaluate(() => window.__osd);
-    expect(seen.includes("Preparing subtitles…"), `the picture said ${seen.join(" | ")}`);
-    await until(page, "the note gone", async () => page.locator(".pl-osd").isHidden(), 3000);
-    await page.waitForTimeout(1500);
-    page.off("request", count);
-    expect(watches.length === 1, `${watches.length} fresh streams asked for`);
-    await pick(page, "Subtitles", "Off");
-    await until(page, "the clean stream playing", async () => !(await video(page, (v) => v.paused)), 20000);
-    await page.keyboard.press("Escape");
+    await page.locator('.pl-btn[aria-label="Subtitles"]').click();
+    const tracks = await page.locator(".pl-menu [role=menuitemradio]").allTextContents();
+    expect(["Off", "English", "French", "English · Styled"].every((t) => tracks.includes(t)), `missing text tracks: ${tracks.join(", ")}`);
+    expect(!tracks.some((t) => /picture|pgs|burnt in/i.test(t)), "unplayable picture track offered");
+    page.on("request", count);
+    try {
+      const from = await at(page);
+      await pick(page, "Subtitles", "English");
+      await until(page, "text track selected", async () => (await page.locator('.pl-mi[aria-checked="true"] span').first().textContent()) === "English");
+      await pick(page, "Subtitles", "Off");
+      await page.keyboard.press("Escape");
+      await until(page, "playback continues", async () => !(await video(page, (v) => v.paused)) && (await at(page)) > from + 0.3);
+      expect(watches.length === 0, "changing a text track restarted the stream");
+    } finally {
+      page.off("request", count);
+    }
   });
 
   await step("styled subtitles draw with JASSUB", async () => {
@@ -733,28 +747,33 @@ async function playerFlow(page, name) {
     await until(page, "resumed", async () => (await at(page)) >= 40);
   });
 
-  await step("c goes through Off and the text subtitles, never a burnt-in one", async () => {
+  await step("c cycles through Off and the text tracks without restarting playback", async () => {
     const watches = [];
     const count = (r) => { if (r.url().endsWith("/api/v1/title/movie/603/watch")) watches.push(r.url()); };
     await wake();
     await page.locator(`.pl-btn[aria-label="Subtitles"]`).click();
-    const picture = await page.locator(".pl-mi", { has: page.locator("small", { hasText: "burnt in" }) }).locator("span").innerText();
+    const tracks = await page.locator(".pl-menu [role=menuitemradio] span").allTextContents();
+    expect(tracks.includes("Off") && tracks.includes("English") && tracks.includes("French"), "subtitle choices are missing");
     await page.keyboard.press("Escape");
     page.on("request", count);
     await page.locator(".pl").focus();
     const said = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < tracks.length; i++) {
       await page.keyboard.press("c");
       said.push(await page.locator(".pl-osd").innerText());
     }
     page.off("request", count);
-    expect(said.includes("Subtitles off") && !said.includes(picture), `c went ${said.join(" → ")} (${picture} is burnt in)`);
+    expect(tracks.every((t) => said.includes(t === "Off" ? "Subtitles off" : t)), `c went ${said.join(" → ")}`);
+    expect(!said.some((t) => /picture|pgs/i.test(t)), "keyboard selected a picture subtitle");
     expect(watches.length === 0, "c restarted the stream");
     // Back to none for the steps after.
     for (let i = 0; i < 5 && (await page.locator(".pl-osd").innerText()) !== "Subtitles off"; i++) await page.keyboard.press("c");
   });
 
   await step("the keyboard works the player", async () => {
+    // The previous check starts near the credits. Allow time for both
+    // Space presses even when WebKit took a while to switch tracks.
+    await seekTo(page, 25, true);
     await page.locator(".pl").focus();
     await page.keyboard.press("m");
     expect(await video(page, (v) => v.muted), "m did not mute");
@@ -793,6 +812,34 @@ async function wide() {
   await requestButton(page, "desktop");
   await picturesFlow(page, "desktop", async (path) => { await page.goto(BASE + path, { waitUntil: "networkidle" }); await page.waitForTimeout(400); });
   await playerFlow(page, "desktop");
+  await step("one episode's adjustments leave the next one alone", () => perEpisode(page));
+  await step("quick changes to downloaded subtitles save both tracks", () => rapidChanges(page));
+  await step("leaving the player saves surviving track offsets and skips deleted tracks", () => leavePlayer(page));
+  await step("the same language follows a show while timing stays with the episode", async () => {
+    const watch = async (episode) => {
+      const response = page.waitForResponse((res) => res.url().endsWith("/api/v1/title/tv/1399/watch"));
+      await page.goto(`${BASE}/watch/tv/1399?season=1&episode=${episode}`);
+      const result = await (await response).json();
+      expect(result.season === 1 && result.episode === episode, `missing S01E0${episode} in player metadata`);
+      await page.waitForSelector("video.pl-video");
+      await video(page, (v) => v.pause());
+      await page.locator(".pl").hover({ position: { x: 40, y: 40 } });
+      return result;
+    };
+    await watch(4);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/title/tv/1399/subtitle-choice") && r.request().method() === "PUT");
+    await pick(page, "Subtitles", "French");
+    expect((await saved).ok(), "the server refused the language selection");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("]");
+    const delay = page.locator(".pl-menu output.pl-val").first();
+    for (const [episode, value] of [[5, "0.0 s"], [4, "+0.5 s"]]) {
+      const info = await watch(episode);
+      expect(info.subtitle_index === 4, "French was not restored");
+      await page.locator('.pl-btn[aria-label="Subtitles"]').click();
+      await until(page, `episode ${episode} uses its own offset`, async () => (await delay.textContent()) === value);
+    }
+  });
   await step("no script errors in the player", async () => { expect(errors.length === 0, errors.join(" | ")); });
 
   await step("the time-zone picker on a wide screen", async () => {

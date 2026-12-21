@@ -271,11 +271,15 @@ func TestASegmentIsTheSameWhicheverRunMadeIt(t *testing.T) {
 	for n := range starts {
 		first[n] = read(n)
 	}
-	// Each begins at its start in the playlist (a run from the very start
-	// is a few milliseconds later: ffmpeg makes room for the AAC encoder's
-	// priming) and ends where the next begins.
+	// The first picture may follow the start of the sound. Compare
+	// ffprobe's timestamps in whole microseconds so 7.345 - 7.346,
+	// for example, is exactly the allowed millisecond of rounding.
 	for n, s := range first {
-		if d := s.start - starts[n]; d < -0.001 || d > 0.03 {
+		limit := 1_000.0
+		if n == 0 {
+			limit = 30_000
+		}
+		if d := math.Round((s.start - starts[n]) * 1e6); d < -1_000 || d > limit {
 			t.Errorf("first run: segment %d begins at %.3f, the playlist says %.3f", n, s.start, starts[n])
 		}
 		if n > 0 && math.Abs(first[n-1].end-s.start) > 0.002 {
@@ -301,5 +305,59 @@ func TestASegmentIsTheSameWhicheverRunMadeIt(t *testing.T) {
 	// The resumed segment follows the one read before the pause.
 	if d := read(4).start - first[3].end; math.Abs(d) > 0.03 {
 		t.Errorf("after the pause the film goes %+.3f s from where it was", d)
+	}
+}
+
+// With B-frames the first decode timestamp can precede zero. If the
+// muxer shifts just the first run, the next run overlaps the last
+// pictures of the first one. A player can drop a frame at that join.
+func TestRemuxClockAcrossRestartWithBFrames(t *testing.T) {
+	mediatest.FFmpeg(t)
+	file := filepath.Join(t.TempDir(), "reordered.mkv")
+	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=35",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=35",
+		"-c:v", "libx264", "-preset", "veryfast", "-x264-params", "keyint=125:min-keyint=125:scenecut=0:bframes=3:b-adapt=0",
+		"-c:a", "aac", "-ac", "2", file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, audio := range []string{"copy", "convert", "silent"} {
+		t.Run(audio, func(t *testing.T) {
+			e := newEngine(t, 1)
+			ctx := context.Background()
+			p := plan.Plan{Mode: plan.Remux, Audio: 1, Channels: 2, AudioCopy: audio == "copy"}
+			if audio == "silent" {
+				p.Audio = -1
+			}
+			r := Request{File: file, Plan: p, Play: "clock"}
+			_, starts, _, err := e.layout(ctx, r)
+			if err != nil || len(starts) != 7 {
+				t.Fatalf("expected seven 5 s segments, got %v, error %v", starts, err)
+			}
+			read := func(n int) (float64, float64) {
+				t.Helper()
+				init, err := e.Init(ctx, r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				part, err := e.Segment(ctx, r, n)
+				if err != nil {
+					t.Fatal(err)
+				}
+				start, end, frames := videoSpan(t, init, part)
+				if frames != 125 {
+					t.Fatalf("segment %d has %d frames, want 125", n, frames)
+				}
+				return start, end
+			}
+			// Start beyond the backfill window so ffmpeg seeks past zero.
+			_, end := read(4)
+			e.Stop(r.Play)
+			r.At = starts[5]
+			start, _ := read(5)
+			if d := start - end; math.Abs(d) > 0.002 {
+				t.Fatalf("after the restart the video clock jumps by %+.3f seconds", d)
+			}
+		})
 	}
 }

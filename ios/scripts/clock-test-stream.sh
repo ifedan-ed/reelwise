@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Makes the HLS stream MovieNightTests/HLSClockTests plays: a 150 s clip whose
 # every frame carries its own number (16 black or white squares along the
-# top), with a keyframe every 5 s, remuxed exactly as the media service
-# remuxes a file (server/internal/media/engine/ffargs.go: -copyts
-# -start_at_zero, fragmented MP4, frag_discont), with segments 0-9 from a run
+# top), with a keyframe every 5 s. Preserve the legacy 6-second playlist
+# here to exercise older streams. It uses -copyts
+# -start_at_zero, fragmented MP4 and frag_discont, with segments 0-9 from a run
 # started at 0 and 10-24 from a run started at segment 10 (as after a seek
 # far ahead), under the playlist the media service writes (every segment
 # 6 s). Its segments start up to 4 s away from where the playlist says.

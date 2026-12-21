@@ -775,10 +775,32 @@ func (j *Jellyfin) route(w http.ResponseWriter, r *http.Request) {
 		Reply(w, JSON{"Items": j.NextUp, "TotalRecordCount": len(j.NextUp)})
 	case len(parts) == 3 && parts[0] == "Shows" && parts[2] == "Episodes":
 		season, _ := strconv.Atoi(r.URL.Query().Get("Season")) // as the client sends it
+		first := 1
+		if start := j.items[r.URL.Query().Get("StartItemId")]; start != nil {
+			// The player asks for the current episode and its successor.
+			if sn, ok := start["ParentIndexNumber"].(int); ok {
+				season = sn
+			}
+			if en, ok := start["IndexNumber"].(int); ok {
+				first = en
+			}
+		}
+		if j.items == nil {
+			j.items = map[string]JSON{}
+		}
 		var items []JSON
-		for e := 1; e <= j.episodesIn(season); e++ {
+		for e := first; e <= j.episodesIn(season); e++ {
 			id := fmt.Sprintf("ep%d%02d", season, e)
-			items = append(items, JSON{"Id": id + strings.Repeat("0", 32-len(id)), "ParentIndexNumber": season, "IndexNumber": e, "LocationType": "FileSystem"})
+			id += strings.Repeat("0", 32-len(id))
+			ep := JSON{"Id": id, "Type": "Episode", "ParentIndexNumber": season, "IndexNumber": e, "LocationType": "FileSystem",
+				"Name": fmt.Sprintf("Episode %d", e), "SeriesName": "Show 1399", "SeriesId": parts[1],
+				"RunTimeTicks": ticks(ClipSeconds), "UserData": JSON{"PlaybackPositionTicks": 0}, "Chapters": ClipChapters}
+			// A later item lookup must identify the same episode. Falling back
+			// to Movie 603 loses both numbers and invalidates subtitle choices.
+			if _, preset := j.items[id]; !preset {
+				j.items[id] = ep
+			}
+			items = append(items, ep)
 		}
 		Reply(w, JSON{"Items": items, "TotalRecordCount": len(items)})
 	case len(parts) == 3 && parts[0] == "Users" && parts[2] == "Items" && r.URL.Query().Get("IncludeItemTypes") == "Movie,Series":

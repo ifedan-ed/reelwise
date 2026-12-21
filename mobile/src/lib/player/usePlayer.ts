@@ -18,7 +18,8 @@ import {
   type PendingSeek, type Picture, REPORT_EVERY_MS, SIZES, SPEEDS, type SubKey, choiceBody, jumpTarget, onlineKey, onlineOf, pictureSettings,
   planAudio, planSubtitle, reportBody, seekSettled, segmentAt, shouldAskResume, showNext, skipTarget, startingSub, step, trackOf,
 } from "./logic";
-import { loadPlayerPrefs, saveDelay, saveSize } from "./prefs";
+import { loadPlayerPrefs, saveDelays, saveSize } from "./prefs";
+import { changeDelay, delayFor, type Delays, initialDelays } from "./timing";
 import {
   absolute, addSubtitle, askWatch, rememberSubtitle, removeSubtitle, report, saveSubtitleDelay, searchSubtitles, streamHeaders, subtitleLanguages,
 } from "./watchApi";
@@ -77,7 +78,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     audio: null as number | null,
     sub: null as SubKey | null,
     online: [] as OnlineSubtitle[],
-    fileDelay: 0,           // the file's own tracks: one delay per title, on this phone
+    fileDelays: {} as Delays,
     delayTimer: null as ReturnType<typeof setTimeout> | null,
     pendingDelay: null as { id: number; delay: number } | null,
     paused: false,
@@ -194,7 +195,10 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     }
     if (box.current.destroyed) return false;
     setInfo(fresh);
-    setOnline(fresh.online_subtitles);
+    // The watch reply can precede the save after a quick language change.
+    const waiting = box.current.pendingDelay;
+    setOnline(fresh.online_subtitles.map((track) =>
+      waiting && waiting.id === track.id ? { ...track, delay_s: waiting.delay } : track));
     if (fresh.mode === "hls") { box.current.audio = fresh.audio_index ?? null; setAudio(box.current.audio); }
     box.current.started = null; // a new stream is a new Jellyfin play session
     box.current.stopped = false;
@@ -215,11 +219,9 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     else await p.addSubtitle(plan.url, { title: plan.title, lang: plan.lang, select: true });
   }, [mpvRef]);
 
-  // The delay that goes with a subtitle: a stored online one keeps its
-  // own (on the server, for every device); the file's tracks share one.
+  // Changing tracks also changes the timing, including a return to Off.
   const applyDelay = useCallback((key: SubKey | null) => {
-    const o = onlineOf(key, box.current.online);
-    const d = o ? o.delay_s : box.current.fileDelay;
+    const d = delayFor(key, box.current.fileDelays, box.current.online);
     box.current.delay = d;
     setDelayState(d);
     mpvRef.current?.setSubtitleDelay(d);
@@ -304,7 +306,13 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
       say.current((e as Error).message, true);
       return;
     }
-    setOnline(box.current.online.filter((x) => x.id !== o.id));
+    const b = box.current;
+    if (b.pendingDelay?.id === o.id) {
+      if (b.delayTimer) clearTimeout(b.delayTimer);
+      b.delayTimer = null;
+      b.pendingDelay = null;
+    }
+    setOnline(b.online.filter((x) => x.id !== o.id));
     if (box.current.sub === onlineKey(o.id)) chooseSub(null);
   }, [chooseSub, setOnline]);
 
@@ -337,19 +345,21 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     b.destroyed = false;
     (async () => {
       const [prefs, first] = await Promise.all([
-        loadPlayerPrefs(media, tmdbId),
+        loadPlayerPrefs(media, tmdbId, season, episode),
         askWatch(media, tmdbId, { season, episode }).catch((e: Error) => e),
       ]);
       if (cancelled) return;
-      box.current.delay = prefs.delay; setDelayState(prefs.delay);
       box.current.size = prefs.size; setSizeState(prefs.size);
       if (first instanceof Error) { fail(first.message); return; }
       setInfo(first);
       box.current.audio = first.audio_index ?? null; setAudio(box.current.audio);
       setOnline(first.online_subtitles);
-      box.current.fileDelay = prefs.delay;
       box.current.sub = startingSub(first); setSub(box.current.sub);
-      if (onlineOf(box.current.sub, first.online_subtitles)) { box.current.delay = onlineOf(box.current.sub, first.online_subtitles)!.delay_s; setDelayState(box.current.delay); }
+      box.current.fileDelays = initialDelays(prefs.raw, prefs.previous, box.current.sub);
+      if (prefs.previous != null && prefs.raw === null && typeof box.current.sub === "number") {
+        saveDelays(media, tmdbId, season, episode, box.current.fileDelays);
+      }
+      applyDelay(box.current.sub);
       if (shouldAskResume(first.resume_s, first.duration_s)) setPhase("resume");
       else { setPhase("playing"); load(first, 0); }
     })();
@@ -485,19 +495,24 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     setDelay: (d: number) => {
       d = Math.round(d * 10) / 10;
       const b = box.current;
+      if (b.sub === null || !Number.isFinite(d)) return;
+      const o = onlineOf(b.sub, b.online);
+      // The server accepts downloaded subtitles up to ten minutes either way.
+      if (o) d = Math.max(-600, Math.min(600, d));
       b.delay = d;
       setDelayState(d);
       mpvRef.current?.setSubtitleDelay(d);
-      const o = onlineOf(b.sub, b.online);
       if (o) {
         // Saved on the server once the presses stop, for every device.
         setOnline(b.online.map((x) => (x.id === o.id ? { ...x, delay_s: d } : x)));
+        // A quick change on a second download must not cancel the first save.
+        if (b.pendingDelay && b.pendingDelay.id !== o.id) flushDelay();
         b.pendingDelay = { id: o.id, delay: d };
         if (b.delayTimer) clearTimeout(b.delayTimer);
         b.delayTimer = setTimeout(flushDelay, DELAY_SAVE_AFTER);
-      } else {
-        b.fileDelay = d;
-        saveDelay(media, tmdbId, d);
+      } else if (typeof b.sub === "number") {
+        b.fileDelays = changeDelay(b.fileDelays, b.sub, d);
+        saveDelays(media, tmdbId, season, episode, b.fileDelays);
       }
     },
     sizeBy: (dir: 1 | -1) => {
@@ -525,7 +540,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     showMachine,
     pickResult,
     removeOnline,
-  }), [begin, chooseAudio, chooseLanguage, chooseSub, clock, flushDelay, media, mpvRef, openSearch, pickResult, removeOnline, seekTo, setOnline, showMachine, tmdbId, unend]);
+  }), [begin, chooseAudio, chooseLanguage, chooseSub, clock, episode, flushDelay, media, mpvRef, openSearch, pickResult, removeOnline, season, seekTo, setOnline, showMachine, tmdbId, unend]);
 
   return {
     clock, events, controls,

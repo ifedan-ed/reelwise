@@ -131,6 +131,11 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 	segTime, number, name := strconv.Itoa(plan.SegmentSeconds), strconv.Itoa(start), "%d.m4s"
 	if !transcode {
 		segTime, number, name = "0.001", "0", "p%d.m4s"
+		// A B-frame stream can begin with a negative decode timestamp.
+		// The HLS muxer would otherwise shift the entire first run to
+		// make it nonnegative. A seek starts with positive timestamps
+		// and gets no shift, making the two runs overlap at the join.
+		args = append(args, "-avoid_negative_ts", "disabled")
 	}
 	args = append(args, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
 		// A sparse stream must not stall the muxer.

@@ -62,7 +62,7 @@ export function postRead(url, body = {}) { return call("POST", url, body); }
 // The player's reports: every few seconds while a film plays, so they leave
 // the page cache alone; keepalive lets the last one outlive a closing tab.
 export function report(url, body, { keepalive = false } = {}) { return call("POST", url, body, { keepalive }); }
-export function put(url, body = {}) { cache.clear(); return call("PUT", url, body); }
+export function put(url, body = {}, { keepalive = false } = {}) { cache.clear(); return call("PUT", url, body, { keepalive }); }
 export function patch(url, body = {}) { cache.clear(); return call("PATCH", url, body); }
 export function del(url) { cache.clear(); return call("DELETE", url); }
 // The zone this browser runs in ("Europe/Berlin"), or null when it says none.

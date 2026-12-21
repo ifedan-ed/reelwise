@@ -162,8 +162,11 @@ export class Player {
     this.episode = episode;
     this.destroyed = false;
     this.listeners = [];
-    // A file track's delay in this browser, one per track (subdelay:...:<index>).
-    this.delayKey = (index) => `subdelay:${media}:${tmdbId}:${index}`;
+    // Movie keys stay the same. Each episode has its own file and track numbers.
+    const title = `subdelay:${media}:${tmdbId}`;
+    const file = season != null && episode != null ? `${title}:${season}:${episode}` : title;
+    this.delayKey = (index) => `${file}:${index}`;
+    this.oldDelayKey = (index) => `${title}:${index}`;
   }
 
   // ---------------------------------------------------------------- start
@@ -597,7 +600,7 @@ export class Player {
     this.on(document, "pointerdown", (e) => { if (!this.menuEl.hidden && !this.menuEl.contains(e.target) && !e.target.closest(".pl-btn")) this.closeMenu(); });
     this.on(window, "resize", () => { if (!this.menuEl.hidden) this.placeMenu(); });
     // A closing tab still sends its last report (keepalive).
-    this.on(window, "pagehide", () => this.stop());
+    this.on(window, "pagehide", () => { this.online.flushDelays(); this.stop(); });
 
     // While paused, a report a minute: a play that stops reporting is read
     // as stopped after a few minutes (scrobble.OpenPlayStale), so one
@@ -850,10 +853,10 @@ export class Player {
   async chooseSub(index, { remember = false } = {}) {
     const t = this.info.subtitles.find((s) => s.index === index) || null;
     this.sub = t ? t.index : null;
+    this.useDelay(t);
     // The menu ticks the new track at once, not when its stream is ready.
     if (!this.menuEl.hidden && this.menuName === "subs") this.paintMenu();
     if (remember) this.remember(t);
-    this.useDelay(t);
     this.clearSubs();
     if (t) await this.showSub(t);
   }
@@ -907,27 +910,41 @@ export class Player {
     this.osd(t ? t.label : "Subtitles off");
   }
 
-  // Each track keeps its own delay: one found online on the server (every
-  // device gets it), each of the file's own tracks in this browser. One per
-  // title for the file's tracks moved a newly chosen track by the last
-  // one's offset.
+  // At most one episode inherits an older show-wide adjustment. Keep the
+  // older entry until the browser has actually stored its replacement.
+  fileDelay(index) {
+    const key = this.delayKey(index);
+    const own = store(key);
+    if (Number.isFinite(own)) return own;
+    const previous = this.oldDelayKey(index);
+    if (previous === key) return 0;
+    const value = store(previous);
+    if (!Number.isFinite(value)) return 0;
+    if (store(key, value) === value) unstore(previous);
+    return value;
+  }
+
   useDelay(t) {
-    const d = !t ? 0 : isOnline(t) ? t.online.delay : store(this.delayKey(t.index)) || 0;
+    const d = !t ? 0 : isOnline(t) ? t.online.delay : this.fileDelay(t.index);
     this.subs.setDelay(d);
     if (this.ass) this.ass.timeOffset = this.shift - d;
   }
 
   setDelay(d) {
+    const t = this.info.subtitles.find((s) => s.index === this.sub);
+    if (!t || !Number.isFinite(d)) return;
     d = Math.round(d * 10) / 10;
+    if (isOnline(t)) d = Math.max(-600, Math.min(600, d));
     this.subs.setDelay(d);
     if (this.ass) this.ass.timeOffset = this.shift - d;
-    const t = this.info.subtitles.find((s) => s.index === this.sub);
     if (isOnline(t)) this.online.saveDelay(t, d);
-    else if (t) { if (d) store(this.delayKey(t.index), d); else unstore(this.delayKey(t.index)); }
+    else if (d) store(this.delayKey(t.index), d);
+    else unstore(this.delayKey(t.index));
     if (this.delayEl) this.delayEl.textContent = signed(d);
   }
 
   delayBy(step) {
+    if (this.sub == null) { this.osd("Turn on subtitles first"); return; }
     this.setDelay(this.subs.delay + step);
     this.osd(`Subtitle delay ${signed(this.subs.delay)}`);
   }
@@ -984,8 +1001,8 @@ export class Player {
           // hold another).
           return isOnline(s) ? h("div.pl-mirow", it, this.online.removeButton(s)) : it;
         }),
-        h("div.pl-mh", "Delay"),
-        h("div.pl-step",
+        this.sub == null ? null : h("div.pl-mh", "Delay"),
+        this.sub == null ? null : h("div.pl-step",
           h("button.pl-sb", { type: "button", "aria-label": "Subtitles earlier", onclick: () => this.setDelay(this.subs.delay - DELAY_STEP) }, "−"),
           this.delayEl = h("output.pl-val", signed(this.subs.delay)),
           h("button.pl-sb", { type: "button", "aria-label": "Subtitles later", onclick: () => this.setDelay(this.subs.delay + DELAY_STEP) }, "+"),
@@ -1140,6 +1157,7 @@ export class Player {
 
   destroy() {
     if (this.destroyed) return;
+    this.online?.flushDelays();
     this.stop();
     this.destroyed = true;
     clearInterval(this.timer);

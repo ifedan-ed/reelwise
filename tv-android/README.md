@@ -94,8 +94,9 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   on request; a pick shows at once while the film plays on, and is kept for
   the household; a bin removes one. The delay moves the lines by a tenth of a
   second, saved on the server for a subtitle found online (every device gets
-  it) and on the TV per title for the file's own. The title's next play
-  starts with the last pick (`PUT .../subtitle-choice`).
+  it). The TV remembers file track delays separately for each movie or
+  episode. The next play starts with the last subtitle choice when it is
+  available (`PUT .../subtitle-choice`).
 
 - Up next: at an episode's credits (the server's credits mark), or 30 s
   before its end, a card with the next episode's still, name and SxxEyy

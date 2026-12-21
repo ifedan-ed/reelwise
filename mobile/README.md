@@ -235,9 +235,11 @@ watch API as the website's player and behaves the same way:
   once while the film plays on and is kept as a track of the file for the
   household; a bin removes one. The title's next play starts with the last
   pick.
-- The subtitle delay is kept per title (and, for a subtitle found online,
-  on the server, so every device gets it) and the subtitle size for all of
-  them, as the website does. Both are cleared at sign-out.
+- Each subtitle track in a movie or episode has its own delay. The phone
+  keeps file track delays locally. The first file track used inherits the
+  former title setting once. Size applies across titles. Sign-out clears
+  these local preferences. A subtitle found online keeps its delay on the
+  server so the same download uses that timing on every device.
 - The screen stays awake while a film plays. Going to the background
   pauses it. A call or another app's sound pauses it too, and a short one
   resumes it afterwards.
@@ -270,7 +272,13 @@ On Android the module uses libmpv from
 (`dev.jdtech.mpv:libmpv` on Maven Central). It is built with
 mpv-android's build scripts, and Findroid plays with it. The app pins
 1.0.0: 1.1.0 needs compileSdk 37, and Expo SDK 57 builds with 36. mpv draws into a
-SurfaceView. The library needs Android 8, so the config plugin lets the
+SurfaceView. The player waits for Android to attach a valid surface with
+positive width and height before opening a stream. Otherwise mpv can
+start sound with no picture. If the requested stream changes before the
+picture is ready, only the newest one opens. Stop and release discard a
+waiting request. This change needs a native build.
+
+The library needs Android 8, so the config plugin lets the
 app keep its own minimum and the app offers Play here from Android 8 only.
 Both React Native and libmpv ship `libc++_shared.so`; the plugin keeps
 libmpv's, the newer one (React Native's, from NDK r27, lacks symbols libmpv

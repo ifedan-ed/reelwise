@@ -76,9 +76,13 @@ type job struct {
 	starts   []float64
 	firstKey float64
 
+	// users counts current requests, including those waiting for ffmpeg or
+	// the job's lock. Engine.mu guards it together with the jobs map.
+	users int
+
 	// mu guards the fields below and every start and kill of a run, so two
 	// requests for one play never start two ffmpegs. Engine.mu is never
-	// waited for while holding it, except briefly to count a transcode.
+	// waited for while holding it except briefly for counts and map updates.
 	mu      sync.Mutex
 	run     *run
 	last    int // the last segment asked for
@@ -163,7 +167,8 @@ func (e *Engine) layout(ctx context.Context, r Request) (*probe.Probe, []float64
 	return p, remuxStarts(kf, p.StartTime, p.Duration), kf[0] - p.StartTime, nil
 }
 
-// jobFor finds or makes the play's job, locked.
+// jobFor finds or makes the play's job, locked. After unlocking it,
+// the caller must release the request with finishRequest.
 func (e *Engine) jobFor(ctx context.Context, r Request) (*job, error) {
 	p, starts, firstKey, err := e.layout(ctx, r)
 	if err != nil {
@@ -184,10 +189,22 @@ func (e *Engine) jobFor(ctx context.Context, r Request) (*job, error) {
 			log: e.log}
 		e.jobs[key] = j
 	}
+	j.users++
 	e.mu.Unlock()
 	j.mu.Lock()
 	j.touched = time.Now()
 	return j, nil
+}
+
+// Only start the idle clock once the player has its answer. A slow
+// first frame or a seek can otherwise lose its folder mid-request.
+func (e *Engine) finishRequest(j *job) {
+	j.mu.Lock()
+	j.touched = time.Now()
+	e.mu.Lock()
+	j.users--
+	e.mu.Unlock()
+	j.mu.Unlock()
 }
 
 // Init is the path of the play's fMP4 init segment, starting the job when
@@ -197,6 +214,7 @@ func (e *Engine) Init(ctx context.Context, r Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer e.finishRequest(j)
 	path := filepath.Join(j.dir, "init.mp4")
 	if j.run == nil || (closed(j.run.done) && !exists(path)) {
 		// No segment asked for yet: the run starts where the player is
@@ -257,6 +275,7 @@ func (e *Engine) Prepare(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
+	defer e.finishRequest(j)
 	defer j.mu.Unlock()
 	if j.run != nil {
 		return nil
@@ -276,6 +295,7 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	defer e.finishRequest(j)
 	if n < 0 || n >= len(j.starts) {
 		j.mu.Unlock()
 		return "", ErrNotFound
@@ -680,6 +700,16 @@ func (e *Engine) tend() {
 	for _, j := range all {
 		j.mu.Lock()
 		idle := now.Sub(j.touched) > e.cfg.IdleAfter
+		if idle {
+			// A new request may already have the job while waiting for
+			// j.mu. Check and retire it under the same lock as jobFor.
+			e.mu.Lock()
+			idle = e.jobs[j.key] == j && j.users == 0
+			if idle {
+				delete(e.jobs, j.key)
+			}
+			e.mu.Unlock()
+		}
 		if rn := j.run; !idle && rn != nil && !closed(rn.done) {
 			// Ahead of the last segment asked for, or of the run's own
 			// start while nothing of it has been asked yet (a run Prepare
@@ -697,11 +727,6 @@ func (e *Engine) tend() {
 		}
 		j.mu.Unlock()
 		if idle {
-			e.mu.Lock()
-			if e.jobs[j.key] == j {
-				delete(e.jobs, j.key)
-			}
-			e.mu.Unlock()
 			e.end(j)
 		}
 	}

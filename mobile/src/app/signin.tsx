@@ -12,6 +12,7 @@ import { takeSignOutReason } from "@/lib/api";
 import { setErrorReports } from "@/lib/errorReports";
 import { TVSignIn } from "@/components/TVSignIn";
 import { normalizeServer, signIn, signInMethods, signInWithPassword, type SignedIn } from "@/lib/auth";
+import { EXAMPLE_SERVER, initialAddress } from "@/lib/serverAddress";
 import { useSession } from "@/lib/session";
 import { caret, colors, gutter } from "@/lib/theme";
 import { isTV } from "@/lib/tv";
@@ -29,7 +30,7 @@ export default function SignInScreen() {
 
 function SignIn() {
   const { server, setSignedIn } = useSession();
-  const [address, setAddress] = useState(server);
+  const [address, setAddress] = useState(() => initialAddress(server));
   // What the server at an address offers, kept with that address so an
   // answer for the one before an edit never shows.
   const [methods, setMethods] = useState<{ server: string; methods: SignInMethodsOut | null } | null>(null);
@@ -125,7 +126,7 @@ function SignIn() {
               textContentType="URL"
               returnKeyType={withPassword ? "next" : "go"}
               onSubmitEditing={withPassword ? undefined : goBrowser}
-              placeholder="https://movienight.example.com"
+              placeholder={EXAMPLE_SERVER}
               placeholderTextColor={colors.text3}
             />
             {withPassword ? (
@@ -172,7 +173,7 @@ function SignIn() {
             {withPassword && withBrowser ? <Text style={st.or}>or</Text> : null}
             {withBrowser ? (
               <Button kind={withPassword ? "quiet" : "request"} label={browserLabel} icon={withPassword ? undefined : "user"}
-                busy={busy === "browser"} disabled={!!busy} onPress={goBrowser} style={{ marginTop: withPassword ? 0 : 16 }} />
+                busy={busy === "browser"} disabled={!srv || !!busy} onPress={goBrowser} style={{ marginTop: withPassword ? 0 : 16 }} />
             ) : null}
             {withPassword ? <Text style={st.help}>No account yet, or forgot your password? Ask the person who runs this Reelwise.</Text> : null}
           </View>

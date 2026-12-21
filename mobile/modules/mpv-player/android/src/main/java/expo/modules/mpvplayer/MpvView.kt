@@ -51,6 +51,7 @@ class MpvView(context: Context, appContext: AppContext) :
 
   private val main = Handler(Looper.getMainLooper())
   private val surface = SurfaceView(context)
+  private val surfaceLoads = SurfaceLoads()
   private var mpv: MPVLib? = null
   private var hwdec = "auto-safe"
 
@@ -173,12 +174,16 @@ class MpvView(context: Context, appContext: AppContext) :
       if (startFailed) onError(mapOf("message" to "The player could not start on this device"))
       return
     }
+    setLoading(true)
+    surfaceLoads.load { openFile(lib, url, headers, start) }
+  }
+
+  private fun openFile(lib: MPVLib, url: String, headers: Map<String, String>, start: Double) {
     lastError = null
     // change-list append takes one header whole: a value with a comma in it
     // would be split by a plain list option.
     lib.command(arrayOf("change-list", "http-header-fields", "clr", ""))
     for ((name, value) in headers) lib.command(arrayOf("change-list", "http-header-fields", "append", "$name: $value"))
-    setLoading(true)
     if (fileActive) endExpected = true
     val opts = if (start > 0) "start=$start" else ""
     lib.command(arrayOf("loadfile", url, "replace", "-1", opts))
@@ -186,6 +191,10 @@ class MpvView(context: Context, appContext: AppContext) :
 
   fun command(args: List<String>) {
     val name = args.firstOrNull() ?: ""
+    if (name == "stop") {
+      surfaceLoads.cancel()
+      setLoading(false)
+    }
     if (fileActive && (name == "stop" || name == "loadfile" || name == "playlist-next" || name == "playlist-prev")) endExpected = true
     mpv?.command(args.toTypedArray())
   }
@@ -197,6 +206,7 @@ class MpvView(context: Context, appContext: AppContext) :
   }
 
   fun release() {
+    surfaceLoads.release()
     val lib = mpv ?: return
     mpv = null
     main.removeCallbacksAndMessages(null)
@@ -218,15 +228,23 @@ class MpvView(context: Context, appContext: AppContext) :
     lib.attachSurface(holder.surface)
     lib.setOptionString("force-window", "yes")
     lib.setOptionString("vo", "gpu-next")
+    surfaceLoads.attached()
   }
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-    mpv?.setPropertyString("android-surface-size", "${width}x$height")
+    val lib = mpv ?: return
+    if (!holder.surface.isValid || width <= 0 || height <= 0) {
+      surfaceLoads.sized(0, 0)
+      return
+    }
+    lib.setPropertyString("android-surface-size", "${width}x$height")
+    surfaceLoads.sized(width, height)
   }
 
   // The app went to the background (or the view is going away): mpv stops
   // drawing but keeps its place; a new surface picks up where it left off.
   override fun surfaceDestroyed(holder: SurfaceHolder) {
+    surfaceLoads.detached()
     val lib = mpv ?: return
     lib.setOptionString("vo", "null")
     lib.setOptionString("force-window", "no")
