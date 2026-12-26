@@ -761,15 +761,35 @@ func (s *Service) WatchReport(ctx context.Context, u store.User, r Report) (bool
 	}
 	key := scrobble.ProgressKey(ps.MediaType, *ps.TmdbID, ps.Season, ps.Episode)
 	if ev == jfplay.Stopped && WatchedAtEnd(r.Position, runtime, float64(c.Credits)) {
-		if err := s.q.ProgressClear(ctx, store.ProgressClearParams{UserID: u.ID, Key: key}); err != nil {
+		// The player may be gone by now (the page closed): the watch is
+		// kept whatever becomes of its request.
+		ctx := context.WithoutCancel(ctx)
+		// History, the watchlist and Jellyfin's played mark; once per play.
+		if err := s.recordWatch(ctx, u, c); err != nil {
 			return false, err
 		}
-		// History, the watchlist and Jellyfin's played mark; once per play.
-		if err := s.recordWatch(ctx, u, c.Play); err != nil {
+		if err := s.q.ProgressClear(ctx, store.ProgressClearParams{UserID: u.ID, Key: key}); err != nil {
 			return false, err
 		}
 		s.cache.Forget(ctx, cache.ContinueKey(u.ID))
 		return true, nil
+	}
+	if ps.FinishedAt != nil {
+		// The play was closed: by its own stop (an app stops the old stream
+		// when the audio is changed, or at the end), or by another film.
+		if ev == jfplay.Stopped || (r.Event != "start" && (r.Paused || r.Event == "pause")) {
+			// Left open somewhere, paused: its old place must not replace
+			// where the person has got to since.
+			return false, nil
+		}
+		if deref(ps.Outcome) == "watched" && (runtime <= 0 || r.Position >= runtime/2) {
+			// The credits running on after the watch was recorded.
+			return false, nil
+		}
+		// It plays on, or again from the start: its end counts again.
+		if err := s.q.PlaySessionReopen(ctx, store.PlaySessionReopenParams{ID: ps.ID, UserID: u.ID}); err != nil {
+			return false, err
+		}
 	}
 	state := "playing"
 	switch {

@@ -18,7 +18,7 @@ struct TVRoot: View {
             case let .picking(closable):
                 WhoView(closable: closable)
             case .ready:
-                MainTabs().id(model.generation)
+                MainTabs().id("\(model.generation)-\(model.homeAsked)")
             }
         }
         .toasts()

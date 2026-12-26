@@ -78,7 +78,7 @@ export default async function render(root, { query }) {
     } catch (e) {
       swap(foot, h("div.err-box", e.message));
       more = false;
-    } finally { busy = false; }
+    } finally { if (mine === token) busy = false; }
     if (!more && !foot.querySelector(".err-box")) swap(foot);
   }
 

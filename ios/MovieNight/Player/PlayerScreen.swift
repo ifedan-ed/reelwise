@@ -108,6 +108,15 @@ struct PlayerScreen: View {
                 model.play = req
             }
         }
+        // The film is over and nothing follows: Home, a moment later (a
+        // seek back meanwhile keeps the player).
+        .task(id: play?.finished) {
+            guard let p = play, p.finished else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, p.finished, menu == nil else { return }
+            model.homeAsked += 1
+            close()
+        }
         .onDisappear {
             play?.close()
             Orientation.portrait()

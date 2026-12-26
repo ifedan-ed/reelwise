@@ -374,6 +374,8 @@ type File struct {
 	Probe   *probe.Probe
 	Season  *int
 	Episode *int
+	// First and Last are the episodes a file of several holds; 0 for one.
+	First, Last int
 }
 
 // FileFor is the file of a film (season and episode nil) or of one
@@ -398,6 +400,9 @@ func (s *Service) FileFor(ctx context.Context, media string, tmdbID int, season,
 	if r.Season != nil {
 		v := int(*r.Season)
 		f.Season = &v
+	}
+	if r.Episode != nil && r.EpisodeEnd != nil && *r.EpisodeEnd > *r.Episode {
+		f.First, f.Last = int(*r.Episode), int(*r.EpisodeEnd)
 	}
 	if episode != nil {
 		v := *episode

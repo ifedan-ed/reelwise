@@ -23,6 +23,10 @@ fun upNextAtMs(durationMs: Long, segments: List<WatchSegment>, hasNext: Boolean)
     return credits ?: (durationMs - UP_NEXT_BEFORE_END_MS).coerceAtLeast(0)
 }
 
+/** Whether a stream that ended at [atMs] played the film to its end, and
+ * didn't break off on the way ([durationS] 0: not known, taken as the end). */
+fun nearEnd(atMs: Long, durationS: Double): Boolean = durationS <= 0 || atMs >= durationS * 900
+
 /** The next episode's audio track in the language that was playing; null keeps the server's pick. */
 fun sameLanguageAudio(tracks: List<WatchTrack>, language: String?): Int? {
     if (language.isNullOrEmpty()) return null

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,9 @@ type Stream struct {
 	// HLG). A transcode of HDR has to tone-map, or the picture is grey.
 	Transfer string `json:"transfer,omitempty"`
 	BitDepth int    `json:"bit_depth,omitempty"`
+	// FieldOrder is how an interlaced picture's lines are stored ("tt",
+	// "bb", "tb", "bt"); "progressive", "unknown" or "" otherwise.
+	FieldOrder string `json:"field_order,omitempty"`
 
 	// Audio.
 	Channels int    `json:"channels,omitempty"`
@@ -55,6 +59,12 @@ type Stream struct {
 	// Attachments (fonts).
 	FileName string `json:"file_name,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
+}
+
+// Interlaced reports whether the picture is made of two half pictures (a
+// DVD, a TV recording), which has to be put together when it is converted.
+func (s Stream) Interlaced() bool {
+	return slices.Contains([]string{"tt", "bb", "tb", "bt"}, s.FieldOrder)
 }
 
 // Chapter is one chapter, in seconds.
@@ -159,6 +169,7 @@ type raw struct {
 		AvgFrameRate  string            `json:"avg_frame_rate"`
 		RFrameRate    string            `json:"r_frame_rate"`
 		ColorTransfer string            `json:"color_transfer"`
+		FieldOrder    string            `json:"field_order"`
 		BitsPerRaw    string            `json:"bits_per_raw_sample"`
 		Channels      int               `json:"channels"`
 		ChannelLayout string            `json:"channel_layout"`
@@ -200,6 +211,7 @@ func Parse(data []byte, name string) (*Probe, error) {
 				continue
 			}
 			st.Width, st.Height, st.PixFmt, st.Transfer = s.Width, s.Height, s.PixFmt, s.ColorTransfer
+			st.FieldOrder = s.FieldOrder
 			st.FrameRate = rate(s.AvgFrameRate)
 			if st.FrameRate == 0 {
 				st.FrameRate = rate(s.RFrameRate)

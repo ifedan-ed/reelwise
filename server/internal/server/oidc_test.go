@@ -35,6 +35,8 @@ type provider struct {
 	claims   map[string]any
 	// badNonce makes the next ID token carry a different nonce.
 	badNonce bool
+	// noAuthTime: the provider doesn't say it can send auth_time.
+	noAuthTime bool
 }
 
 type grant struct{ nonce, challenge string }
@@ -47,8 +49,13 @@ func newProvider(t *testing.T) *provider {
 	p := &provider{key: key, clientID: "movienight", codes: map[string]grant{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		supported := []string{"sub", "auth_time"}
+		if p.noAuthTime {
+			supported = []string{"sub"}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"issuer": p.URL, "authorization_endpoint": p.URL + "/authorize", "token_endpoint": p.URL + "/token",
+			"claims_supported": supported,
+			"issuer":           p.URL, "authorization_endpoint": p.URL + "/authorize", "token_endpoint": p.URL + "/token",
 			"jwks_uri": p.URL + "/jwks", "id_token_signing_alg_values_supported": []string{"RS256"},
 			"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
 		})
@@ -228,5 +235,65 @@ func TestOIDCLoginWhenOff(t *testing.T) {
 	s := testenv.Start(t, testbase.BaseEnv(t))
 	if r := s.Client("", false).Do(t, "GET", "/api/v1/auth/oidc/login", nil); r.StatusCode != 404 {
 		t.Fatal(r.StatusCode)
+	}
+}
+
+// A provider that remembers the parent must not carry a child past the PIN
+// on the parent's profile: it has to ask for the sign-in again.
+func TestOIDCAsksAgainWhenTheProfileHasAPIN(t *testing.T) {
+	with := func(at time.Time) map[string]any {
+		c := map[string]any{"auth_time": at.Unix()}
+		for k, v := range person {
+			c[k] = v
+		}
+		return c
+	}
+	hourAgo := with(time.Now().Add(-time.Hour))
+	for _, c := range []struct {
+		name       string
+		noAuthTime bool
+		second     map[string]any // the provider's answer when asked again
+		in         bool
+	}{
+		{"asked again", false, with(time.Now()), true},
+		{"still the old sign-in", false, hourAgo, false},
+		{"the time left out", false, person, false},
+		{"a provider that never sends the time", true, person, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProvider(t)
+			p.noAuthTime = c.noAuthTime
+			s := testenv.Start(t, oidcEnv(t, p))
+			// No PIN: one trip, whenever the person signed in there.
+			first := s.Client("", false)
+			login := first.Do(t, "GET", "/api/v1/auth/oidc/login", nil)
+			if strings.Contains(login.Header.Get("Location"), "prompt=") {
+				t.Fatal("an ordinary sign-in asks again:", login.Header.Get("Location"))
+			}
+			first.Do(t, "GET", p.authorize(t, login.Header.Get("Location"), hourAgo), nil)
+			if !signedIn(t, first) {
+				t.Fatal("not signed in without a PIN")
+			}
+			if _, err := s.Pool.Exec(t.Context(), "UPDATE users SET pin_hash = 'x' WHERE oidc_sub = 'sub-roundtrip'"); err != nil {
+				t.Fatal(err)
+			}
+			browser := s.Client("", false)
+			login = browser.Do(t, "GET", "/api/v1/auth/oidc/login?next=/calendar", nil)
+			again := browser.Do(t, "GET", p.authorize(t, login.Header.Get("Location"), hourAgo), nil)
+			to := again.Header.Get("Location")
+			if again.StatusCode != http.StatusFound || !strings.Contains(to, "prompt=login") || !strings.Contains(to, "max_age=0") {
+				t.Fatalf("not asked again: %d %q", again.StatusCode, to)
+			}
+			if signedIn(t, browser) {
+				t.Fatal("signed in before being asked again")
+			}
+			back := browser.Do(t, "GET", p.authorize(t, to, c.second), nil)
+			if got := signedIn(t, browser); got != c.in {
+				t.Fatalf("signed in: %t, want %t (%d %s)", got, c.in, back.StatusCode, back.Body)
+			}
+			if c.in && back.Header.Get("Location") != "/calendar" {
+				t.Fatal("lands on", back.Header.Get("Location"))
+			}
+		})
 	}
 }

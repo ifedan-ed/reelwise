@@ -95,7 +95,8 @@ public actor Outbox {
                 stuck = true
                 break
             }
-            items.removeFirst()
+            // Signed out, or replaced by a newer change, while it was on its way.
+            items.removeAll { $0.id == it.id }
             sent += 1
             persist()
         }

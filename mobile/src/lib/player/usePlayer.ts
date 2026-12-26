@@ -33,7 +33,7 @@ export type Phase = "starting" | "resume" | "playing" | "failed";
 
 export type PlayerTarget = { media: string; tmdbId: number; season: number | null; episode: number | null };
 
-export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | null>, { notify, onNext, onStopped }: {
+export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | null>, { notify, onNext, onStopped, onFinished }: {
   /** A short message for the person (a toast). */
   notify: (message: string, error?: boolean) => void;
   /** Go to this episode (Next episode, Skip credits at the end). */
@@ -41,6 +41,8 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
   /** The last report reached the server (or failed): screens behind can
    * show where the play got to. */
   onStopped: () => void;
+  /** The film is over and nothing follows it. */
+  onFinished: () => void;
 }) {
   const { media, tmdbId, season, episode } = target;
   const clock = useMemo(() => createClock(), []);
@@ -87,6 +89,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     started: null as string | null, // the ticket "start" was reported for
     stopped: false,
     retried: false,
+    retriedAt: 0,
     applyOnTracks: false,   // put the chosen tracks in once mpv lists them
     destroyed: false,
     // A seek mpv hasn't finished (logic.ts, Seeking): its target is shown
@@ -329,10 +332,14 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     const i = box.current.info;
     if (!i || index === box.current.audio) return;
     const plan = planAudio(index, i.mode, box.current.tracks);
+    const before = box.current.audio;
     box.current.audio = index;
     setAudio(index);
-    if (plan.do === "select") mpvRef.current?.setAudioTrack(plan.id);
-    else restart({ audio: index });
+    if (plan.do === "select") { mpvRef.current?.setAudioTrack(plan.id); return; }
+    // No new stream: the old track plays on, and can be left again.
+    restart({ audio: index }).then((ok) => {
+      if (!ok && box.current.audio === index) { box.current.audio = before; setAudio(before); }
+    });
   }, [mpvRef, restart]);
 
   // ------------------------------------------------------------------ start
@@ -371,6 +378,17 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     };
   }, [media, tmdbId, season, episode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The film is over and nothing follows: the screen leaves for Home, a
+  // moment later (a seek back meanwhile keeps the player).
+  const done = useRef(onFinished);
+  useEffect(() => { done.current = onFinished; });
+  useEffect(() => {
+    const c = clock.get();
+    if (!ended || !info || info.next || (c.duration > 0 && c.position < c.duration * 0.9)) return;
+    const timer = setTimeout(() => done.current(), 1500);
+    return () => clearTimeout(timer);
+  }, [ended, info, clock]);
+
   /** The answer to "Resume from ...?": that second, or the start. */
   const begin = useCallback((at: number) => {
     if (!box.current.info) return;
@@ -387,7 +405,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
   // Into the background: pause (the report says where), as a phone's video
   // apps do. The screen stays awake only while the film plays.
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => { if (s !== "active" && !box.current.paused) mpvRef.current?.pause(); });
+    const sub = AppState.addEventListener("change", (s) => { if (s !== "active") mpvRef.current?.pause(); });
     return () => sub.remove();
   }, [mpvRef]);
   useEffect(() => {
@@ -413,6 +431,8 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
       // While a seek is under way mpv still reports the old second.
       const position = b.pending ? b.pending.target : p.position;
       clock.set({ position, duration: p.duration || i?.duration_s || 0, cached: p.cached });
+      // Played well for a minute: a later failure gets a fresh stream again.
+      if (b.retried && p.position > b.retriedAt + 60) b.retried = false;
       if (!i) return;
       const seg = segmentAt(i.segments, p.position);
       setSegment((old) => (old?.start_s === seg?.start_s && old?.kind === seg?.kind ? old : seg));
@@ -426,7 +446,10 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     onPlayback: (isPaused: boolean) => {
       box.current.paused = isPaused;
       setPaused(isPaused);
-      if (isPaused && box.current.loaded && !box.current.ended) send("pause");
+      // mpv pauses at the end just before it says so: that is the stop's to report.
+      const c = clock.get();
+      const atEnd = c.duration > 0 && c.position >= c.duration - 1;
+      if (isPaused && box.current.loaded && !box.current.ended && !atEnd) send("pause");
       // Played again after the end: the play goes on and will stop again.
       if (!isPaused && box.current.loaded && box.current.started === box.current.info?.ticket) box.current.stopped = false;
     },
@@ -463,6 +486,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
       // from the same second; a second failure is shown.
       if (!box.current.retried && box.current.info && phaseRef.current === "playing") {
         box.current.retried = true;
+        box.current.retriedAt = clock.get().position;
         if (await restart({})) return;
       }
       fail(/\b403\b/.test(message) ? "This stream link has expired" : "The stream stopped");

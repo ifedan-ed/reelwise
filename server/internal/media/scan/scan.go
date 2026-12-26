@@ -343,9 +343,16 @@ func walk(ctx context.Context, root, dir string, out *[]found, bad *[]Event) err
 			videos = append(videos, name)
 		}
 	}
+	// A trailer or a sample beside the film doesn't make it a folder of two.
+	films := 0
+	for _, v := range videos {
+		if !naming.ExtraName(v) {
+			films++
+		}
+	}
 	// A Subs folder's files, named with the folder in front.
 	var subNames []string
-	if len(videos) == 1 {
+	if films == 1 {
 		for _, sd := range subDirs {
 			list, err := os.ReadDir(filepath.Join(dir, sd))
 			if err != nil {
@@ -365,12 +372,12 @@ func walk(ctx context.Context, root, dir string, out *[]found, bad *[]Event) err
 			*bad = append(*bad, Event{Type: EventRoot, Root: full, Error: "can't be read: " + plainErr(err)})
 			continue
 		}
-		subs := sidecar.Match(v, names, subNames, len(videos) == 1)
+		subs := sidecar.Match(v, names, subNames, films == 1)
 		*out = append(*out, found{path: full, size: st.Size(), mtime: st.ModTime().UnixNano(), subs: subs,
 			sig: SubsSig(dir, subs)})
 	}
 	for _, d := range dirs {
-		if sidecar.Folders[strings.ToLower(d)] && len(videos) == 1 {
+		if sidecar.Folders[strings.ToLower(d)] && films == 1 {
 			continue
 		}
 		if err := walk(ctx, root, filepath.Join(dir, d), out, bad); err != nil {

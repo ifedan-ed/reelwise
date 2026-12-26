@@ -43,9 +43,12 @@ UPDATE media_libraries SET
 WHERE id = @id;
 
 -- MediaKnown is what a scan sends the media service: each file's size,
--- time and subtitle signature, so unchanged files are not probed again.
+-- time and subtitle signature, so unchanged files are not probed again;
+-- and what was read from its name, so a file whose name is read otherwise
+-- now is. A file that couldn't be read (no probe) is read again.
 -- name: MediaKnown :many
-SELECT path, size, mtime, subs_sig FROM media_files WHERE library_id = $1;
+SELECT path, size, mtime, subs_sig, parsed_title, parsed_year, season, episode, episode_end,
+       (probe IS NOT NULL)::boolean AS probed FROM media_files WHERE library_id = $1;
 
 -- MediaFileUpsert writes one scanned file (a batch, one round trip per
 -- few hundred files). A match made by hand stays over every rescan.
@@ -97,7 +100,7 @@ WHERE library_id = @library_id AND media_type = @media_type AND parsed_title = @
 -- or an episode: a readable, matched file; the biggest when there are
 -- several copies (the better one, as a rule), then the oldest.
 -- name: MediaFileFor :one
-SELECT f.id, f.path, f.probe, f.season, f.episode, f.library_id FROM media_files f
+SELECT f.id, f.path, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
 WHERE f.media_type = @media_type AND f.tmdb_id = @tmdb_id AND f.probe IS NOT NULL
   AND (sqlc.narg(season)::integer IS NULL OR f.season = sqlc.narg(season)::integer)
   AND (sqlc.narg(episode)::integer IS NULL OR

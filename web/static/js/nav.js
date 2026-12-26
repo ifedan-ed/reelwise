@@ -161,6 +161,11 @@ async function show(id, url) {
   evict();
   try {
     const mod = await import(`./views/${name}.js?v=${document.documentElement.dataset.v || ""}`);
+    if (current !== page) { // left while its code was loading: made anew when shown again
+      if (pages.get(id) === page) pages.delete(id);
+      pageRoots.delete(page.el);
+      return;
+    }
     page.hooks = (await mod.default(page.el, { params, query: u.searchParams, url })) || null;
   } catch (e) {
     console.error(e);
@@ -241,6 +246,9 @@ export function onNavigate(fn) {
 export function start() {
   // We restore scroll ourselves; the browser's own restore would fight it.
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  // The browser's own copy of the page, as it was before a sign-in or a
+  // switch of profile: read again.
+  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
   window.addEventListener("popstate", (e) => {
     const id = e.state && e.state.id ? e.state.id : ++seq;
     seq = Math.max(seq, id);

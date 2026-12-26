@@ -49,6 +49,8 @@ const REPORT_EVERY = 10_000; // ms between progress reports while playing
 const IDLE_AFTER = 3_000;    // ms without a touch or a move before the controls hide
 const RESUME_MIN = 30;       // s: a resume point this early is not worth asking about
 const RESUME_MAX_SHARE = 0.95;
+const AFTER_END = 1500;      // ms the last frame stays before Home
+const ONLINE_WAIT = 60_000;  // ms to wait for the connection after a stream broke offline
 const NEXT_BEFORE_END = 30;  // s before the end of an episode the Next button shows
 const DOUBLE_TAP = 300;      // ms within which a second tap on a side of the picture jumps 10 s
 const PAUSED_REPORT_EVERY = 6; // while paused, a report every this many REPORT_EVERY ticks (a minute)
@@ -173,6 +175,7 @@ export class Player {
 
   async start() {
     this.destroyed = false;
+    this.retried = false;
     swap(this.root, this.waiting());
     try {
       this.info = await this.ask({ quality: wantedQuality() });
@@ -464,7 +467,18 @@ export class Player {
       return;
     }
     this.retried = true;
-    await this.restart({});
+    this.retriedAt = this.fileTime();
+    // Offline: the new stream is asked for once the connection is back.
+    if (!navigator.onLine) {
+      this.spinner.hidden = false;
+      await new Promise((done) => {
+        window.addEventListener("online", done, { once: true });
+        setTimeout(done, ONLINE_WAIT);
+      });
+      if (this.destroyed) return;
+    }
+    // hls.js goes on with the old stream; the element itself has given up.
+    if (!(await this.restart({})) && !this.destroyed && !this.hls) this.fail("The stream stopped");
   }
 
   // restart asks for a fresh stream of the same play (other audio, another
@@ -608,6 +622,8 @@ export class Player {
     let ticks = 0;
     this.timer = setInterval(() => {
       ticks += 1;
+      // Played well for a minute: a later failure gets a fresh stream again.
+      if (this.retried && this.fileTime() > this.retriedAt + 60) this.retried = false;
       if (!v.ended && (!v.paused || ticks % PAUSED_REPORT_EVERY === 0)) this.send("progress");
     }, REPORT_EVERY);
     this.wake();
@@ -796,6 +812,7 @@ export class Player {
 
   setSpeed(s) {
     this.speed = s;
+    this.v.defaultPlaybackRate = s; // a new stream starts at this one
     this.v.playbackRate = s;
     this.paintClock();
     if (this.ass) this.ass.setRate?.(s);
@@ -832,6 +849,12 @@ export class Player {
     this.stop(this.duration());
     this.el.classList.remove("idle");
     if (this.nextBox) this.nextBox.querySelector("button").focus();
+    // The film is over and nothing follows: Home, a moment later (a seek
+    // back meanwhile keeps the player).
+    const d = this.duration();
+    if (this.info.next || (d && this.fileTime() < d * 0.9)) return;
+    clearTimeout(this.homeTimer);
+    this.homeTimer = setTimeout(() => { if (!this.destroyed && this.v.ended) go("/", { replace: true }); }, AFTER_END);
   }
 
   // chooseQuality plays the film on at a preset (null: Original) from this
@@ -1161,6 +1184,7 @@ export class Player {
     this.stop();
     this.destroyed = true;
     clearInterval(this.timer);
+    clearTimeout(this.homeTimer);
     clearTimeout(this.idleTimer);
     clearTimeout(this.osdTimer);
     if (this.frame) cancelAnimationFrame(this.frame);

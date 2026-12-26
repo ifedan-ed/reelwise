@@ -146,7 +146,12 @@ func (w *Web) appleAppSiteAssociation(rw http.ResponseWriter, r *http.Request) {
 // Local returns target when it is a path on this site, else "/": where to
 // land after signing in must never be another host (open-redirect guard).
 func Local(target string) string {
-	if target == "" || !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") || strings.HasPrefix(target, `/\`) {
+	// Browsers drop tabs and newlines from an address and read "\" as "/",
+	// so "/<tab>/other.example" would be another host.
+	if strings.ContainsFunc(target, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' }) {
+		return "/"
+	}
+	if target == "" || !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") {
 		return "/"
 	}
 	return target
@@ -494,6 +499,20 @@ func (w *Web) OIDCCallback(rw http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.Log.ErrorContext(r.Context(), "OIDC sign-in: finding the person failed", "err", err)
 		apierr.Write(rw, apierr.Internal())
+		return
+	}
+	// A new session is on the account's own profile. When that profile has a
+	// PIN, a provider that remembers the parent would let anyone at this
+	// browser past it (from a child's profile, say), so it is asked to check
+	// who this is first. A password sign-in has just done that.
+	if u.PinHash != nil && !res.Fresh {
+		to, err := w.OIDC.LoginFresh(r.Context(), rw, Local(res.Next))
+		if err != nil {
+			w.Log.ErrorContext(r.Context(), "starting a fresh OIDC sign-in failed", "err", err)
+			w.signinPageWith(rw, r, http.StatusBadGateway, "/", "The sign-in provider didn't answer. Try again in a minute.", "")
+			return
+		}
+		http.Redirect(rw, r, to, http.StatusFound)
 		return
 	}
 	if err := w.startSession(rw, r, u); err != nil {

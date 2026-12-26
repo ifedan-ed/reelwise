@@ -44,6 +44,22 @@ func TestFilms(t *testing.T) {
 		{"Heat (1995)/Featurettes/Interview.mkv", "Heat", 1995, 0, "", true},
 		{"Heat.1995.1080p/sample.mkv", "Heat", 1995, 0, "", true},
 		{"Heat (1995)/Heat (1995)-sample.mkv", "Heat", 1995, 0, "", true},
+		// Words that are also tags or extras, in a film's own title.
+		{"The.Others.mkv", "The Others", 0, 0, "", false},
+		{"The.Big.Short.mkv", "The Big Short", 0, 0, "", false},
+		{"Shorts/Luxo Jr. (1986)/Luxo Jr. (1986).mkv", "Luxo Jr", 1986, 0, "", false},
+		{"A.Complete.Unknown.2024.1080p.WEB.H264-GRP.mkv", "A Complete Unknown", 2024, 0, "", false},
+		{"Cam.2018.1080p.mkv", "Cam", 2018, 0, "", false},
+		{"Limited.mkv", "Limited", 0, 0, "", false},
+		{"Alien.1979.Extended.Cut.1080p.mkv", "Alien", 1979, 0, "", false},
+		{"Alien Extended Cut 1080p.mkv", "Alien", 0, 0, "", false},
+		// Folders of several films, parts, discs, and who shared it.
+		{"The Matrix Trilogy (1999)/The Matrix Reloaded (2003).mkv", "The Matrix Reloaded", 2003, 0, "", false},
+		{"Movies 2010/Inception.mkv", "Inception", 0, 0, "", false},
+		{"Heat (1995)/CD1/heat-cd1.avi", "Heat", 1995, 0, "", false},
+		{"Heat (1995)/BDMV/STREAM/00001.m2ts", "Heat", 1995, 0, "", false},
+		{"Heat (1995)/VIDEO_TS/VTS_01_1.VOB", "", 0, 0, "", false},
+		{"www.site.com - Heat (1995).mkv", "Heat", 1995, 0, "", false},
 		// Brackets that are not ids are dropped.
 		{"[Group] Your Name (2016) [1080p].mkv", "Your Name", 2016, 0, "", false},
 	}
@@ -87,6 +103,33 @@ func TestEpisodes(t *testing.T) {
 		{"Planet Earth/Specials/Planet Earth - S00E01 - Making Of.mkv", "Planet Earth", 0, 0, 0, 0, 1, 0},
 		// A library pointed at one show: the season folder is the first one.
 		{"Season 03/Show Name - S03E04.mkv", "Show Name", 0, 0, 0, 3, 4, 0},
+		// Downloaded seasons: the season is in the show's folder.
+		{"Show.Name.S01.1080p.BluRay.x264-GRP/Show.Name.S01E01.1080p.BluRay.x264-GRP.mkv", "Show Name", 0, 0, 0, 1, 1, 0},
+		{"Show.Name.S01-S05.COMPLETE.1080p/Season 2/Show.Name.S02E01.mkv", "Show Name", 0, 0, 0, 2, 1, 0},
+		{"Show.Name.S01.1080p-GRP/Show.Name.S01E01.mkv", "Show Name", 0, 0, 0, 1, 1, 0},
+		{"Show Name (2019) S01 (1080p)/Show Name - S01E01 (1080p).mkv", "Show Name", 2019, 0, 0, 1, 1, 0},
+		{"Show Name Season 2/Episode 3.mkv", "Show Name", 0, 0, 0, 2, 3, 0},
+		{"Show Name/S01.1080p.WEB/Show.Name.S01E03.mkv", "Show Name", 0, 0, 0, 1, 3, 0},
+		{"Show Name/Season 01 (2008)/03 - The Name.mkv", "Show Name", 0, 0, 0, 1, 3, 0},
+		{"Show Name/Season 1/03.mkv", "Show Name", 0, 0, 0, 1, 3, 0},
+		{"Show Name/Show Name - Season 1 - Episode 04.mkv", "Show Name", 0, 0, 0, 1, 4, 0},
+		// Shows sorted into folders.
+		{"Anime/Show Name/Season 1/Show Name S01E01.mkv", "Show Name", 0, 0, 0, 1, 1, 0},
+		{"Extras/Season 1/Extras - S01E01.mkv", "Extras", 0, 0, 0, 1, 1, 0},
+		// More than two episodes, and a height that is not one.
+		{"Lost/Lost.S01E01-E02-E03.mkv", "Lost", 0, 0, 0, 1, 1, 3},
+		{"Lost/Lost.S01E01E02E03.mkv", "Lost", 0, 0, 0, 1, 1, 3},
+		{"Lost/Lost.S01E05-720p.mkv", "Lost", 0, 0, 0, 1, 5, 0},
+		// How anime groups name them; a bare number is no episode.
+		{"[Group] Some Anime - 05 (1080p) [ABCD1234].mkv", "Some Anime", 0, 0, 0, 1, 5, 0},
+		{"[Group] Some Anime S2 - 05v2 [1080p].mkv", "Some Anime", 0, 0, 0, 2, 5, 0},
+		{"Some Anime/Some Anime - 105.mkv", "Some Anime", 0, 0, 0, 0, 0, 0},
+		// A tag that starts with a number is no second episode.
+		{"Some Show/Season 1/Some Show S01E02-4K.mkv", "Some Show", 0, 0, 0, 1, 2, 0},
+		{"Some Show/Season 1/Some Show S01E01-10bit.mkv", "Some Show", 0, 0, 0, 1, 1, 0},
+		{"Some Show/Season 1/Some Show S01E01-02.mkv", "Some Show", 0, 0, 0, 1, 1, 2},
+		{"Some Show/Season 1/Some Show S01E01-02E03.mkv", "Some Show", 0, 0, 0, 1, 1, 3},
+		{"Some Show/Season 1/Some Show S01E01-E02v2.mkv", "Some Show", 0, 0, 0, 1, 1, 2},
 		// No episode number anywhere.
 		{"Some Show/Behind it all.mkv", "Some Show", 0, 0, 0, 0, 0, 0},
 	}
@@ -104,6 +147,12 @@ func TestEpisodes(t *testing.T) {
 func TestEpisodeExtrasSkipped(t *testing.T) {
 	if p := Parse("Show/Season 1/Show - S01E01-sample.mkv", Shows); !p.Skip {
 		t.Error("a sample was not skipped")
+	}
+	if p := Parse("Show/Season 1/Show - S01E05 - Interview.mkv", Shows); p.Skip || p.Episode != 5 {
+		t.Errorf("an episode called Interview was read as an extra: %+v", p)
+	}
+	if p := Parse("Show/Season 1/Show - S01E05-interview.mkv", Shows); !p.Skip {
+		t.Error("an episode's interview was not skipped")
 	}
 	if p := Parse("Show/Extras/Show - Interview.mkv", Shows); !p.Skip {
 		t.Error("an extras folder was not skipped")

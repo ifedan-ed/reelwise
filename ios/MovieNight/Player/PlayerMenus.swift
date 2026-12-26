@@ -28,7 +28,7 @@ struct PlayerMenuSheet: View {
     }
 
     private var audioMenu: some View {
-        List(play.watch?.audio ?? []) { t in
+        ChosenList(chosen: play.audio) { ForEach(play.watch?.audio ?? []) { t in
             Button {
                 play.chooseAudio(t.index)
                 dismiss()
@@ -36,13 +36,14 @@ struct PlayerMenuSheet: View {
                 menuRow(Words.trackLabel(t.label), detail: [Words.audioCodecName(t.codec), Words.channels(t.channels)].compactMap { $0 }.joined(separator: " "),
                     on: play.audio == t.index)
             }
-        }
+            .id(t.index)
+        } }
         .buttonStyle(.plain)
         .navigationTitle("Audio")
     }
 
     private var chaptersMenu: some View {
-        List(Array((play.watch?.chapters ?? []).enumerated()), id: \.offset) { i, c in
+        ChosenList(chosen: play.watch?.chapters.lastIndex { $0.startS <= play.position }) { ForEach(Array((play.watch?.chapters ?? []).enumerated()), id: \.offset) { i, c in
             Button {
                 play.seek(to: c.startS)
                 dismiss()
@@ -50,7 +51,8 @@ struct PlayerMenuSheet: View {
                 let current = (play.watch?.chapters.lastIndex { $0.startS <= play.position }) == i
                 menuRow(c.name.isEmpty ? "Chapter \(i + 1)" : c.name, detail: Words.clock(c.startS), on: current)
             }
-        }
+            .id(i)
+        } }
         .buttonStyle(.plain)
         .navigationTitle("Chapters")
     }
@@ -69,6 +71,25 @@ struct PlayerMenuSheet: View {
     }
 }
 
+/// A menu's list, opened with the choice in use in the middle: a film can
+/// have twenty subtitles, and the one in use was far below the sheet.
+struct ChosenList<ID: Hashable, Rows: View>: View {
+    let chosen: ID?
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List { rows }
+                .task {
+                    guard let chosen else { return }
+                    // After the list's first layout: before it, nothing scrolls.
+                    try? await Task.sleep(for: .milliseconds(30))
+                    proxy.scrollTo(chosen, anchor: .center)
+                }
+        }
+    }
+}
+
 /// A menu row with a tick for the one in use.
 func menuRow(_ title: String, detail: String?, on: Bool) -> some View {
     HStack {
@@ -83,8 +104,8 @@ func menuRow(_ title: String, detail: String?, on: Bool) -> some View {
     .accessibilityAddTraits(on ? .isSelected : [])
 }
 
-/// Subtitles: off, the file's tracks, those found online (each removable),
-/// the delay by tenths of a second, and Download subtitles.
+/// Subtitles: Download subtitles, off, the file's tracks, those found online
+/// (each removable), and the delay by tenths of a second.
 struct SubtitleMenu: View {
     @Environment(\.dismiss) private var dismiss
     let play: PlayerModel
@@ -92,7 +113,13 @@ struct SubtitleMenu: View {
     let close: () -> Void
 
     var body: some View {
-        List {
+        ChosenList(chosen: play.subtitle) {
+            if play.watch?.subtitleSearch == true {
+                Section {
+                    NavigationLink { SubtitleSearchView(play: play, close: close) } label: { Label("Download subtitles", systemImage: "arrow.down.circle") }
+                        .accessibilityIdentifier("sub-download")
+                }
+            }
             Section {
                 Button { play.chooseSubtitle(nil); dismiss() } label: { menuRow("Off", detail: nil, on: play.subtitle == nil) }
                     .accessibilityIdentifier("sub-off")
@@ -101,6 +128,7 @@ struct SubtitleMenu: View {
                         menuRow(Words.trackLabel(t.label), detail: [t.forced ? "Forced" : nil, t.hearingImpaired ? "HI" : nil, t.url == nil ? "Burnt in" : nil, t.external ? "File" : nil]
                             .compactMap { $0 }.joined(separator: " · "), on: play.subtitle == .track(t.index))
                     }
+                    .id(SubChoice.track(t.index))
                     .accessibilityIdentifier("sub-track-\(t.index)")
                 }
                 ForEach(play.online) { o in
@@ -113,6 +141,7 @@ struct SubtitleMenu: View {
                     .contextMenu {
                         if o.canRemove { Button(role: .destructive) { Task { await play.remove(o) } } label: { Label("Remove for everyone", systemImage: "trash") } }
                     }
+                    .id(SubChoice.online(o.id))
                     .accessibilityIdentifier("sub-online-\(o.id)")
                 }
             }
@@ -128,12 +157,6 @@ struct SubtitleMenu: View {
                             .buttonStyle(.bordered).accessibilityLabel("Later").accessibilityIdentifier("sub-delay-plus")
                     }
                     if play.delay != 0 { Button("Reset") { play.shiftDelay(-play.delay) } }
-                }
-            }
-            if play.watch?.subtitleSearch == true {
-                Section {
-                    NavigationLink { SubtitleSearchView(play: play, close: close) } label: { Label("Download subtitles", systemImage: "arrow.down.circle") }
-                        .accessibilityIdentifier("sub-download")
                 }
             }
         }

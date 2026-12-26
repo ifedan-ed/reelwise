@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"movienight/server/internal/media/naming"
 	"movienight/server/internal/media/plan"
 	"movienight/server/internal/media/probe"
 	"movienight/server/internal/media/protocol"
@@ -195,7 +196,7 @@ func findSidecar(video, name string) (sidecar.File, bool) {
 			continue
 		}
 		names = append(names, en.Name())
-		if isVideoName(en.Name()) {
+		if isVideoName(en.Name()) && !naming.ExtraName(en.Name()) {
 			videos++
 		}
 	}

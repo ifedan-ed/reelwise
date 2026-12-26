@@ -50,7 +50,7 @@ Set them in Profile → Profiles → the profile → Hidden lists, from any prof
 
 Any profile can have a 4-digit PIN. Switching to it asks for the PIN; that includes leaving a kid's profile for a grown-up's. A kid's profile can have one too, so siblings stay out of each other's.
 
-Wrong PINs are counted per profile, whichever browser or phone they came from: 4 are free, then waits of 1, 5 and 15 minutes, an hour and 4 hours, and the 10th closes that PIN for a day. Setting a new PIN clears the count, and signing out and in again always lands on the account's own profile. PINs are stored as scrypt hashes, as passwords are.
+Wrong PINs are counted per profile, whichever browser or phone they came from: 4 are free, then waits of 1, 5 and 15 minutes, an hour and 4 hours, and the 10th closes that PIN for a day. Setting a new PIN clears the count, and signing out and in again always lands on the account's own profile. With single sign-on, an account whose own profile has a PIN is asked to sign in at the provider again each time. PINs are stored as scrypt hashes, as passwords are.
 
 A grown-up's profile without a PIN can be picked by anyone at the picker. If a kid shares the device, give the grown-ups' profiles a PIN.
 

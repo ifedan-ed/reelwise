@@ -174,10 +174,18 @@ func TestLibrariesScanAndMarkTitlesInTheLibrary(t *testing.T) {
 
 func TestLibraryRescanIsIncrementalAndRemovesDeletedFiles(t *testing.T) {
 	f := startLibraries(t)
-	// Nothing changed: nothing probed.
+	// Nothing changed: only the file that couldn't be read is tried again.
 	res, err := f.s.App.RW.Libraries.ScanLocked(context.Background(), 1)
-	if err != nil || res.Probed != 0 || res.Removed != 0 {
+	if err != nil || res.Probed != 1 || res.Removed != 0 {
 		t.Fatalf("an unchanged library: %+v %v", res, err)
+	}
+	// A film whose one probe failed (a busy disk) is back with the next scan.
+	exec(t, f.s, "UPDATE media_files SET probe = NULL, problem = 'timed out' WHERE tmdb_id = 603")
+	if _, err := f.s.App.RW.Libraries.ScanLocked(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, f.s, "SELECT count(*) FROM media_files WHERE tmdb_id = 603 AND probe IS NOT NULL AND problem IS NULL"); n != 1 {
+		t.Fatal("a film that failed to probe once stays unreadable")
 	}
 	if err := os.RemoveAll(filepath.Join(f.films, "Box Film (2002) [tmdbid-604]")); err != nil {
 		t.Fatal(err)
@@ -638,5 +646,36 @@ func TestLibraryPlayMarksJellyfinsCopyPlayed(t *testing.T) {
 	// No playback report went to Jellyfin: the play was the library's.
 	if n := f.fakes.Jellyfin.Count("POST /Sessions/Playing"); n != 0 {
 		t.Fatalf("%d playback reports to Jellyfin", n)
+	}
+}
+
+// A file of two episodes is watched as both, and the next one is the one
+// after them, never the same file again.
+func TestAFileOfTwoEpisodes(t *testing.T) {
+	f := startLibraries(t)
+	season := filepath.Join(f.shows, "Some Show (2011) [tmdbid-1399]", "Season 01")
+	if err := os.Rename(filepath.Join(season, "Some Show - S01E01.mkv"), filepath.Join(season, "Some Show - S01E03-E04.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	mediatest.H264MKV(t, filepath.Join(season, "Some Show - S01E05.mkv"))
+	f.scan(t)
+	alice := f.s.Client("alice", true)
+	w := watchLib(t, alice, "/api/v1/title/tv/1399/watch", `,"season":1,"episode":3`)
+	if w.Next == nil || w.Next.Episode != 5 {
+		t.Fatalf("next after E03-E04: %+v", w.Next)
+	}
+	reportWatch(t, alice, w.Ticket, "start", 1)
+	if !reportWatch(t, alice, w.Ticket, "stop", w.Duration) || reportWatch(t, alice, w.Ticket, "progress", w.Duration) {
+		t.Fatal("the end did not record the watch")
+	}
+	reportWatch(t, alice, w.Ticket, "stop", w.Duration)
+	uid := userID(t, f.s, "alice")
+	for ep := 3; ep <= 4; ep++ {
+		if n := count(t, f.s, "SELECT count(*) FROM history WHERE user_id = $1 AND season = 1 AND episode = $2 AND title = 'Show 1399'", uid, ep); n != 1 {
+			t.Fatalf("episode %d has %d watches", ep, n)
+		}
+	}
+	if n := count(t, f.s, "SELECT count(*) FROM history WHERE user_id = $1", uid); n != 2 {
+		t.Fatalf("%d watches", n)
 	}
 }

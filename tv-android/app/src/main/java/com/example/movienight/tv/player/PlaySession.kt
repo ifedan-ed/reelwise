@@ -199,6 +199,8 @@ class PlaySession(
     var paused by mutableStateOf(false); private set
     var buffering by mutableStateOf(true); private set
     var ended by mutableStateOf(false); private set
+    /** Played to the end with nothing to go on to: the screen leaves for Home. */
+    var finished by mutableStateOf(false); private set
     var position by mutableLongStateOf(0L); private set
     var duration by mutableLongStateOf(0L); private set
     var subtitle by mutableStateOf<SubChoice?>(null); private set
@@ -290,6 +292,7 @@ class PlaySession(
                 stop()
                 // The end with Up next showing: the next episode at once.
                 if (upNext != null) goNext()
+                else watch?.let { finished = it.next == null && nearEnd(player.currentPosition, it.durationS) }
             }
         }
         override fun onTracksChanged(tracks: Tracks) {
@@ -323,7 +326,8 @@ class PlaySession(
                 worth && (!fromStart || startPaused) -> (w.resumeS * 1000).toLong()
                 else -> 0L
             }
-            load(w, at, play = !startPaused)
+            // Home was pressed while it was starting: it waits, paused.
+            load(w, at, play = !startPaused && !left)
             phase = Phase.Playing
             if (r != null && r.speed != 1f) chooseSpeed(r.speed)
             // The next episode in the language the one before was playing in.
@@ -443,6 +447,7 @@ class PlaySession(
     private fun load(w: WatchOut, atMs: Long, play: Boolean = true) {
         reports.again()
         ended = false
+        finished = false
         loadAt = atMs
         seekChecked = false
         // How the stream comes (the walk's log shows an MKV played as the
@@ -738,23 +743,23 @@ class PlaySession(
     private fun restart(audio: Int?, burn: Int?, from: Long? = null, play: Boolean? = null) {
         val w = watch ?: return
         val at = from ?: player.currentPosition
-        // Paused stays paused (a stream refreshed after coming back).
-        val playing = play ?: player.playWhenReady
-        stop()
+        // No stop report: the server would close the play, and it goes on.
         scope.launch {
             try {
                 val fresh = api.post<WatchOut, WatchIn>("$base/watch",
                     WatchIn(caps, season, episode, audio = audio ?: this@PlaySession.audio.takeIf { w.mode == "hls" || burn != null }, burnSubtitle = burn, replace = w.ticket))
                 watch = fresh
                 online = fresh.onlineSubtitles
-                load(fresh, at, play = playing)
+                // Paused stays paused, also when that was only just now, and
+                // nothing starts to play once the app was left.
+                load(fresh, at, play = (play ?: player.playWhenReady) && !left)
                 // A file track's address carries the ticket: read it from the new stream.
                 if (subtitle is SubChoice.Track && fresh.burntSubtitle == null) fetchLines(subtitle)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The old stream is already stopped: any failure here is shown
-                // (an expired link, the server unreachable), never a silent black screen.
+                // Any failure here is shown (an expired link, the server
+                // unreachable), never a silent black screen.
                 fail((e as? ApiError)?.message ?: "The stream stopped")
             }
         }
@@ -777,6 +782,7 @@ class PlaySession(
     private fun replay() {
         val w = watch ?: return
         ended = false
+        finished = false
         reports.again()
         if (w.mode == "hls") restart(audio = null, burn = w.burntSubtitle, from = 0L, play = true)
         else { player.seekTo(0); player.play() }
@@ -787,7 +793,7 @@ class PlaySession(
     fun seekTo(ms: Long) {
         // Back from the end: a new play, reported from its own start.
         if (ended && ms < player.currentPosition) reports.again()
-        if (ms < player.currentPosition) ended = false
+        if (ms < player.currentPosition) { ended = false; finished = false }
         val to = ms.coerceIn(0, if (player.duration > 0) player.duration else Long.MAX_VALUE)
         player.seekTo(to)
         position = to

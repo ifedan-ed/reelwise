@@ -56,6 +56,15 @@ struct PlayerScreen: View {
             play?.close()
             open(PlayRequest(media: request.media, tmdbId: request.tmdbId, season: n.season, episode: n.episode))
         }
+        // The film is over and nothing follows: Home, a moment later (a
+        // seek back meanwhile keeps the player).
+        .task(id: play?.finished) {
+            guard let p = play, p.finished else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, p.finished, !searching else { return }
+            model.homeAsked += 1
+            dismiss()
+        }
         .onDisappear { play?.close() }
         .sheet(isPresented: $searching) {
             if let play { SubtitleSearchSheet(play: play) }

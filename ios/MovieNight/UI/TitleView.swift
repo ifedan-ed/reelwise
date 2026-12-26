@@ -50,7 +50,7 @@ struct TitleView: View {
     private func load(force: Bool) async {
         await detail.load(model, path, force: force)
         guard let d = detail.value else { return }
-        model.titles.remember(d.key, d.state)
+        model.titles.remember(d.key, d.state, cached: detail.fetchedAt == nil)
         async let r: () = related.load(model, path + "/related", force: force)
         if media == "tv" { await next.load(model, "/api/v1/title/tv/\(id)/next", force: force) }
         // Outside scores are filled in ahead of time; a title without them

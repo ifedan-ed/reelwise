@@ -58,7 +58,8 @@ function WatchScreen({ media, tmdbId, season, episode }: { media: string; tmdbId
   // show where the play got to.
   const qc = useQueryClient();
   const onStopped = useCallback(() => { qc.invalidateQueries(); }, [qc]);
-  const p = usePlayer(target, mpv, { notify, onNext, onStopped });
+  const onFinished = useCallback(() => { router.dismissTo("/"); }, []);
+  const p = usePlayer(target, mpv, { notify, onNext, onStopped, onFinished });
 
   const [awake, setAwake] = useState(true);
   const [menu, setMenu] = useState<MenuName | null>(null);

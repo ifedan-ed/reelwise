@@ -82,6 +82,8 @@ public final class PlayerModel {
     public private(set) var paused = false
     public private(set) var buffering = true
     public private(set) var ended = false
+    /// Played to the end with nothing to go on to: the screen leaves for Home.
+    public private(set) var finished = false
     /// The position on the file's clock, in seconds (the seek's target while one is under way).
     public private(set) var position: Double = 0
     public private(set) var duration: Double = 0
@@ -125,6 +127,10 @@ public final class PlayerModel {
     private var started = false
     private var stopped = false
     private var retried = false
+    /// Where the last fresh stream began: a minute on, a later failure gets one again.
+    private var retriedAt = 0.0
+    /// The screen is gone: an answer still on its way starts nothing.
+    private var closed = false
     private var lastReport = Date.distantPast
     private var timeObserver: Any?
     private var cancellables = Set<AnyCancellable>()
@@ -162,6 +168,7 @@ public final class PlayerModel {
 
         do {
             let w: WatchOut = try await api.post(base + "/watch", WatchIn(caps: caps, season: request.season, episode: request.episode))
+            guard !closed else { return }
             watch = w
             online = w.onlineSubtitles
             audio = w.audioIndex
@@ -205,6 +212,7 @@ public final class PlayerModel {
         guard let url = api.absolute(w.url) else { fail("This stream's address is broken"); return }
         started = false
         ended = false
+        finished = false
         buffering = true
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
@@ -242,7 +250,11 @@ public final class PlayerModel {
             self.ended = true
             // An episode that ends with its next one waiting goes on to it,
             // unless the person said no (Cancel on the Up next card).
-            if let n = self.watch?.next, !self.upNextCancelled { self.goNext = n }
+            if let n = self.watch?.next {
+                if !self.upNextCancelled { self.goNext = n }
+            } else if self.duration <= 0 || self.position >= self.duration * 0.9 {
+                self.finished = true
+            }
             self.stop()
             self.remote.update(self)
         }.store(in: &itemObservers)
@@ -260,6 +272,7 @@ public final class PlayerModel {
         guard watch != nil else { return }
         if !retried {
             retried = true
+            retriedAt = position
             restart(audio: nil)
         } else {
             fail("The stream stopped")
@@ -278,6 +291,7 @@ public final class PlayerModel {
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, watch?.durationS ?? 0 <= 0 { duration = d }
         showCues(at: now)
         followUpNext()
+        if retried, now > retriedAt + 60 { retried = false }
         if started, player.timeControlStatus == .playing, Date().timeIntervalSince(lastReport) >= 10 {
             lastReport = Date()
             report("progress")
@@ -300,7 +314,10 @@ public final class PlayerModel {
         }
         if s == .playing {
             UIApplication.shared.isIdleTimerDisabled = true
-            if !started { started = true; stopped = false; report("start") }
+            // After the end, Play or a seek back plays it again: reported
+            // from a new start, also when the system's own controls did it.
+            if ended { ended = false; finished = false }
+            if !started || stopped { started = true; stopped = false; report("start") }
         } else if s == .paused {
             UIApplication.shared.isIdleTimerDisabled = false
         }
@@ -312,6 +329,7 @@ public final class PlayerModel {
     public func toggle() {
         if ended {
             ended = false
+            finished = false
             seek(to: 0)
             player.playImmediately(atRate: speed)
             return
@@ -337,7 +355,7 @@ public final class PlayerModel {
     public func seek(to s: Double, landing: Landing = .near) {
         let limit = duration > 0 ? max(0, duration - 0.5) : .greatestFiniteMagnitude
         let to = min(max(0, s), limit)
-        if to < position { ended = false }
+        if to < position { ended = false; finished = false }
         seekTarget = to
         position = to
         showCues(at: to)
@@ -417,6 +435,8 @@ public final class PlayerModel {
 
     public func chooseSpeed(_ x: Float) {
         speed = x
+        // The system's own Play (Apple TV, picture in picture) starts at this.
+        player.defaultRate = x
         if player.timeControlStatus != .paused { player.rate = x }
         remote.update(self)
     }
@@ -443,7 +463,8 @@ public final class PlayerModel {
 
     /// Where the card comes in: the credits' start, or 30 s before the end.
     private var upNextFrom: Double? {
-        if let c = watch?.segments.first(where: { $0.kind == "credits" }) { return c.startS }
+        // The last mark past the middle: one near the start is the opening credits.
+        if let c = watch?.segments.last(where: { $0.kind == "credits" && $0.startS > duration / 2 }) { return c.startS }
         return duration > 60 ? duration - 30 : nil
     }
 
@@ -720,11 +741,12 @@ public final class PlayerModel {
         guard let w = watch else { return }
         let at = position
         let wasPlaying = player.timeControlStatus != .paused
-        stop()
+        // No stop report: the server would close the play, and it goes on.
         Task {
             do {
                 let fresh: WatchOut = try await api.post(base + "/watch", WatchIn(caps: caps, season: request.season, episode: request.episode,
                                                                                   audio: w.isHLS ? (audio ?? self.audio) : nil, replace: w.ticket))
+                guard !closed else { return }
                 watch = fresh
                 online = fresh.onlineSubtitles
                 stopped = false
@@ -806,6 +828,7 @@ public final class PlayerModel {
     /// The player closes: the last report, the delay still waiting, and
     /// everything let go.
     public func close() {
+        closed = true
         stop()
         delaySave?.cancel()
         saveDelays()

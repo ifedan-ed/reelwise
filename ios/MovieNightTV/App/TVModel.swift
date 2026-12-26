@@ -58,6 +58,8 @@ final class TVModel {
     var signOutNote: String?
     var toast: Toast?
     var play: PlayRequest?
+    /// Counts the times a film ended: the tabs start again at Home under the player.
+    var homeAsked = 0
 
     init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

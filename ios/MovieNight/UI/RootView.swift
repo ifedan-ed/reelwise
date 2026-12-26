@@ -69,6 +69,7 @@ struct MainTabs: View {
         }
         .onChange(of: model.pendingLink) { _, link in follow(link) }
         .onAppear { follow(model.pendingLink) }
+        .onChange(of: model.homeAsked) { _, _ in tab = .home; paths[.home] = [] }
     }
 
     private func stack(_ t: MainTab, @ViewBuilder _ root: () -> some View) -> some View {

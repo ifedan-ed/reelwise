@@ -17,7 +17,7 @@ final class Loader<T: Decodable & Sendable> {
     private(set) var value: T?
     private(set) var error: String?
     private(set) var loading = false
-    private var fetchedAt: Date?
+    private(set) var fetchedAt: Date?
     private var path: String?
 
     static var freshFor: TimeInterval { 60 }
@@ -38,8 +38,10 @@ final class Loader<T: Decodable & Sendable> {
         loading = true
         defer { loading = false }
         do {
+            // Answered after a switch of profile, it is the other person's.
+            let whose = model.generation
             let data = try await model.api.call("GET", path, body: nil)
-            guard path == self.path else { return }
+            guard path == self.path, whose == model.generation else { return }
             let v = try API.decoder.decode(T.self, from: data)
             value = v
             error = nil

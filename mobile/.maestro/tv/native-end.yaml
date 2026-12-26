@@ -1,0 +1,43 @@
+# The end of a film on the native Android TV app: with nothing to follow,
+# the player closes and Home shows; the film is watched, so its page offers
+# no Resume. Against the live server as a temporary test user, whose resume
+# point (94 % of a 12-minute film) scripts/tv-android-walk.sh writes.
+# Flow native-end of the Android TV walkthrough workflow.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Reelwise address"
+    timeout: 60000
+- openLink: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${MAESTRO_SERVER}"
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 60000
+- hideKeyboard
+- openLink: "movienight://title/movie/10258"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Resume.*"
+    timeout: 15000
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    notVisible:
+      id: "title-play"
+    timeout: 20000
+- takeScreenshot: end-01-playing
+# The last 44 seconds play out (the emulator is slow), and Home shows.
+- extendedWaitUntil:
+    visible: "Featured"
+    timeout: 180000
+- takeScreenshot: end-02-home
+- openLink: "movienight://title/movie/10258"
+- extendedWaitUntil:
+    visible:
+      id: "title-play"
+    timeout: 15000
+- assertNotVisible: "Resume.*"
+- takeScreenshot: end-03-title

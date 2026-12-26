@@ -155,7 +155,7 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 	if media == "tv" && f.Season != nil && f.Episode != nil {
 		out.Season, out.Episode = f.Season, f.Episode
 		out.Title = fmt.Sprintf("%s · S%02dE%02d · %s", out.Title, *f.Season, *f.Episode, s.episodeName(ctx, tmdbID, *f.Season, *f.Episode))
-		if next, err := s.libraryNext(ctx, tmdbID, *f.Season, *f.Episode); err != nil {
+		if next, err := s.libraryNext(ctx, tmdbID, *f.Season, max(*f.Episode, f.Last)); err != nil {
 			s.log.InfoContext(ctx, "reading the next library episode failed", "err", err)
 		} else {
 			out.Next = next
@@ -195,7 +195,8 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 		at = out.Resume
 	}
 	claims := ticket.Claims{Member: u.ID, Item: itemOf(f), Source: itemOf(f), Play: out.Play, File: f.Path,
-		Plan: pl.String(), Runtime: int(p.Duration), Credits: credits, At: int(max(at, 0))}
+		Plan: pl.String(), Runtime: int(p.Duration), Credits: credits, At: int(max(at, 0)),
+		First: f.First, Last: f.Last}
 	out.Ticket = s.tickets.Sign(claims)
 	prefix := stream.LibraryPrefix(s.cfg.Media.PublicURL)
 	if pl.Mode == plan.Direct {

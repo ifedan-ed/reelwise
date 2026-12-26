@@ -117,11 +117,16 @@ func Offer(src Source) []Preset {
 
 // Fit is the size a width x height picture is scaled to so it fits in a
 // boxW x boxH box, keeping its shape, with both sides even (H.264 in
-// 4:2:0 needs that). A picture that already fits keeps its size, and so
+// 4:2:0 needs that). A picture that already fits keeps its size, made even, and so
 // does one whose size is not known (0).
 func Fit(width, height, boxW, boxH int) (int, int) {
-	if width <= 0 || height <= 0 || (width <= boxW && height <= boxH) {
+	if width <= 0 || height <= 0 {
 		return width, height
+	}
+	if width <= boxW && height <= boxH {
+		// An odd side (4:4:4 clips, screen recordings) loses its last line:
+		// the encoder refuses it as it is.
+		return max(2, width&^1), max(2, height&^1)
 	}
 	// The side that overflows most sets the scale; the other follows it,
 	// rounded to the nearest even number.

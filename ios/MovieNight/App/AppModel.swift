@@ -44,6 +44,8 @@ final class AppModel {
     var signOutNote: String?
     var toast: Toast?
     var play: PlayRequest?
+    /// Counts the times a film ended: the tabs go to Home under the player.
+    var homeAsked = 0
     /// Changes made here that the server doesn't have yet.
     private(set) var waiting = 0
     private(set) var online = true
@@ -348,8 +350,13 @@ final class TitleStates {
         }, base: base)
     }
 
-    /// A fresh answer from the server: it is the truth now.
-    func remember(_ key: String, _ s: TitleState) { states[key] = s }
+    /// A fresh answer from the server: it is the truth now. An answer kept
+    /// from before (`cached`) only fills in what nothing here says yet: it
+    /// may be older than a tap still waiting to be sent.
+    func remember(_ key: String, _ s: TitleState, cached: Bool = false) {
+        if cached, states[key] != nil { return }
+        states[key] = s
+    }
 
     func clear() { states = [:] }
 }

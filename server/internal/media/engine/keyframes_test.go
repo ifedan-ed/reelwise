@@ -179,7 +179,7 @@ func TestKeyframesFromTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seeks, err := newKeyframeCache(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil))).probeKeyframes(context.Background(), file, 0, pr.StartTime, pr.Duration)
+	seeks, err := newKeyframeCache(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil))).probeKeyframes(context.Background(), file, 0, pr.StartTime, pr.Duration, false)
 	if err != nil {
 		t.Fatal(err)
 	}

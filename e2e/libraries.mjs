@@ -65,6 +65,17 @@ function tfdt(buf) {
   return buf[i + 4] === 1 ? Number(buf.readBigUInt64BE(i + 8)) : buf.readUInt32BE(i + 8);
 }
 
+// firstOffset is how long after it is decoded the first fragment's first
+// frame is shown (trun's first composition offset, in the same timescale).
+function firstOffset(buf) {
+  const i = buf.indexOf("trun");
+  const flags = buf.readUInt32BE(i + 4) & 0xffffff;
+  if (!(flags & 0x800)) return 0;
+  let o = i + 12;
+  for (const f of [0x1, 0x4, 0x100, 0x200, 0x400]) if (flags & f) o += 4;
+  return buf.readInt32BE(o);
+}
+
 const video = (page, js, arg) => page.locator("video.pl-video").evaluate(js, arg);
 const at = (page) => video(page, (v) => v.currentTime);
 
@@ -263,6 +274,25 @@ async function member(page, name) {
     await page.waitForSelector(".toast:has-text('Marked Movie 605 as watched')", { timeout: 30000 });
   });
 
+  // The end of a film with nothing after it: the player closes and Home
+  // shows, the film out of Up next there without a reload.
+  await step("a film that ends goes back to Home", async () => {
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/title/movie/604`, { waitUntil: "networkidle" });
+    await page.locator(".d-primary .btn-play").click();
+    const over = page.locator(".pl-resume button", { hasText: "Start" });
+    await until(page, "a player", async () => (await over.count()) > 0 || (await at(page)) >= 0, 30000);
+    if (await over.count()) await over.first().click();
+    await until(page, "playing", async () => (await at(page)) > 0 && !(await video(page, (v) => v.paused)), 30000);
+    await video(page, (v) => { v.currentTime = v.duration - 3; });
+    await page.waitForURL(`${BASE}/`, { timeout: 40000 });
+    await page.waitForSelector(".toast:has-text('Marked Movie 604 as watched')", { timeout: 15000 });
+    await page.waitForSelector("section.row", { timeout: 15000 });
+    expect((await page.locator("video").count()) === 0, "the player is still there");
+    await until(page, "the film out of Up next", async () =>
+      (await page.locator('section.row[data-up-next] a.lcard[data-key="movie:604"]').count()) === 0, 10000);
+  });
+
   // Up next for someone with no Jellyfin at all: a library film left half
   // way is on Home with its progress bar (Movie Night's own records).
   await step("a film left part way is in Up next on Home, with its progress", async () => {
@@ -296,8 +326,10 @@ async function member(page, name) {
   // mid-film must begin its first segment exactly where the playlist says.
   // The subtitles must follow the picture: the line drawn is the one at the
   // frame's own time. That time is read here from the first segment
-  // itself (its first decode time), not from the player, and checked
-  // against the playlist's own start for that segment.
+  // itself, not from the player: when its first frame is shown is checked
+  // against the playlist's own start for that segment. hls.js puts the
+  // first frame's decode time there instead, so the page's clock is off
+  // the file's by the shift, which the subtitles follow (player.js).
   await step("after a resume the subtitles keep to the picture", async () => {
     const list = page.waitForResponse((r) => /\/main\.m3u8$/.test(r.url()) && r.status() === 200, { timeout: 30000 });
     const first = page.waitForResponse((r) => /\/hls\/\d+\.m4s$/.test(r.url()) && r.status() === 200, { timeout: 30000 });
@@ -312,8 +344,10 @@ async function member(page, name) {
     const lengths = [...(await (await list).text()).matchAll(/#EXTINF:([\d.]+),/g)].map((m) => Number(m[1]));
     const listed = lengths.slice(0, n).reduce((a, b) => a + b, 0);
     const ts = mdhdTimescale(await (await init).body());
-    const shift = tfdt(await seg.body()) / ts - listed;
-    expect(n > 0 && Math.abs(shift) < 0.05, `segment ${n} begins ${shift.toFixed(3)} s from where the playlist says (${listed.toFixed(3)} s)`);
+    const body = await seg.body();
+    const shift = tfdt(body) / ts - listed;
+    const shown = (tfdt(body) + firstOffset(body)) / ts - listed;
+    expect(n > 0 && Math.abs(shown) < 0.005, `segment ${n} begins ${shown.toFixed(3)} s from where the playlist says (${listed.toFixed(3)} s)`);
     await until(page, "playing", async () => !(await video(page, (v) => v.paused)) && (await at(page)) > 0, 30000);
     await pick(page, "Subtitles", "English");
     await page.keyboard.press("Escape");
@@ -379,6 +413,7 @@ async function member(page, name) {
     const again = await play(page, 606);
     expect(again.quality === "480p", `the next play is at ${again.quality || "Original"}`);
     const back = page.waitForResponse((r) => r.url().endsWith("/title/movie/606/watch"));
+    await wake(); // the controls may have gone while the stream was converted
     await pick(page, "Settings", "Original");
     expect((await (await back).json()).quality === "", "Original was not taken");
     await until(page, "the original size again", async () => (await video(page, (v) => v.videoHeight)) === 720, 40000);

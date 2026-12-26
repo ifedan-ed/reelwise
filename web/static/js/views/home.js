@@ -58,8 +58,35 @@ export default async function render(root, { query }) {
     chips, body);
 
   let token = 0;
+  // The Up next row as it stands, and how to read it again: the player's
+  // last report moves it, and lands around when Home is shown again.
+  let upNext = null, stale = false;
+  const readUpNext = async () => {
+    if (!upNext) return;
+    if (!root.isConnected) { stale = true; return; }
+    stale = false;
+    const { row, at, mine } = upNext;
+    try {
+      const els = await rowEls(row, { fresh: true });
+      if (mine !== token || !at.isConnected) return;
+      let el = at.nextSibling;
+      while (el && el.dataset?.upNext) { const gone = el; el = el.nextSibling; gone.remove(); }
+      els.forEach((x) => { x.dataset.upNext = "1"; });
+      at.after(...els);
+      els.forEach(fillPosters);
+    } catch { /* the row as it was */ }
+  };
+  document.addEventListener("mn:played", readUpNext);
+  const rowEls = async (r, opts) => {
+    const res = await get(`/api/v1/rows/${encodeURIComponent(r.key)}?tab=${tab}`, opts);
+    const els = res.rows.filter((row) => row.items.length).map((row) => rowEl(row, { moreHref: moreHref(row, tab) }));
+    // No rows, for a reason worth saying ("Picked for you" being made, or failed and when it is tried again).
+    if (!els.length && res.note) els.push(h("section.row", rowHeader(r.title), h("p.soft.row-note", res.note)));
+    return els;
+  };
   const load = async () => {
     const mine = ++token;
+    upNext = null;
     setGlow(GLOW[tab]);
     store("tab", tab);
     setQuery({ tab: tab === "for_you" ? null : tab });
@@ -99,12 +126,15 @@ export default async function render(root, { query }) {
       while (next < slots.length && mine === token) {
         const [r, slot] = slots[next++];
         try {
-          const res = await get(`/api/v1/rows/${encodeURIComponent(r.key)}?tab=${tab}`);
+          const els = await rowEls(r);
           if (mine !== token) return;
-          const els = res.rows.filter((row) => row.items.length).map((row) => rowEl(row, { moreHref: moreHref(row, tab) }));
-          // No rows, for a reason worth saying ("Picked for you" being made, or failed and when it is tried again).
-          if (!els.length && res.note) els.push(h("section.row", rowHeader(r.title), h("p.soft.row-note", res.note)));
-          slot.replaceWith(...els);
+          if (r.key === "continue") {
+            // A mark that stays where the row goes, also while it is empty.
+            const at = document.createComment("up next");
+            els.forEach((x) => { x.dataset.upNext = "1"; });
+            slot.replaceWith(at, ...els);
+            upNext = { row: r, at, mine };
+          } else slot.replaceWith(...els);
           els.forEach(fillPosters);
         } catch {
           slot.remove();
@@ -114,5 +144,5 @@ export default async function render(root, { query }) {
     await Promise.all([worker(), worker(), worker(), worker()]);
   };
   await load();
-  return { onShow: () => setGlow(GLOW[tab]) };
+  return { onShow: () => { setGlow(GLOW[tab]); if (stale) readUpNext(); } };
 }

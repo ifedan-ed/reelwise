@@ -22,7 +22,7 @@ appId: com.example.movienight
 # The emulator decodes the 1080p picture in software, so each key press can
 # take seconds; the player's panel hides five seconds after the last key,
 # and a left or right with it hidden is a 10-second jump. Every menu is
-# therefore opened paused (the panel stays up while paused): play/pause,
+# therefore opened, and the time read, paused (the panel stays up): play/pause,
 # then right until the button has the focus, OK; play/pause again after.
 - launchApp:
     clearState: true
@@ -118,7 +118,7 @@ appId: com.example.movienight
     timeout: 10000
     optional: true
 # Playing on from there.
-- pressKey: Remote Dpad Down
+- pressKey: Remote Media Play Pause
 - extendedWaitUntil:
     visible:
       id: "player-time"
@@ -127,6 +127,7 @@ appId: com.example.movienight
     id: "player-time"
 - evalScript: ${output.s2 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
 - assertTrue: ${output.s2 > output.s1}
+- pressKey: Remote Media Play Pause
 # The file's own subtitle: the first English track (menu-1, below Off,
 # which a new test user starts on).
 - pressKey: Remote Media Play Pause
@@ -315,7 +316,7 @@ appId: com.example.movienight
     visible: "never-on-screen"
     timeout: 15000
     optional: true
-- pressKey: Remote Dpad Down
+- pressKey: Remote Media Play Pause
 - extendedWaitUntil:
     visible:
       id: "player-time"
@@ -325,6 +326,7 @@ appId: com.example.movienight
 - evalScript: ${output.s3 = maestro.copiedText.split(':').reduce(function (a, b) { return a * 60 + Number(b) }, 0)}
 - assertTrue: ${output.s3 >= output.s2}
 - takeScreenshot: mkv-08-resumed
+- pressKey: Remote Media Play Pause
 - extendedWaitUntil:
     notVisible:
       id: "player-toggle"

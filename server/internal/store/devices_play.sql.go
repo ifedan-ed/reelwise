@@ -70,26 +70,29 @@ func (q *Queries) PlaySessionCreate(ctx context.Context, arg PlaySessionCreatePa
 }
 
 const playSessionFinish = `-- name: PlaySessionFinish :one
-UPDATE play_sessions SET finished_at = $3, outcome = $4
-WHERE id = $1 AND user_id = $2 AND finished_at IS NULL
+UPDATE play_sessions SET finished_at = $1, outcome = $2
+WHERE id = $3 AND user_id = $4
+  AND (finished_at IS NULL OR (outcome = 'not_finished' AND $2 = 'watched'))
 RETURNING id, user_id, media_type, tmdb_id, season, episode, title, jellyfin_item_id, player, started_at, finished_at, outcome, asked_at
 `
 
 type PlaySessionFinishParams struct {
-	ID         string
-	UserID     int32
 	FinishedAt *time.Time
 	Outcome    *string
+	ID         string
+	UserID     int32
 }
 
 // PlaySessionFinish closes a play once: of two stops at once (a double
 // tap, two tabs) only one gets the row back, so a watch is recorded once.
+// A play closed before its end (another film was started meanwhile) can
+// still be finished as watched.
 func (q *Queries) PlaySessionFinish(ctx context.Context, arg PlaySessionFinishParams) (PlaySession, error) {
 	row := q.db.QueryRow(ctx, playSessionFinish,
-		arg.ID,
-		arg.UserID,
 		arg.FinishedAt,
 		arg.Outcome,
+		arg.ID,
+		arg.UserID,
 	)
 	var i PlaySession
 	err := row.Scan(
@@ -140,6 +143,23 @@ func (q *Queries) PlaySessionGet(ctx context.Context, arg PlaySessionGetParams) 
 		&i.AskedAt,
 	)
 	return i, err
+}
+
+const playSessionReopen = `-- name: PlaySessionReopen :exec
+UPDATE play_sessions SET finished_at = NULL, outcome = NULL
+WHERE id = $1 AND user_id = $2 AND finished_at IS NOT NULL
+`
+
+type PlaySessionReopenParams struct {
+	ID     string
+	UserID int32
+}
+
+// PlaySessionReopen: a closed play goes on (its stream was replaced, or the
+// film plays again after its end), so its end counts again.
+func (q *Queries) PlaySessionReopen(ctx context.Context, arg PlaySessionReopenParams) error {
+	_, err := q.db.Exec(ctx, playSessionReopen, arg.ID, arg.UserID)
+	return err
 }
 
 const playWatchedEpisodes = `-- name: PlayWatchedEpisodes :many

@@ -313,6 +313,8 @@
   content: ""; position: absolute; right: 16px; top: 50%; width: 12px; height: 6px; margin-top: -5px;
   border: solid var(--accent); border-width: 0 0 2px 2px; transform: rotate(-45deg);
 }
+/* Reached by the arrow keys, clear of the sticky title. */
+.pl-menu button { scroll-margin: 62px 0 12px; }
 .pl-mi span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-mi small { color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .pl-step { display: flex; align-items: center; gap: 8px; padding: 2px 12px 6px; }

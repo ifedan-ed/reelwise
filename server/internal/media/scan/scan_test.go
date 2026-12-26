@@ -166,3 +166,19 @@ func TestScanStopsWhenTheAPIGoesAway(t *testing.T) {
 		t.Fatal("a failing emit did not stop the scan")
 	}
 }
+
+// A trailer beside the film: the subtitles without the film's name are
+// still the film's.
+func TestSubtitlesBesideATrailer(t *testing.T) {
+	root := t.TempDir()
+	film := filepath.Join(root, "Film (2001)", "Film (2001).mkv")
+	write(t, film, "a")
+	write(t, filepath.Join(root, "Film (2001)", "Film (2001)-trailer.mkv"), "b")
+	write(t, filepath.Join(root, "Film (2001)", "English.srt"), "1")
+	write(t, filepath.Join(root, "Film (2001)", "Subs", "French.srt"), "2")
+	s := &Scanner{Prober: &fakeProber{}, Workers: 1, Allowed: []string{root}}
+	got := files(run(t, s, Request{Roots: []string{root}, Kind: "movies"}))
+	if len(got) != 1 || got[film].Probe == nil || len(got[film].Probe.External) != 2 {
+		t.Fatalf("%+v", got)
+	}
+}

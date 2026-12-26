@@ -109,18 +109,47 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 			// Browsers (and Apple's HLS) take HEVC in MP4 only as hvc1.
 			args = append(args, "-tag:v", "hvc1")
 		}
+		// Each frame's length is the time to the next one. ffmpeg expects a
+		// fragment to begin where the last frame's length ends, and one that
+		// begins a tick earlier loses its presentation time (movenc.c,
+		// check_pkt): in a file whose times are rounded (an MP4 made from a
+		// Matroska file) some keyframes came out early and their segment was
+		// never made.
+		//
+		// The first frames of a file with B-frames are decoded before zero,
+		// which a fragment can't say and the Android TV app's player
+		// (Media3) refuses: those few get one tick after another from zero
+		// (N counts a run's frames). When they are shown does not change.
+		// Only on a clock fine enough for a tick to be nothing.
+		args = append(args, "-bsf:v", `setts=pts=PTS:dts=if(lt(DTS\,N)*lte(TB\,0.002)\,N\,DTS)`+
+			`:duration=if(gte(NEXT_DTS\,DTS)\,NEXT_DTS-DTS\,DURATION)`)
 	}
 
+	var audioFilters []string
+	if !transcode {
+		// The AAC encoder's run-up (1024 samples of silence before zero) is
+		// left out, for the same reason. A transcode needs neither: ffmpeg
+		// moves its start to zero.
+		audioFilters = append(audioFilters, `noise=drop=between(pts\,-8192\,-1)`)
+	}
 	if p.Audio >= 0 {
 		args = append(args, "-map", "0:"+strconv.Itoa(p.Audio))
 		if p.AudioCopy {
 			args = append(args, "-c:a", "copy")
+			if a, ok := pr.Stream(p.Audio); ok && a.Codec == "aac" && seeksByTime(pr.Container) {
+				// AAC in a transport stream carries its header in every
+				// frame (ADTS); MP4 wants it once, in the init segment.
+				audioFilters = append(audioFilters, "aac_adtstoasc")
+			}
 		} else {
 			bitrate := t.stereo
 			if p.Channels >= 6 {
 				bitrate = t.surround
 			}
 			args = append(args, "-c:a", "aac", "-ac", strconv.Itoa(p.Channels), "-b:a", rate(bitrate))
+		}
+		if len(audioFilters) > 0 {
+			args = append(args, "-bsf:a", strings.Join(audioFilters, ","))
 		}
 	} else {
 		args = append(args, "-an")
@@ -137,6 +166,18 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 		// and gets no shift, making the two runs overlap at the join.
 		args = append(args, "-avoid_negative_ts", "disabled")
 	}
+	segmentOptions := "movflags=+frag_discont+skip_sidx"
+	if !transcode {
+		// No edit list: a fragment's times are the file's own. With one,
+		// ffmpeg moves the picture by how far the run's first keyframe is
+		// shown after it is decoded and says so in the init segment; that
+		// differs from keyframe to keyframe, and a player keeps the first
+		// init segment it read, so after some seeks the picture was up to a
+		// quarter of a second off the sound.
+		// avoid_negative_ts again: without an edit list the segments' own
+		// muxer would move every run to start at zero.
+		segmentOptions += ":use_editlist=0:avoid_negative_ts=disabled"
+	}
 	args = append(args, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
 		// A sparse stream must not stall the muxer.
 		"-max_muxing_queue_size", "4096",
@@ -147,7 +188,16 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 		// list as an empty edit; Safari applies that edit on top of the
 		// player's own placement, so a resume at 19:08 buffers from 38:10
 		// and never starts. hls.js ignores the edit, which hid it in Chrome.
-		"-hls_segment_options", "movflags=+frag_discont",
+		//
+		// skip_sidx: with a segment index (sidx), ffmpeg gives the first
+		// frame of every fragment the time the last fragment ended at, not
+		// its own (movenc.c, "the cts of the first sample must be the same
+		// in all fragments"). In an open-GOP film (x265's default) the
+		// keyframe is shown after frames that follow it in the file, so it
+		// came out an eighth of a second early at every keyframe, and the
+		// segments were counted one short: the last one never came. No
+		// HLS player reads the sidx.
+		"-hls_segment_options", segmentOptions,
 		"-hls_fmp4_init_filename", "init.mp4", "-start_number", number,
 		// A segment appears under its name only once it is complete.
 		"-hls_flags", "temp_file+independent_segments", "-hls_list_size", "0",
@@ -161,7 +211,17 @@ func hlsArgs(file string, pr *probe.Probe, p plan.Plan, start int, at float64, d
 func videoFilter(v probe.Stream, p plan.Plan, t target, hw HW) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[0:%d]null", v.Index)
+	if v.Interlaced() {
+		// DVDs and TV recordings: without this every movement is combed.
+		// One frame out for each frame in, and only frames marked interlaced
+		// are touched (a film on a TV channel is a mix).
+		b.WriteString(",bwdif=mode=send_frame:deint=interlaced")
+	}
 	if p.ToneMap {
+		// The colours are said outright: zscale refuses a file that names
+		// its transfer (which is how it is known as HDR) but not its
+		// primaries and matrix. HDR10 and HLG are always BT.2020.
+		b.WriteString(",setparams=color_primaries=bt2020:colorspace=bt2020nc:color_trc=" + v.Transfer)
 		// HDR (PQ or HLG) to SDR BT.709 with the Hable curve.
 		b.WriteString(",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0," +
 			"zscale=t=bt709:m=bt709:r=tv")

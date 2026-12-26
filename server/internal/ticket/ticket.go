@@ -57,7 +57,11 @@ type Claims struct {
 	// are then both "lib-<media_files.id>" (what online subtitles are
 	// stored under), and PlaySession and Device are empty.
 	File string `json:"f,omitempty"`
-	Plan string `json:"x,omitempty"`
+	// First and Last are the episodes a file of several holds (S01E01-E02):
+	// its end is the end of them all. 0 for a file of one, and for a film.
+	First int    `json:"b,omitempty"`
+	Last  int    `json:"l,omitempty"`
+	Plan  string `json:"x,omitempty"`
 	// At is where the player is expected to start, in whole seconds (the
 	// resume point; 0 for the beginning): the media service starts making
 	// segments there when the player first asks for the init segment, so a

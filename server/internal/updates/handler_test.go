@@ -129,6 +129,23 @@ func TestUpdateServerConformance(t *testing.T) {
 	if _, ok, _ := store.LastAsked(ctx, "production", "android", "rt1"); !ok {
 		t.Fatal("the runtime asked about was not recorded")
 	}
+	// Anyone can send that header: a full table takes no new runtime, and
+	// still keeps the ones it has.
+	if _, err := pool.Exec(ctx, `INSERT INTO app_update_runtimes (channel, platform, runtime_version, last_seen)
+		SELECT 'made-up', 'ios', 'r' || n, now() - interval '1 day' FROM generate_series(1, $1::int) n`, maxRuntimes); err != nil {
+		t.Fatal(err)
+	}
+	phoneRequest(t, srv.URL, "ios", "one-more", "production", map[string]string{"expo-embedded-update-id": "e"})
+	if _, ok, _ := store.LastAsked(ctx, "production", "ios", "one-more"); ok {
+		t.Fatal("a full table took another runtime")
+	}
+	phoneRequest(t, srv.URL, "ios", "r1", "made-up", map[string]string{"expo-embedded-update-id": "e"})
+	if at, _, _ := store.LastAsked(ctx, "made-up", "ios", "r1"); time.Since(at) > time.Hour {
+		t.Fatal("a runtime known already was not kept up to date")
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM app_update_runtimes WHERE channel = 'made-up'"); err != nil {
+		t.Fatal(err)
+	}
 
 	first := publish("bundle one", "rt1", time.Now().Add(-time.Minute))
 	second := publish("bundle two", "rt1", time.Now())

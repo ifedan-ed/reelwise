@@ -89,10 +89,10 @@ func (s *Service) mediaOf(ps store.PlaySession) string {
 // Jellyfin. Once per play: the close is one conditional UPDATE, so of two
 // stops at once (a double tap, two tabs) only one records the watch, and a
 // play closed already changes nothing.
-func (s *Service) recordWatch(ctx context.Context, u store.User, id string) error {
+func (s *Service) recordWatch(ctx context.Context, u store.User, c ticket.Claims) error {
 	now := s.now().UTC()
 	outcome := "watched"
-	ps, err := s.q.PlaySessionFinish(ctx, store.PlaySessionFinishParams{ID: id, UserID: u.ID, FinishedAt: &now, Outcome: &outcome})
+	ps, err := s.q.PlaySessionFinish(ctx, store.PlaySessionFinishParams{ID: c.Play, UserID: u.ID, FinishedAt: &now, Outcome: &outcome})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // closed before (or gone): once only
 	}
@@ -100,13 +100,15 @@ func (s *Service) recordWatch(ctx context.Context, u store.User, id string) erro
 		return err
 	}
 	media := s.mediaOf(ps)
-	title := ps.Title
+	title, _, _ := strings.Cut(ps.Title, " · ")
+	if ps.Episode == nil {
+		title = ps.Title
+	}
 	if ps.TmdbID != nil {
-		meta, err := s.titles.One(ctx, media, int(*ps.TmdbID))
-		if err != nil {
-			return err
-		}
-		if meta != nil && meta.Title != "" {
+		// The play's own title does when this one can't be had.
+		if meta, err := s.titles.One(ctx, media, int(*ps.TmdbID)); err != nil {
+			s.log.WarnContext(ctx, "looking up a finished play's title failed", "err", err)
+		} else if meta != nil && meta.Title != "" {
 			title = meta.Title
 		}
 	}
@@ -122,7 +124,25 @@ func (s *Service) recordWatch(ctx context.Context, u store.User, id string) erro
 	}
 	// Recorded as any watch marked here (a film also leaves the watchlist).
 	if _, err := s.history.MarkWatched(ctx, u.ID, mark); err != nil {
+		// Not recorded: the play is open again, for the player's next try.
+		if err := s.q.PlaySessionReopen(ctx, store.PlaySessionReopenParams{ID: ps.ID, UserID: u.ID}); err != nil {
+			s.log.ErrorContext(ctx, "reopening a play whose watch wasn't recorded failed", "err", err)
+		}
 		return err
+	}
+	if ps.Season != nil && ps.Episode != nil {
+		// A file of several episodes was watched to its end: all of them.
+		for n := c.First; n > 0 && n <= c.Last; n++ {
+			if n == int(*ps.Episode) {
+				continue
+			}
+			name := s.episodeName(ctx, mark.TMDBID, *mark.Season, n)
+			other := mark
+			other.Episode, other.EpisodeTitle = &n, &name
+			if _, err := s.history.MarkWatched(ctx, u.ID, other); err != nil {
+				return err
+			}
+		}
 	}
 	if u.JellyfinUserID != nil && ps.JellyfinItemID != "" {
 		// The watch is recorded here either way; Jellyfin's played mark is a

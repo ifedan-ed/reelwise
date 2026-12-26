@@ -69,6 +69,7 @@ import com.example.movienight.tv.ui.Icon
 import com.example.movienight.tv.ui.LocalNav
 import com.example.movienight.tv.ui.Palette
 import com.example.movienight.tv.ui.Screen
+import com.example.movienight.tv.ui.Tab
 import com.example.movienight.tv.ui.Tv
 import com.example.movienight.tv.ui.TvButton
 import kotlinx.coroutines.delay
@@ -90,6 +91,9 @@ private const val NOTICE_MS = 2500L
  * height), and paused, when the panel also has the plot. */
 private val SUB_LIFT = 250.dp
 private val SUB_LIFT_PAUSED = 300.dp
+
+/** How long the last frame stays before the player closes. */
+private const val AFTER_END_MS = 1500L
 
 /** The player's fades, in milliseconds. */
 internal const val FADE_IN_MS = 220
@@ -215,6 +219,13 @@ fun PlayerScreen(s: Screen.Player, entry: Entry) {
         hadUpNext = false
         attempt { (if (shown && !infoOpen) toggleFocus else root).requestFocus() }
     }
+    // The film is over and nothing follows: Home, a moment later (a seek
+    // back meanwhile keeps the player).
+    LaunchedEffect(play.finished) {
+        if (!play.finished) return@LaunchedEffect
+        delay(AFTER_END_MS)
+        nav.tab(Tab.Home)
+    }
     // A notice clears itself.
     LaunchedEffect(play.notice) {
         if (play.notice == null) return@LaunchedEffect
@@ -260,7 +271,11 @@ fun PlayerScreen(s: Screen.Player, entry: Entry) {
                 if (play.upNext != null && menu == null && (code in DIRECTIONS || code in OKS)) return@onPreviewKeyEvent false
                 when (code) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY, AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                        play.toggle(); if (!infoOpen) wake(); true
+                        // A remote with a key for each: Pause never starts a
+                        // paused film, nor Play pauses one.
+                        val stands = play.paused || play.ended
+                        if (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || stands == (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) play.toggle()
+                        if (!infoOpen) wake(); true
                     }
                     AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { play.jump(10); wake(); true }
                     AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> { play.jump(-10); wake(); true }
@@ -319,7 +334,8 @@ fun PlayerScreen(s: Screen.Player, entry: Entry) {
                     player = play.player
                 }
             },
-            update = { it.player = play.player },
+            // Paused or over, the TV may sleep.
+            update = { it.player = play.player; it.keepScreenOn = !play.paused && !play.ended },
             modifier = Modifier.fillMaxSize(),
         )
         // The subtitle lines, drawn from the player's position (PlaySession);

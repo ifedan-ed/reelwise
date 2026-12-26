@@ -179,12 +179,13 @@ public final class API: @unchecked Sendable {
         return try decode(out)
     }
 
-    /// Bytes of an address on the server (a subtitle file, a segment's
-    /// head), with the token.
+    /// Bytes of an address the server gave (a subtitle file, a segment's
+    /// head). The token goes to the server alone, never to a media service
+    /// on another address: there the ticket in the address is enough.
     public func fetch(_ url: URL, range: ClosedRange<Int>? = nil) async throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: API.timeout)
         req.setValue("movienight", forHTTPHeaderField: "X-Requested-With")
-        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let token, url.absoluteString.hasPrefix(server + "/") { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let range { req.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
         let (data, http): (Data, HTTPURLResponse)
         do { (data, http) = try await transport.send(req) } catch let e as APIError { throw e } catch { throw APIError.noConnection }

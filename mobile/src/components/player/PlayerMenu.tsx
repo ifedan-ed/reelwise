@@ -3,7 +3,7 @@
 // search (language, results, machine-translated ones on request), Audio
 // (tracks) and Settings (chapters, speed, picture, aspect). A panel on the
 // right over the picture; tapping outside closes it.
-import { memo, type ReactNode } from "react";
+import { createContext, memo, useContext, useRef, type ReactNode, type RefObject } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -15,11 +15,15 @@ import { colors } from "@/lib/theme";
 import { focusRing, isTV } from "@/lib/tv";
 import type { MenuName } from "./PlayerControls";
 
+/** Where the row of the choice in use puts itself, for the list to open on. */
+const Chosen = createContext<RefObject<View | null> | null>(null);
+
 function Item({ label, extra, on, onPress, icon, disabled, sub, testID }: {
   label: string; extra?: string | null; on: boolean; onPress: () => void; icon?: "download" | "globe" | "left"; disabled?: boolean; sub?: string | null; testID?: string;
 }) {
+  const chosen = useContext(Chosen);
   return (
-    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} hasTVPreferredFocus={isTV && on}
+    <Pressable ref={on ? chosen : undefined} onPress={() => { tap(); onPress(); }} accessibilityRole="radio" accessibilityState={{ selected: on, disabled }} hasTVPreferredFocus={isTV && on}
       disabled={disabled} testID={testID}
       style={({ pressed, focused }) => [st.item, on && st.itemOn, pressed && { opacity: 0.7 }, focused && focusRing, disabled && { opacity: 0.45 }]}>
       <View style={st.check}>{on ? <Icon name="check" size={18} color={colors.accent} /> : icon ? <Icon name={icon} size={18} color={colors.text2} /> : null}</View>
@@ -76,6 +80,15 @@ const Head = ({ children }: { children: ReactNode }) => <Text style={st.head}>{c
 
 export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: { p: Player; name: MenuName; onGo: (m: MenuName) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  // A page opens with the choice in use in the middle of the list, once.
+  const chosen = useRef<View | null>(null), scroll = useRef<ScrollView>(null), content = useRef<View>(null);
+  const height = useRef(0), opened = useRef<MenuName | null>(null);
+  const open = () => {
+    if (opened.current === name || !height.current || !content.current) return;
+    opened.current = name;
+    chosen.current?.measureLayout(content.current, (_x, y, _w, h) =>
+      scroll.current?.scrollTo({ y: Math.max(0, y + h / 2 - height.current / 2), animated: false }));
+  };
   const { info, controls: c } = p;
   if (!info) return null;
   let body: ReactNode;
@@ -83,6 +96,9 @@ export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: {
     body = (
       <>
         <Head>Subtitles</Head>
+        {info.subtitle_search ? (
+          <Item label="Download subtitles" on={false} icon="download" testID="player-download-subs" onPress={() => { onGo("online"); c.openSearch(); }} />
+        ) : null}
         <Item label="Off" on={p.sub == null} onPress={() => c.chooseSub(null)} />
         {info.subtitles.map((s) => (
           <Item key={s.index} label={cleanLabel(s.label)} on={p.sub === s.index} onPress={() => c.chooseSub(s.index)}
@@ -97,9 +113,6 @@ export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: {
             {o.can_remove ? <Remove label={o.label} onPress={() => c.removeOnline(o)} /> : null}
           </View>
         ))}
-        {info.subtitle_search ? (
-          <Item label="Download subtitles" on={false} icon="download" testID="player-download-subs" onPress={() => { onGo("online"); c.openSearch(); }} />
-        ) : null}
         {p.sub != null ? (
           <>
             <Head>Delay</Head>
@@ -176,7 +189,10 @@ export const PlayerMenu = memo(function PlayerMenu({ p, name, onGo, onClose }: {
     <View style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" focusable={false} />
       <View style={[st.panel, { paddingRight: Math.max(insets.right, 12), paddingTop: Math.max(insets.top, 8) }]}>
-        <ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>{body}</ScrollView>
+        <ScrollView key={name} ref={scroll} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+          onLayout={(e) => { height.current = e.nativeEvent.layout.height; open(); }} onContentSizeChange={open}>
+          <View ref={content} collapsable={false}><Chosen.Provider value={chosen}>{body}</Chosen.Provider></View>
+        </ScrollView>
       </View>
     </View>
   );

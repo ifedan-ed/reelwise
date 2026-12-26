@@ -113,14 +113,21 @@ func (s *Store) Asset(ctx context.Context, hash, enc string) (contentType string
 	return contentType, body, err == nil, err
 }
 
+// maxRuntimes is far more than the builds one install's apps ever have.
+const maxRuntimes = 500
+
 // Asked records that a phone asked about a runtime. It writes at most
 // once every ten minutes per channel, platform and runtime, so a busy app
-// costs a read, not a write, on most starts.
+// costs a read, not a write, on most starts. Anyone can ask, so past
+// maxRuntimes only the ones known already are kept up to date.
 func (s *Store) Asked(ctx context.Context, channel, platform, runtime string) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO app_update_runtimes (channel, platform, runtime_version) VALUES ($1, $2, $3)
+		INSERT INTO app_update_runtimes (channel, platform, runtime_version)
+		SELECT $1, $2, $3
+		WHERE (SELECT count(*) FROM app_update_runtimes) < $4
+		   OR EXISTS (SELECT 1 FROM app_update_runtimes WHERE channel = $1 AND platform = $2 AND runtime_version = $3)
 		ON CONFLICT (channel, platform, runtime_version) DO UPDATE SET last_seen = now()
-		WHERE app_update_runtimes.last_seen < now() - interval '10 minutes'`, channel, platform, runtime)
+		WHERE app_update_runtimes.last_seen < now() - interval '10 minutes'`, channel, platform, runtime, maxRuntimes)
 	return err
 }
 

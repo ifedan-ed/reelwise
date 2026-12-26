@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -116,11 +117,17 @@ func (f *Flow) oauth(p *gooidc.Provider) *oauth2.Config {
 	}
 }
 
+// clockSkew is how far the provider's clock may be behind this server's.
+const clockSkew = time.Minute
+
 type record struct {
 	Nonce      string `json:"nonce"`
 	Verifier   string `json:"verifier"`
 	Next       string `json:"next"`
 	BinderHash string `json:"binder"`
+	// Started is when a LoginFresh was sent off (unix seconds); 0 for an
+	// ordinary sign-in.
+	Started int64 `json:"started,omitempty"`
 }
 
 func flowKey(state string) string { return "oidc:flow:" + crypto.TokenHash(state) }
@@ -128,6 +135,16 @@ func flowKey(state string) string { return "oidc:flow:" + crypto.TokenHash(state
 // Login starts a sign-in and returns the provider's authorize URL. next is
 // where to land afterwards (already made local by the caller).
 func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, next string) (string, error) {
+	return f.login(ctx, w, next, false)
+}
+
+// LoginFresh is Login, but the provider must ask who it is again instead of
+// answering from a sign-in it remembers (prompt=login, max_age=0).
+func (f *Flow) LoginFresh(ctx context.Context, w http.ResponseWriter, next string) (string, error) {
+	return f.login(ctx, w, next, true)
+}
+
+func (f *Flow) login(ctx context.Context, w http.ResponseWriter, next string, fresh bool) (string, error) {
 	if !f.cfg.OIDCEnabled() {
 		return "", ErrNotConfigured
 	}
@@ -137,7 +154,13 @@ func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, next string) (s
 	}
 	state, nonce, binder := crypto.NewToken(24), crypto.NewToken(24), crypto.NewToken(24)
 	verifier := oauth2.GenerateVerifier()
-	body, _ := json.Marshal(record{Nonce: nonce, Verifier: verifier, Next: next, BinderHash: crypto.TokenHash(binder)})
+	rec := record{Nonce: nonce, Verifier: verifier, Next: next, BinderHash: crypto.TokenHash(binder)}
+	opts := []oauth2.AuthCodeOption{gooidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if fresh {
+		rec.Started = time.Now().Unix()
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
+	body, _ := json.Marshal(rec)
 	if err := f.kv.Do(ctx, f.kv.B().Set().Key(flowKey(state)).Value(string(body)).Px(FlowTTL).Build()).Error(); err != nil {
 		return "", fmt.Errorf("keeping the sign-in state: %w", err)
 	}
@@ -147,13 +170,16 @@ func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, next string) (s
 		// cross-site navigation, which Strict would strip the cookie from.
 		HttpOnly: true, Secure: f.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
 	})
-	return f.oauth(p).AuthCodeURL(state, gooidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), nil
+	return f.oauth(p).AuthCodeURL(state, opts...), nil
 }
 
 // Result is a finished sign-in.
 type Result struct {
 	Claims users.OIDCClaims
 	Next   string // from the flow record; "" when it had none
+	// Fresh: the person showed the provider who they are during this
+	// sign-in (it began with LoginFresh), rather than being remembered.
+	Fresh bool
 }
 
 // Callback finishes a sign-in from the provider's redirect.
@@ -231,7 +257,26 @@ func (f *Flow) Callback(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if c.Subject == "" {
 		return nil, &Failed{Msg: "The sign-in provider sent no subject.", Why: "empty sub"}
 	}
-	return &Result{Claims: c, Next: rec.Next}, nil
+	fresh := false
+	if rec.Started > 0 {
+		// The browser carries prompt and max_age to the provider and could
+		// drop them, so auth_time decides. A provider that doesn't list it
+		// (Google) can't say when it asked: its answer is taken as it is,
+		// or nobody with a PIN could sign in through it.
+		var about struct {
+			Claims []string `json:"claims_supported"`
+		}
+		if err := p.Claims(&about); err != nil {
+			return nil, fmt.Errorf("reading the OIDC provider's document: %w", err)
+		}
+		at, ok := claims["auth_time"].(float64)
+		if (ok || slices.Contains(about.Claims, "auth_time")) && int64(at) < rec.Started-int64(clockSkew.Seconds()) {
+			return nil, &Failed{Msg: "This account's profile has a PIN, so the sign-in provider has to ask for your password again, and it didn't. Try again.",
+				Why: fmt.Sprintf("a fresh sign-in was asked for; auth_time sent: %t", ok)}
+		}
+		fresh = true
+	}
+	return &Result{Claims: c, Next: rec.Next, Fresh: fresh}, nil
 }
 
 func claimString(claims map[string]any, name string) string {

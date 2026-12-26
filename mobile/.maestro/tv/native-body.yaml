@@ -200,7 +200,7 @@ appId: com.example.movienight
     timeout: 1500
     optional: true
 - takeScreenshot: native-19-subtitles-menu
-# Download subtitles, at the end of the list: down to it, OK. The search
+# Download subtitles, above the list: up to it, OK. The search
 # runs at once in the profile's language; the best result gets the focus.
 - repeat:
     while:
@@ -209,7 +209,7 @@ appId: com.example.movienight
         focused: true
     times: 16
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - pressKey: Remote Dpad Center
 - extendedWaitUntil:
     visible:
@@ -277,7 +277,7 @@ appId: com.example.movienight
           visible: "never-on-screen"
           timeout: 4000
           optional: true
-# The delay: the menu again (the downloaded track has the focus), down to
+# The delay: the menu again (the downloaded track has the focus), up to
 # the delay's minus, right to plus, three presses: +0.3 s, saved on the
 # server for every device.
 - pressKey: Remote Dpad Down
@@ -293,9 +293,9 @@ appId: com.example.movienight
       notVisible:
         id: "delay-less"
         focused: true
-    times: 16
+    times: 4
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - repeat:
     while:
       notVisible:
@@ -321,7 +321,7 @@ appId: com.example.movienight
 # subtitle kept from an earlier walk has its saved delay).
 - assertTrue: ${parseFloat(maestro.copiedText.replace("−", "-")) - parseFloat(output.d0.replace("−", "-")) > 0.25}
 - takeScreenshot: native-23-delay
-# Remove, from the same menu: up from the delay to the downloaded track's
+# Remove, from the same menu: down from the delay to the downloaded track's
 # bin (right of its row), OK. It goes from the list for everyone (the walk
 # leaves nothing behind) and subtitles go off.
 # Only its adder (or an admin) has the bin: a subtitle someone else added
@@ -331,14 +331,9 @@ appId: com.example.movienight
       visible:
         id: "menu-remove-0"
     commands:
-      - repeat:
-          while:
-            notVisible:
-              id: "menu-remove-0"
-              focused: true
-          times: 3
-          commands:
-            - pressKey: Remote Dpad Up
+      # Off, then the downloaded track's row.
+      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Down
       - runFlow:
           when:
             visible:
@@ -346,6 +341,9 @@ appId: com.example.movienight
               focused: true
           commands:
             - pressKey: Remote Dpad Right
+      - assertVisible:
+          id: "menu-remove-0"
+          focused: true
       - pressKey: Remote Dpad Center
       - extendedWaitUntil:
           visible: "Removed"

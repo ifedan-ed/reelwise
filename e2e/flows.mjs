@@ -535,8 +535,7 @@ async function playerFlow(page, name) {
     await page.keyboard.press("Escape");
     await video(page, (v) => v.pause());
     await seekTo(page, 3.5);
-    await page.waitForTimeout(300);
-    expect(await page.locator(".pl-cue").count() === 0, "a line shows between lines");
+    await until(page, "no line between lines", async () => (await page.locator(".pl-cue").count()) === 0, 5000);
     await page.keyboard.press("]");
     await page.keyboard.press("]"); // +1.0 s: "Hello there" (1-3 s) now shows 2-4 s
     await page.waitForSelector(".pl-cue:has-text('Hello there')", { timeout: 3000 });
@@ -574,6 +573,49 @@ async function playerFlow(page, name) {
     await page.waitForSelector(".pl-cue:has-text('Bonjour')", { timeout: 5000 });
   });
 
+  // A film with many subtitles (30 more made up in the answer here): the menu
+  // opens on the one in use, and a pick leaves the list where it was.
+  await step("a long subtitle list opens on the choice, and stays put", async () => {
+    const long = async (route) => {
+      const res = await route.fetch(), w = await res.json(), t = w.subtitles[0];
+      w.subtitles = [...w.subtitles, ...Array.from({ length: 30 }, (_, i) => ({ ...t, index: 100 + i, label: `Extra ${i + 1}` }))];
+      await route.fulfill({ response: res, json: w });
+    };
+    await page.route("**/title/movie/603/watch", long);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("video.pl-video");
+    await video(page, (v) => v.pause());
+    // Where the choice's row is in the menu, 0 at its top and 1 at its foot.
+    const where = () => page.evaluate(() => {
+      const m = document.querySelector(".pl-menu").getBoundingClientRect(), r = document.querySelector('.pl-mi[aria-checked="true"]').getBoundingClientRect();
+      return ((r.top + r.bottom) / 2 - m.top) / m.height;
+    });
+    const top = () => page.locator(".pl-menu").evaluate((m) => m.scrollTop);
+    await wake();
+    await page.locator(`.pl-btn[aria-label="Subtitles"]`).click();
+    await page.waitForSelector(".pl-menu:not([hidden])", { timeout: 5000 });
+    const rows = await page.locator(".pl-menu .pl-mi").allTextContents();
+    expect(rows.includes("Extra 15"), `the made-up subtitles are not listed: ${rows.join(", ")}`);
+    await page.locator(".pl-mi", { hasText: /^Extra 15$/ }).scrollIntoViewIfNeeded();
+    const before = await top();
+    expect(before > 100, "the list is not long");
+    await page.locator(".pl-mi", { hasText: /^Extra 15$/ }).click();
+    await page.waitForSelector(".pl-mi[aria-checked='true']:has-text('Extra 15')");
+    expect(Math.abs((await top()) - before) < 5, `the list jumped from ${before} to ${await top()}`);
+    await page.keyboard.press("Escape");
+    await wake();
+    await page.locator(`.pl-btn[aria-label="Subtitles"]`).click();
+    const at = await where();
+    expect(at > 0.35 && at < 0.65, `the choice is at ${at.toFixed(2)} of the menu`);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-player-long-subtitles.png` });
+    await page.locator(".pl-menu .pl-mi", { hasText: /^Off$/ }).click();
+    await page.keyboard.press("Escape");
+    await page.unroute("**/title/movie/603/watch", long);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("video.pl-video");
+    await video(page, (v) => v.pause());
+  });
+
   // Search online against the fake subtitle sites (fakes/subtitles.go):
   // the result made for this file comes first, picking it shows its lines
   // at once, its delay is kept on the server, and it is a track of the
@@ -595,8 +637,7 @@ async function playerFlow(page, name) {
     await seekTo(page, 2);
     await page.waitForSelector(".pl-cue:has-text('Online hello')", { timeout: 5000 });
     await seekTo(page, 3.5);
-    await page.waitForTimeout(300);
-    expect(await page.locator(".pl-cue").count() === 0, "a line shows after the first one ends");
+    await until(page, "no line between lines", async () => (await page.locator(".pl-cue").count()) === 0, 5000);
     const saved = page.waitForRequest((r) => /\/api\/v1\/subtitles\/\d+\/delay$/.test(r.url()) && r.method() === "PUT");
     await page.keyboard.press("]");
     await page.keyboard.press("]"); // +1.0 s: "Online hello" (1-3 s) now shows 2-4 s

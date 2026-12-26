@@ -75,6 +75,13 @@ func TestOffer(t *testing.T) {
 }
 
 // Fit keeps the picture's shape in the box, with even sides.
+// The encoder refuses an odd side.
+func TestFitMakesSidesEven(t *testing.T) {
+	if w, h := Fit(641, 361, 1920, 1080); w != 640 || h != 360 {
+		t.Fatalf("%dx%d", w, h)
+	}
+}
+
 func TestFit(t *testing.T) {
 	for _, c := range []struct {
 		w, h, bw, bh, ww, wh int

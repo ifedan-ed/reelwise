@@ -173,5 +173,21 @@ export default async function render(root, { params, query }) {
       requestAnimationFrame(() => row.scrollIntoView({ block: "center" }));
     }
   }
-  return { onShow: () => paintTools() };
+  // Back from the player: what it recorded, once its last report is in.
+  const onPlayed = async (e) => {
+    if (e.detail.key !== key) return;
+    try {
+      const fresh = await get(`/api/v1/title/tv/${showId}/season/${number}`, { fresh: true });
+      for (const x of eps) {
+        const f = fresh.episodes.find((y) => y.number === x.number);
+        if (f) x.watched = f.watched;
+      }
+      paint();
+    } catch { /* the ticks as they were */ }
+  };
+  document.addEventListener("mn:played", onPlayed);
+  return {
+    onShow: () => { document.addEventListener("mn:played", onPlayed); paintTools(); },
+    onHide: () => document.removeEventListener("mn:played", onPlayed),
+  };
 }

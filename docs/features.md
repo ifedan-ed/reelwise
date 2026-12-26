@@ -15,6 +15,7 @@ What people find on the website. The iPhone, Android and TV apps show most of th
 - Films and episodes you stopped part way, wherever you watched them: here, in an app, or in Jellyfin, Infuse or Kodi when they report to Reelwise.
 - The next episode of every show you are watching. A new episode comes to the front with a New mark on the day it airs in your time zone.
 - An episode that isn't in the library can be requested from its card, and plays from it once it arrives.
+- At the end of a film the player closes and Home shows. At the end of an episode the next one is offered. A film watched again is recorded again.
 
 ## Discover
 

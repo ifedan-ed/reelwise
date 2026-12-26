@@ -39,4 +39,18 @@ class UpNextTest {
         assertEquals("S02E01", episodeCode(2, 1))
         assertEquals("S10E12", episodeCode(10, 12))
     }
+
+    @Test fun aStreamThatBreaksOffIsNotTheEnd() {
+        assertEquals(true, nearEnd(6_990_000, 7000.0))
+        assertEquals(false, nearEnd(3_000_000, 7000.0))
+        assertEquals(true, nearEnd(3_000_000, 0.0))
+    }
+
+    @Test fun aMenuMovesOnlyNearItsEdges() {
+        // Rows of 50 in a list of 500: one more row stays in sight.
+        assertEquals(0f, menuScroll(200f, 50f, 500f))
+        assertEquals(50f, menuScroll(450f, 50f, 500f))
+        assertEquals(-50f, menuScroll(0f, 50f, 500f))
+        assertEquals(100f, menuScroll(500f, 50f, 500f))
+    }
 }

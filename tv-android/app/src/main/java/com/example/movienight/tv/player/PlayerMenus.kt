@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -49,28 +53,41 @@ private val Ink = Color(0xFF0B0D12)
 
 /**
  * The menus, a panel on the right over the picture (the film plays on
- * behind it): Subtitles (Off, the file's tracks, those found online with
- * their remove button, the delay, Download subtitles), Download subtitles
+ * behind it): Subtitles (Download subtitles, the delay, Off, those found
+ * online with their remove button, the file's tracks), Download subtitles
  * (language, results, machine-translated ones on request), its language
  * list, Audio, Chapters and Speed. The choice in use has the focus when a
  * page opens. `go` moves between pages; Back (PlayerScreen) goes up one.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close: () -> Unit) {
     val w = play.watch ?: return
     val focus = remember(menu) { FocusRequester() }
-    val list = remember(menu) { LazyListState() }
     // The choice in use takes the focus when a page opens, and again when a
-    // removed subtitle takes the focused row with it. Its row is scrolled
-    // into the list first: a lazy list composes only the rows on screen, so
-    // a choice further down (the last of many subtitles found online) had
-    // no row to take the focus, nothing in the panel had it, and the remote
-    // could move nowhere (2026-12-13).
+    // removed subtitle takes the focused row with it. Its row is on screen
+    // first: a lazy list composes only the rows on screen, so a choice
+    // further down (the last of many subtitles found online) had no row to
+    // take the focus, nothing in the panel had it, and the remote could move
+    // nowhere (2026-12-13). A page opens with that row in the middle, before
+    // it can be seen to move; after a removal the list glides there.
+    val list = remember(menu) { LazyListState(selectedRow(play, menu)) }
+    val stored = remember(menu) { intArrayOf(-1) }
     LaunchedEffect(menu, play.online.size) {
-        list.scrollToItem(selectedRow(play, menu))
+        val before = stored[0]
+        stored[0] = play.online.size
+        // One more in the list takes the focus from nothing.
+        if (before in 0..play.online.size) return@LaunchedEffect
+        withFrameNanos { }
+        val row = selectedRow(play, menu)
+        val shown = list.layoutInfo.visibleItemsInfo
+        val size = (shown.firstOrNull { it.index == row } ?: shown.firstOrNull())?.size ?: 0
+        val above = ((list.layoutInfo.viewportSize.height - size) / 2).coerceAtLeast(0)
+        if (before < 0) list.scrollToItem(row, -above) else list.animateScrollToItem(row, -above)
         withFrameNanos { }
         attempt { focus.requestFocus() }
     }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MenuScroll) {
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.align(Alignment.CenterEnd).width(420.dp).fillMaxHeight()
@@ -123,6 +140,27 @@ internal fun PlayerMenu(play: PlaySession, menu: Menu, go: (Menu) -> Unit, close
             }
         }
     }
+    }
+}
+
+/**
+ * A menu moves only when the focus nears its edge, and then keeps one more
+ * row in sight that way (a TV's default pulls every focused row to a third
+ * of the way down).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private val MenuScroll = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        menuScroll(offset, size, containerSize)
+}
+
+internal fun menuScroll(offset: Float, size: Float, containerSize: Float): Float {
+    val margin = size.coerceAtMost((containerSize - size) / 2).coerceAtLeast(0f)
+    return when {
+        offset < margin -> offset - margin
+        offset + size > containerSize - margin -> offset + size - (containerSize - margin)
+        else -> 0f
+    }
 }
 
 /** The row of the page's choice in its list (0: the first row). */
@@ -138,13 +176,13 @@ private fun selectedRow(play: PlaySession, menu: Menu): Int {
     }
 }
 
-/** A subtitle's row on the Subtitles page (Off is row 0, then the file's
- * tracks, then those found online); null when it isn't listed. */
+/** A subtitle's row on the Subtitles page (Off is row 0, then those
+ * found online, then the file's tracks); null when it isn't listed. */
 private fun subtitleRow(play: PlaySession, c: SubChoice): Int? {
     val w = play.watch ?: return null
     return when (c) {
-        is SubChoice.Track -> w.subtitles.indexOfFirst { it.index == c.index }.takeIf { it >= 0 }?.let { 1 + it }
-        is SubChoice.Online -> play.online.indexOfFirst { it.id == c.id }.takeIf { it >= 0 }?.let { 1 + w.subtitles.size + it }
+        is SubChoice.Track -> w.subtitles.indexOfFirst { it.index == c.index }.takeIf { it >= 0 }?.let { 1 + play.online.size + it }
+        is SubChoice.Online -> play.online.indexOfFirst { it.id == c.id }.takeIf { it >= 0 }?.let { 1 + it }
     }
 }
 
@@ -155,15 +193,20 @@ private fun SubtitlesPage(play: PlaySession, focus: FocusRequester, list: LazyLi
     val current = play.subtitle
     // A choice no longer in the list (a removed subtitle): Off takes the focus.
     val listed = current == null || subtitleRow(play, current) != null
+    // Above the list, not at its end: with a file's twenty tracks they were
+    // far below the screen.
+    if (w.subtitleSearch) Item("Download subtitles", false, { play.openSearch(); go(Menu.Search) }, "menu-download", icon = "download")
+    // The delay: earlier and later by a tenth of a second.
+    Row(Modifier.padding(top = 6.dp, bottom = 10.dp, start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Delay", color = Palette.text2, fontSize = Tv.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        IconButton("minus", "Subtitles earlier", { play.shiftDelay(-DELAY_STEP) }, "delay-less", enabled = current != null)
+        Text(signedSeconds(play.delayS), color = Color.White, fontSize = Tv.body, fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(90.dp).testTag("delay-value"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        IconButton("plus", "Subtitles later", { play.shiftDelay(DELAY_STEP) }, "delay-more", enabled = current != null)
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), state = list, modifier = Modifier.testTag("menu-subtitles")) {
         item {
             Item("Off", current == null, { play.chooseSubtitle(null); close() }, "menu-0", if (current == null || !listed) Modifier.focusRequester(focus) else Modifier)
-        }
-        itemsIndexed(w.subtitles) { i, t ->
-            val on = current == SubChoice.Track(t.index)
-            Item(t.label, on, { play.chooseSubtitle(SubChoice.Track(t.index)); close() }, "menu-${i + 1}",
-                if (on) Modifier.focusRequester(focus) else Modifier,
-                detail = if (t.kind == "image" && w.mode == "hls") "burnt in" else null)
         }
         itemsIndexed(play.online) { i, o ->
             val on = current == SubChoice.Online(o.id)
@@ -177,22 +220,11 @@ private fun SubtitlesPage(play: PlaySession, focus: FocusRequester, list: LazyLi
                 }
             }
         }
-        // The delay: earlier and later by a tenth of a second.
-        item {
-            val off = current == null
-            Row(Modifier.padding(top = 10.dp, start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Delay", color = Palette.text2, fontSize = Tv.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton("minus", "Subtitles earlier", { play.shiftDelay(-DELAY_STEP) }, "delay-less", enabled = !off)
-                Text(signedSeconds(play.delayS), color = Color.White, fontSize = Tv.body, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.width(90.dp).testTag("delay-value"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton("plus", "Subtitles later", { play.shiftDelay(DELAY_STEP) }, "delay-more", enabled = !off)
-            }
-        }
-        if (w.subtitleSearch) {
-            item {
-                Spacer(Modifier.height(8.dp))
-                Item("Download subtitles", false, { play.openSearch(); go(Menu.Search) }, "menu-download", icon = "download")
-            }
+        itemsIndexed(w.subtitles) { i, t ->
+            val on = current == SubChoice.Track(t.index)
+            Item(t.label, on, { play.chooseSubtitle(SubChoice.Track(t.index)); close() }, "menu-${i + 1}",
+                if (on) Modifier.focusRequester(focus) else Modifier,
+                detail = if (t.kind == "image" && w.mode == "hls") "burnt in" else null)
         }
     }
 }

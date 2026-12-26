@@ -9,8 +9,8 @@
 #
 # 1. The last of the 18 picked; the menu opened again has the focus on it
 #    (before 2026-12-13 a choice that far down had no row on screen to take
-#    the focus, and the remote moved nowhere), Download subtitles is
-#    reachable below it and Off above.
+#    the focus, and the remote moved nowhere), Off is above it and
+#    Download subtitles above that; one in the middle opens in the middle.
 # 2. Each subtitle keeps its own delay: stand-in 1 shows +2.0 s, stand-in 2
 #    0.0 s, and back to stand-in 1 +2.0 s again.
 appId: com.example.movienight
@@ -51,13 +51,13 @@ appId: com.example.movienight
     timeout: 4000
     optional: true
 - runFlow: subtitles-menu.yaml
-# 1. Off has the focus; down to the 18th stand-in (Off, the file's English,
-#    then stand-ins 1 to 18) and pick it.
+# 1. Off has the focus; down to the 18th stand-in (Off, then stand-ins 1 to
+#    18, then the file's own tracks) and pick it.
 - assertVisible:
     id: "menu-0"
     focused: true
 - repeat:
-    times: 19
+    times: 18
     commands:
       - pressKey: Remote Dpad Down
 - assertVisible:
@@ -76,15 +76,8 @@ appId: com.example.movienight
 - repeat:
     while:
       notVisible:
-        id: "menu-download"
+        id: "menu-0"
         focused: true
-    times: 6
-    commands:
-      - pressKey: Remote Dpad Down
-- assertVisible:
-    id: "menu-download"
-    focused: true
-- repeat:
     times: 25
     commands:
       - pressKey: Remote Dpad Up
@@ -92,8 +85,39 @@ appId: com.example.movienight
     id: "menu-0"
     focused: true
 - takeScreenshot: subs-many-2-top
+# The delay first (a subtitle is on), then Download subtitles.
+- repeat:
+    while:
+      notVisible:
+        id: "menu-download"
+        focused: true
+    times: 3
+    commands:
+      - pressKey: Remote Dpad Up
+- assertVisible:
+    id: "menu-download"
+    focused: true
+# A choice in the middle: opened again, its neighbours show on both sides.
+- repeat:
+    while:
+      notVisible:
+        id: "menu-online-8"
+        focused: true
+    times: 25
+    commands:
+      - pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- runFlow: subtitles-menu.yaml
+- assertVisible:
+    id: "menu-online-8"
+    focused: true
+- assertVisible:
+    id: "menu-online-7"
+- assertVisible:
+    id: "menu-online-9"
+- takeScreenshot: subs-many-2b-middle
 # 2. Stand-in 1 (+2.0 s), stand-in 2 (none), stand-in 1 again: the delay
-#    row under the list shows each one's own.
+#    row above the list shows each one's own.
 - repeat:
     while:
       notVisible:
@@ -101,7 +125,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - pressKey: Remote Dpad Center
 - runFlow: subtitles-menu.yaml
 - repeat:
@@ -111,7 +135,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - assertVisible:
     id: "delay-value"
     text: "\\+2\\.0 s"
@@ -122,7 +146,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Up
+      - pressKey: Remote Dpad Down
 - pressKey: Remote Dpad Center
 - runFlow: subtitles-menu.yaml
 - repeat:
@@ -132,7 +156,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - assertVisible:
     id: "delay-value"
     text: "0\\.0 s"
@@ -143,7 +167,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Up
+      - pressKey: Remote Dpad Down
 - pressKey: Remote Dpad Center
 - runFlow: subtitles-menu.yaml
 - repeat:
@@ -153,7 +177,7 @@ appId: com.example.movienight
         focused: true
     times: 25
     commands:
-      - pressKey: Remote Dpad Down
+      - pressKey: Remote Dpad Up
 - assertVisible:
     id: "delay-value"
     text: "\\+2\\.0 s"

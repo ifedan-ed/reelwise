@@ -119,10 +119,17 @@ func (s *SubDL) Search(ctx context.Context, q Query) ([]Result, error) {
 		if release == "" {
 			release = x.Name
 		}
-		out = append(out, Result{Source: s.Name(), ID: x.URL, Language: q.Language.Code, Release: release,
+		out = append(out, Result{Source: s.Name(), ID: noQuery(x.URL), Language: q.Language.Code, Release: release,
 			HearingImpaired: x.HI, Machine: x.AITranslated, Ref: x.URL})
 	}
 	return out, nil
+}
+
+// noQuery is a result's address as its id: SubDL puts the install's key in
+// the query, which never leaves the server (Ref keeps it for Download).
+func noQuery(u string) string {
+	id, _, _ := strings.Cut(u, "?")
+	return id
 }
 
 // notFound is SubDL's "no such title" answer, which is no results rather

@@ -54,6 +54,10 @@ const (
 	// second; a transcode would pay the whole encode, so it starts at the
 	// segment itself.
 	backfill = 12.0
+	// timeSeekBack: how far before its segment a remux run of a file with
+	// no index starts (keyframes.go, seeksByTime): longer than keyframes
+	// are apart in such files.
+	timeSeekBack = 12.0
 	// segmentWait is the longest a request waits for its segment (a slow
 	// first transcode segment of a 4K file).
 	segmentWait = 90 * time.Second
@@ -462,6 +466,13 @@ func (e *Engine) start(j *job, n int) error {
 	at := j.starts[n]
 	if j.plan.Mode == plan.Remux && n > 0 {
 		at += 0.001
+		if seeksByTime(j.probe.Container) {
+			// No index: a seek lands on any frame, and ffmpeg drops what
+			// comes before the next keyframe, which would be past this one.
+			// It starts well before instead; the pieces before the segment
+			// are dropped (gatherLocked).
+			at = max(0, at-timeSeekBack)
+		}
 	}
 	cmd := exec.Command(e.cfg.FFmpeg, hlsArgs(j.file, j.probe, j.plan, n, at, j.dir, e.cfg.HW)...)
 	tail := &tailBuffer{max: 4096}

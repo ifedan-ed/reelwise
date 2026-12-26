@@ -75,7 +75,7 @@ func (q *Queries) MediaFile(ctx context.Context, id int64) (MediaFile, error) {
 }
 
 const mediaFileFor = `-- name: MediaFileFor :one
-SELECT f.id, f.path, f.probe, f.season, f.episode, f.library_id FROM media_files f
+SELECT f.id, f.path, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
 WHERE f.media_type = $1 AND f.tmdb_id = $2 AND f.probe IS NOT NULL
   AND ($3::integer IS NULL OR f.season = $3::integer)
   AND ($4::integer IS NULL OR
@@ -92,12 +92,13 @@ type MediaFileForParams struct {
 }
 
 type MediaFileForRow struct {
-	ID        int64
-	Path      string
-	Probe     []byte
-	Season    *int32
-	Episode   *int32
-	LibraryID int32
+	ID         int64
+	Path       string
+	Probe      []byte
+	Season     *int32
+	Episode    *int32
+	EpisodeEnd *int32
+	LibraryID  int32
 }
 
 // MediaFileFor is the file to play for a film (season and episode null)
@@ -117,6 +118,7 @@ func (q *Queries) MediaFileFor(ctx context.Context, arg MediaFileForParams) (Med
 		&i.Probe,
 		&i.Season,
 		&i.Episode,
+		&i.EpisodeEnd,
 		&i.LibraryID,
 	)
 	return i, err
@@ -173,18 +175,27 @@ func (q *Queries) MediaHandMatches(ctx context.Context, libraryID int32) ([]Medi
 }
 
 const mediaKnown = `-- name: MediaKnown :many
-SELECT path, size, mtime, subs_sig FROM media_files WHERE library_id = $1
+SELECT path, size, mtime, subs_sig, parsed_title, parsed_year, season, episode, episode_end,
+       (probe IS NOT NULL)::boolean AS probed FROM media_files WHERE library_id = $1
 `
 
 type MediaKnownRow struct {
-	Path    string
-	Size    int64
-	Mtime   int64
-	SubsSig string
+	Path        string
+	Size        int64
+	Mtime       int64
+	SubsSig     string
+	ParsedTitle string
+	ParsedYear  *int32
+	Season      *int32
+	Episode     *int32
+	EpisodeEnd  *int32
+	Probed      bool
 }
 
 // MediaKnown is what a scan sends the media service: each file's size,
-// time and subtitle signature, so unchanged files are not probed again.
+// time and subtitle signature, so unchanged files are not probed again;
+// and what was read from its name, so a file whose name is read otherwise
+// now is. A file that couldn't be read (no probe) is read again.
 func (q *Queries) MediaKnown(ctx context.Context, libraryID int32) ([]MediaKnownRow, error) {
 	rows, err := q.db.Query(ctx, mediaKnown, libraryID)
 	if err != nil {
@@ -199,6 +210,12 @@ func (q *Queries) MediaKnown(ctx context.Context, libraryID int32) ([]MediaKnown
 			&i.Size,
 			&i.Mtime,
 			&i.SubsSig,
+			&i.ParsedTitle,
+			&i.ParsedYear,
+			&i.Season,
+			&i.Episode,
+			&i.EpisodeEnd,
+			&i.Probed,
 		); err != nil {
 			return nil, err
 		}

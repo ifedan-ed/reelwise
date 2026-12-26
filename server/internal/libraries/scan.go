@@ -197,6 +197,16 @@ func (s *Service) Scan(ctx context.Context, id int32) (Result, error) {
 	known := make([]scan.Known, len(knownRows))
 	for i, k := range knownRows {
 		known[i] = scan.Known{Path: k.Path, Size: k.Size, MTime: k.Mtime, Subs: k.SubsSig}
+		if namedOtherwise(k, naming.Parse(relTo(k.Path, lib.Paths), kind), kind) {
+			// Its name is read otherwise since an update of Reelwise: no size
+			// matches this one, so the file is read and matched again.
+			known[i].Size = -1
+		}
+		if !k.Probed {
+			// It couldn't be read last time: a slow disk or a busy moment
+			// passes, and nothing else would ever have it read again.
+			known[i].Size = -1
+		}
 	}
 	hand := map[string]int{}
 	hands, err := s.q.MediaHandMatches(ctx, id)
@@ -278,6 +288,22 @@ func (s *Service) Scan(ctx context.Context, id int32) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// namedOtherwise reports whether a stored file's name now says something
+// else than what is on record.
+func namedOtherwise(k store.MediaKnownRow, p naming.Parsed, kind naming.Kind) bool {
+	if k.ParsedTitle != p.Title || int(deref32(k.ParsedYear)) != p.Year {
+		return true
+	}
+	if kind != naming.Shows {
+		return false
+	}
+	season := p.Season
+	if p.Episode == 0 {
+		season = 0 // stored without a season (fileRow)
+	}
+	return int(deref32(k.Season)) != season || int(deref32(k.Episode)) != p.Episode || int(deref32(k.EpisodeEnd)) != p.EpisodeEnd
 }
 
 // fileRow names and matches one scanned file. Only TMDB failing is an

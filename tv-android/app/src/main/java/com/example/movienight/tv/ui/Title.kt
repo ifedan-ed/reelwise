@@ -265,7 +265,10 @@ private fun Episodes(d: TitleDetail, startSeason: Int, focusEpisode: Int?) {
     val place = LocalPlace.current
     var season by remember(d.key) { mutableIntStateOf(place.sub?.toIntOrNull() ?: startSeason) }
     LaunchedEffect(season) { place.sub = season.toString() }
-    val eps by produceState<SeasonOut?>(null, season) { value = attempt { api.get<SeasonOut>("/api/v1/title/tv/${d.tmdbId}/season/$season") }.getOrNull() }
+    val loaded by produceState<SeasonOut?>(null, season) { value = attempt { api.get<SeasonOut>("/api/v1/title/tv/${d.tmdbId}/season/$season") }.getOrNull() }
+    // Until the picked season is here, never the one before: OK on its card
+    // would play the same number of the new season.
+    val eps = loaded?.takeIf { it.number == season }
     // What was asked from this page, per episode, on top of what the season said.
     val asked = remember(d.key) { mutableStateMapOf<Pair<Int, Int>, String>() }
     var note by remember(season) { mutableStateOf<String?>(null) }

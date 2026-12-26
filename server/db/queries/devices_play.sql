@@ -16,10 +16,19 @@ RETURNING *;
 
 -- PlaySessionFinish closes a play once: of two stops at once (a double
 -- tap, two tabs) only one gets the row back, so a watch is recorded once.
+-- A play closed before its end (another film was started meanwhile) can
+-- still be finished as watched.
 -- name: PlaySessionFinish :one
-UPDATE play_sessions SET finished_at = $3, outcome = $4
-WHERE id = $1 AND user_id = $2 AND finished_at IS NULL
+UPDATE play_sessions SET finished_at = @finished_at, outcome = @outcome
+WHERE id = @id AND user_id = @user_id
+  AND (finished_at IS NULL OR (outcome = 'not_finished' AND @outcome = 'watched'))
 RETURNING *;
+
+-- PlaySessionReopen: a closed play goes on (its stream was replaced, or the
+-- film plays again after its end), so its end counts again.
+-- name: PlaySessionReopen :exec
+UPDATE play_sessions SET finished_at = NULL, outcome = NULL
+WHERE id = $1 AND user_id = $2 AND finished_at IS NOT NULL;
 
 -- PlayWatchedEpisodes: every regular episode of a show the person has
 -- ticked (season 0, the specials, never decides what comes next).

@@ -302,3 +302,74 @@ func TestWatchStartsWithTheChosenSubtitle(t *testing.T) {
 	link(t, s, "bob")
 	want(t, s.Client("bob", false).Do(t, "PUT", "/api/v1/title/movie/603/subtitle-choice", `{"ticket":"`+w.Ticket+`","track":"3"}`), 403)
 }
+
+// A play that was closed and goes on: its end is recorded, once each time
+// the film is watched.
+func TestAClosedPlayThatGoesOnIsRecorded(t *testing.T) {
+	s, u := startUp(t, testbase.BaseEnv(t))
+	readyToWatch(t, s, u)
+	uid, _ := link(t, s, "alice")
+	alice := s.Client("alice", true)
+	watches := func() int { return count(t, s, "SELECT count(*) FROM history WHERE user_id = $1", uid) }
+	place := func() int {
+		return count(t, s, "SELECT coalesce(max(position_s), -1) FROM watch_progress WHERE user_id = $1 AND key = 'movie:603'", uid)
+	}
+
+	// The apps stop the old stream when the audio is changed (100 s long).
+	w := startWatch(t, alice, "")
+	reportWatch(t, alice, w.Ticket, "start", 0)
+	reportWatch(t, alice, w.Ticket, "stop", 40)
+	reportWatch(t, alice, w.Ticket, "start", 40)
+	reportWatch(t, alice, w.Ticket, "pause", 45)
+	if place() != 45 {
+		t.Fatalf("the place after the change of audio: %d", place())
+	}
+	reportWatch(t, alice, w.Ticket, "progress", 50)
+	if !reportWatch(t, alice, w.Ticket, "stop", 95) || watches() != 1 {
+		t.Fatalf("after a change of audio: %d watches", watches())
+	}
+	// The credits running on, a second stop: nothing new.
+	reportWatch(t, alice, w.Ticket, "progress", 97)
+	reportWatch(t, alice, w.Ticket, "stop", 99)
+	if watches() != 1 || place() != -1 {
+		t.Fatalf("the credits: %d watches, place %d", watches(), place())
+	}
+	// Played again without leaving the player.
+	reportWatch(t, alice, w.Ticket, "progress", 1)
+	reportWatch(t, alice, w.Ticket, "progress", 60)
+	if place() != 60 {
+		t.Fatalf("the second time's place: %d", place())
+	}
+	if !reportWatch(t, alice, w.Ticket, "stop", 100) || watches() != 2 || place() != -1 {
+		t.Fatalf("a second time: %d watches, place %d", watches(), place())
+	}
+
+	// Left paused somewhere, then finished on another device: the paused
+	// one's reports don't bring the film back.
+	old := startWatch(t, alice, "")
+	reportWatch(t, alice, old.Ticket, "start", 0)
+	reportWatch(t, alice, old.Ticket, "pause", 40)
+	tv := startWatch(t, alice, "")
+	reportWatch(t, alice, tv.Ticket, "start", 40)
+	reportWatch(t, alice, old.Ticket, "pause", 40)
+	reportWatch(t, alice, tv.Ticket, "progress", 70)
+	body := `{"ticket":"` + old.Ticket + `","event":"progress","paused":true,"position_s":40}`
+	want(t, alice.Do(t, "POST", "/api/v1/watch/report", body), 200)
+	if place() != 70 {
+		t.Fatalf("the paused one moved the place to %d", place())
+	}
+	reportWatch(t, alice, tv.Ticket, "stop", 100)
+	reportWatch(t, alice, old.Ticket, "pause", 40)
+	reportWatch(t, alice, old.Ticket, "stop", 40)
+	if watches() != 3 || place() != -1 {
+		t.Fatalf("finished elsewhere: %d watches, place %d", watches(), place())
+	}
+
+	// Another film was started meanwhile: finishing this one still counts.
+	a := startWatch(t, alice, "")
+	reportWatch(t, alice, a.Ticket, "start", 0)
+	startWatch(t, alice, "")
+	if !reportWatch(t, alice, a.Ticket, "stop", 96) || watches() != 4 {
+		t.Fatalf("closed by another film: %d watches", watches())
+	}
+}

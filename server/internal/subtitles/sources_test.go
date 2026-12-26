@@ -217,7 +217,7 @@ func TestSubDL(t *testing.T) {
 			reply(w, obj{"status": false, "error": "can't find movie or tv"})
 		case r.URL.Path == "/api/v1/subtitles":
 			reply(w, obj{"status": true, "subtitles": []obj{
-				{"release_name": "GoT.S01E02.720p", "name": "x", "url": "/subtitle/1-2.zip", "season": 1, "episode": 2, "hi": true,
+				{"release_name": "GoT.S01E02.720p", "name": "x", "url": "/subtitle/1-2.zip?api_key=k", "season": 1, "episode": 2, "hi": true,
 					"releases": []string{"GoT.S01E02.720p", "GoT.S01E02.1080p"}},
 				{"release_name": "GoT.S01E05", "url": "/subtitle/5.zip", "season": 1, "episode": 5},
 				{"release_name": "GoT.S01.Pack", "url": "/subtitle/pack.zip", "season": 1, "full_season": true},

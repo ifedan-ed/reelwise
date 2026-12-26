@@ -190,20 +190,37 @@ func (c *keyframeCache) read(ctx context.Context, file string, pr *probe.Probe) 
 		reason = "its moov: " + errText(err, len(kf))
 	}
 	c.log.Info("media: keyframes by ffprobe", "file", file, "reason", reason)
-	kf, err := c.probeKeyframes(ctx, file, v.Index, pr.StartTime, pr.Duration)
+	kf, err := c.probeKeyframes(ctx, file, v.Index, pr.StartTime, pr.Duration, seeksByTime(pr.Container))
 	if err != nil {
 		return nil, "", err
 	}
 	return kf, "ffprobe", nil
 }
 
+// seeksByTime reports whether a container has no index at all (MPEG
+// transport and program streams: TV recordings, a Blu-ray's m2ts, a DVD's
+// VOB). A seek there lands on whatever frame is at that time, not on a
+// keyframe, so a keyframe is looked for from there on.
+func seeksByTime(container string) bool { return container == "ts" || container == "mpeg" }
+
+// timePackets is how many of the picture's frames are read at each mark of
+// a file without an index: two seconds or more of film, which holds a
+// keyframe in anything broadcast or on a disc.
+const timePackets = 60
+
 // probeKeyframes asks ffprobe for the keyframe at every probeEvery mark:
 // it seeks there (by the container's index) and reports the first packet
-// of the picture, which a seek always lands on a keyframe for. One process
-// for the whole file; only the packets at the marks are read.
-func (c *keyframeCache) probeKeyframes(ctx context.Context, file string, stream int, startTime, duration float64) ([]float64, error) {
+// of the picture, which a seek lands on a keyframe for; byTime, the
+// keyframes among the first timePackets there. One process for the whole
+// file; only the packets at the marks are read. When no mark has a
+// keyframe the whole file is read.
+func (c *keyframeCache) probeKeyframes(ctx context.Context, file string, stream int, startTime, duration float64, byTime bool) ([]float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, keyframesTimeout)
 	defer cancel()
+	packets := 1
+	if byTime {
+		packets = timePackets
+	}
 	var iv strings.Builder
 	for t := 0.0; t < duration; t += probeEvery {
 		if iv.Len() > 0 {
@@ -211,10 +228,26 @@ func (c *keyframeCache) probeKeyframes(ctx context.Context, file string, stream 
 		}
 		// Absolute times (the file's own, StartTime included): a start
 		// with no + is a time, not an offset.
-		fmt.Fprintf(&iv, "%.3f%%+#1", startTime+t)
+		fmt.Fprintf(&iv, "%.3f%%+#%d", startTime+t, packets)
 	}
+	kf, err := c.listKeyframes(ctx, file, stream, iv.String())
+	if err == nil && len(kf) == 0 && byTime {
+		kf, err = c.listKeyframes(ctx, file, stream, "%")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(kf) == 0 {
+		return nil, errors.New("ffprobe found no keyframes")
+	}
+	return kf, nil
+}
+
+// listKeyframes is the picture's keyframes in the stretches intervals names
+// (ffprobe's -read_intervals), sorted, each once.
+func (c *keyframeCache) listKeyframes(ctx context.Context, file string, stream int, intervals string) ([]float64, error) {
 	out, err := exec.CommandContext(ctx, c.ffprobe, "-v", "error", "-select_streams", strconv.Itoa(stream),
-		"-read_intervals", iv.String(), "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", file).Output()
+		"-read_intervals", intervals, "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", file).Output()
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("listing the keyframes took longer than %s", keyframesTimeout)
@@ -224,9 +257,11 @@ func (c *keyframeCache) probeKeyframes(ctx context.Context, file string, stream 
 	var kf []float64
 	for _, line := range strings.Split(string(out), "\n") {
 		// pts, dts, flags. An AVI's packets have no pts ("N/A"): its
-		// dts is the time ffmpeg makes (+genpts) for a keyframe.
+		// dts is the time ffmpeg makes (+genpts) for a keyframe. In a
+		// transport stream ffprobe ends the line with one more comma
+		// (the packet's side data).
 		f := strings.Split(strings.TrimSpace(line), ",")
-		if len(f) != 3 || !strings.HasPrefix(f[2], "K") {
+		if len(f) < 3 || !strings.HasPrefix(f[2], "K") {
 			continue
 		}
 		t, err := strconv.ParseFloat(f[0], 64)
@@ -237,11 +272,7 @@ func (c *keyframeCache) probeKeyframes(ctx context.Context, file string, stream 
 			kf = append(kf, t)
 		}
 	}
-	kf = uniqueSorted(kf)
-	if len(kf) == 0 {
-		return nil, errors.New("ffprobe found no keyframes")
-	}
-	return kf, nil
+	return uniqueSorted(kf), nil
 }
 
 // errText says why an index gave no keyframe list.

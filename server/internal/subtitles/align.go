@@ -16,6 +16,7 @@ package subtitles
 // it is left as it is.
 
 import (
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -35,6 +36,10 @@ const (
 	// alignSpread: the middle half of the differences must lie within this
 	// many seconds of each other (the lines really agree).
 	alignSpread = 0.5
+	// alignRough: a track far off may be rougher, by this share of its
+	// offset (at most alignDrift): 10 s late, a second's spread still leaves
+	// it far better moved than as it was.
+	alignRough = 0.1
 	// alignDrift: the offset at the start and at the end of the film may
 	// differ by at most this much (more is another frame rate).
 	alignDrift = 1.0
@@ -138,7 +143,7 @@ func Align(subtitle, reference string) Alignment {
 	sort.Float64s(sorted)
 	q1, q3 := sorted[len(sorted)/4], sorted[len(sorted)*3/4]
 	switch {
-	case q3-q1 > alignSpread:
+	case q3-q1 > max(alignSpread, min(alignRough*math.Abs(median(sorted)), alignDrift)):
 		a.Why = "the lines disagree"
 	case last-first > alignDrift || first-last > alignDrift:
 		a.Why = "the offset drifts (another frame rate)"

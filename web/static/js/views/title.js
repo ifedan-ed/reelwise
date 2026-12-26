@@ -142,6 +142,9 @@ export default async function render(root, { params }) {
     try {
       const fresh = await get(`/api/v1/title/${media}/${id}`, { fresh: true });
       swap(resumeSlot, resumeLine(fresh.resume, media === "tv" ? id : null));
+      watches = fresh.watches || [];
+      paintWatches();
+      loadNext();
     } catch { /* the line as it was */ }
   };
   document.addEventListener("mn:played", onPlayed);

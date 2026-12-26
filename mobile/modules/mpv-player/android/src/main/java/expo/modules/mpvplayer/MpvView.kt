@@ -203,6 +203,9 @@ class MpvView(context: Context, appContext: AppContext) :
     val lib = mpv ?: return
     lib.setPropertyString(name, value)
     if (name == "pause" && value == "no") takeAudioFocus()
+    // Paused by the person, or by leaving the app during a call: the end of
+    // the call doesn't start the film again.
+    if (name == "pause" && value == "yes") pausedByFocusLoss = false
   }
 
   fun release() {
