@@ -100,7 +100,7 @@ WHERE library_id = @library_id AND media_type = @media_type AND parsed_title = @
 -- or an episode: a readable, matched file; the biggest when there are
 -- several copies (the better one, as a rule), then the oldest.
 -- name: MediaFileFor :one
-SELECT f.id, f.path, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
+SELECT f.id, f.path, f.size, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
 WHERE f.media_type = @media_type AND f.tmdb_id = @tmdb_id AND f.probe IS NOT NULL
   AND (sqlc.narg(season)::integer IS NULL OR f.season = sqlc.narg(season)::integer)
   AND (sqlc.narg(episode)::integer IS NULL OR

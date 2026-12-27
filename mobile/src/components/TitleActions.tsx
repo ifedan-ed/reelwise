@@ -10,6 +10,7 @@ import { router } from "expo-router";
 import { api, serverUrl, titlePath } from "../lib/api";
 import { send } from "../lib/outbox";
 import { playChoice, watchPath } from "../lib/playChoice";
+import { savedCopy } from "../lib/saves/store";
 import { until, upNextAction } from "../lib/upNext";
 import { caret, colors } from "../lib/theme";
 import { focusRing, isTV } from "../lib/tv";
@@ -138,7 +139,7 @@ export function UpNextRequest({ e }: { e: UpNextItem }) {
 const PLAY_HERE = Platform.OS === "ios" || (Platform.OS === "android" && Number(Platform.Version) >= 26);
 
 /** Opens the app's own player on a title or episode. */
-function playHere(t: T, season?: number | null, episode?: number | null) {
+export function playHere(t: Pick<T, "media_type" | "tmdb_id">, season?: number | null, episode?: number | null) {
   router.push({
     pathname: "/watch/[media]/[id]",
     params: { media: t.media_type, id: String(t.tmdb_id), ...(season != null && episode != null ? { season: String(season), episode: String(episode) } : {}) },
@@ -156,6 +157,12 @@ export function PlaySheet({ t, season, episode, onClose }: { t: T; season?: numb
   // Keyed on the title, not the object: the page makes a new one each time
   // it redraws.
   useEffect(() => {
+    // Saved on this phone: nothing to ask the server.
+    if (savedCopy({ media: t.media_type, tmdbId: t.tmdb_id, season: season ?? null, episode: episode ?? null })) {
+      onClose();
+      playHere(t, season, episode);
+      return;
+    }
     const qs = season != null && episode != null ? `?season=${season}&episode=${episode}` : "";
     api.get<PlayInfo>(`${titlePath(t)}/play${qs}`).then((i) => {
       if (playChoice(i, { playHere: PLAY_HERE }).kind === "here") {

@@ -18,6 +18,9 @@ import {
   type PendingSeek, type Picture, REPORT_EVERY_MS, SIZES, SPEEDS, type SubKey, choiceBody, jumpTarget, onlineKey, onlineOf, pictureSettings,
   planAudio, planSubtitle, reportBody, seekSettled, segmentAt, shouldAskResume, showNext, skipTarget, startingSub, step, trackOf,
 } from "./logic";
+import { creditsOf, newViewing, watchedAtEnd } from "../saves/logic";
+import { keepPlace, openSaved, reportSaved } from "../saves/store";
+import { send as sendLater } from "../outbox";
 import { loadPlayerPrefs, saveDelays, saveSize } from "./prefs";
 import { changeDelay, delayFor, type Delays, initialDelays } from "./timing";
 import {
@@ -32,6 +35,12 @@ const DELAY_SAVE_AFTER = 600;
 export type Phase = "starting" | "resume" | "playing" | "failed";
 
 export type PlayerTarget = { media: string; tmdbId: number; season: number | null; episode: number | null };
+
+/** The copy saved on this phone when there is one, else a play of the server's. */
+async function open(t: PlayerTarget): Promise<{ watch: WatchOut; copy: Awaited<ReturnType<typeof openSaved>> }> {
+  const copy = await openSaved(t).catch(() => null);
+  return { watch: copy ? copy.watch : await askWatch(t.media, t.tmdbId, { season: t.season, episode: t.episode }), copy };
+}
 
 export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | null>, { notify, onNext, onStopped, onFinished }: {
   /** A short message for the person (a toast). */
@@ -76,6 +85,8 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
 
   const box = useRef({
     info: null as WatchOut | null,
+    // A copy saved on this phone plays (lib/saves): its id, and one id per viewing.
+    saved: null as { id: string; viewing: string } | null,
     tracks: [] as MpvTrack[],
     audio: null as number | null,
     sub: null as SubKey | null,
@@ -117,10 +128,22 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     const i = box.current.info;
     if (!i || (!box.current.started && event !== "start")) return null;
     const c = clock.get();
+    if (box.current.saved) {
+      // No server is told while a saved copy plays: the place is kept with
+      // it, and the stop goes out through the outbox.
+      const { id, viewing } = box.current.saved;
+      const at = position ?? c.position, duration = c.duration || i.duration_s;
+      const watched = watchedAtEnd(at, duration, creditsOf(i));
+      if (event !== "start") keepPlace(id, { position: watched ? 0 : at, at: new Date().toISOString(), sub: box.current.sub, delay: box.current.delay });
+      if (event !== "stop") return null;
+      reportSaved({ media, tmdbId, season, episode }, i, viewing, at, duration);
+      if (watched) box.current.saved = { id, viewing: newViewing() };
+      return Promise.resolve({ ok: true, watched });
+    }
     return report(reportBody(i, event, {
       position: position ?? c.position, duration: c.duration || i.duration_s, paused: box.current.paused, audio: box.current.audio, subtitle: box.current.sub,
     })).catch(() => null); // the next report carries on
-  }, [clock]);
+  }, [clock, episode, media, season, tmdbId]);
 
   // The last report of a play: at the end (recording the watch when it is
   // past the end rule), or as the player closes.
@@ -181,7 +204,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
   // the server send HLS instead.
   const restart = useCallback(async ({ audio: a }: { audio?: number | null } = {}) => {
     const i = box.current.info;
-    if (!i) return false;
+    if (!i || box.current.saved) return false;
     const at = clock.get().position;
     setBuffering(true);
     let fresh: WatchOut;
@@ -238,7 +261,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     applyDelay(key);
     applySub(key);
     const i = box.current.info;
-    if (remember && i) {
+    if (remember && i && !box.current.saved) {
       rememberSubtitle(media, tmdbId, choiceBody(i.ticket, key, trackOf(key, i, box.current.online)))
         .catch((e: Error) => say.current(e.message, true));
     }
@@ -325,7 +348,9 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     if (b.delayTimer) { clearTimeout(b.delayTimer); b.delayTimer = null; }
     const p = b.pendingDelay;
     b.pendingDelay = null;
-    if (p) saveSubtitleDelay(p.id, p.delay).catch((e: Error) => say.current(e.message, true));
+    if (!p) return;
+    if (b.saved) sendLater("PUT", `/api/v1/subtitles/${p.id}/delay`, { delay_s: p.delay }, { key: `subdelay:${p.id}` });
+    else saveSubtitleDelay(p.id, p.delay).catch((e: Error) => say.current(e.message, true));
   }, []);
 
   const chooseAudio = useCallback((index: number) => {
@@ -351,17 +376,23 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
     const b = box.current;
     b.destroyed = false;
     (async () => {
-      const [prefs, first] = await Promise.all([
+      const [prefs, opened] = await Promise.all([
         loadPlayerPrefs(media, tmdbId, season, episode),
-        askWatch(media, tmdbId, { season, episode }).catch((e: Error) => e),
+        open(target).catch((e: Error) => e),
       ]);
       if (cancelled) return;
       box.current.size = prefs.size; setSizeState(prefs.size);
-      if (first instanceof Error) { fail(first.message); return; }
+      if (opened instanceof Error) { fail(opened.message); return; }
+      const { watch: first, copy } = opened;
+      box.current.saved = copy ? { id: copy.id, viewing: newViewing() } : null;
+      // The subtitle and its delay as they were in this copy last time.
+      const kept = copy?.place?.sub;
+      const online = typeof kept === "string" && copy?.place?.delay != null
+        ? first.online_subtitles.map((o) => (onlineKey(o.id) === kept ? { ...o, delay_s: copy.place!.delay! } : o)) : first.online_subtitles;
       setInfo(first);
       box.current.audio = first.audio_index ?? null; setAudio(box.current.audio);
-      setOnline(first.online_subtitles);
-      box.current.sub = startingSub(first); setSub(box.current.sub);
+      setOnline(online);
+      box.current.sub = kept !== undefined && (kept === null || trackOf(kept, first, online)) ? kept : startingSub(first); setSub(box.current.sub);
       box.current.fileDelays = initialDelays(prefs.raw, prefs.previous, box.current.sub);
       if (prefs.previous != null && prefs.raw === null && typeof box.current.sub === "number") {
         saveDelays(media, tmdbId, season, episode, box.current.fileDelays);
@@ -489,6 +520,7 @@ export function usePlayer(target: PlayerTarget, mpvRef: RefObject<MpvHandle | nu
         box.current.retriedAt = clock.get().position;
         if (await restart({})) return;
       }
+      if (box.current.saved) { fail("The saved copy couldn't be played. Remove it and save it again."); return; }
       fail(/\b403\b/.test(message) ? "This stream link has expired" : "The stream stopped");
     },
   }), [applySub, clock, fail, mpvRef, restart, send, stop]);

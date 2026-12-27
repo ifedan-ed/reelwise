@@ -1,1 +1,1 @@
-Adjust subtitle timing separately for each language and episode. When you return to an episode, Reelwise remembers its timing. Switching subtitles quickly also keeps your adjustments to downloaded tracks.
+Save films and episodes on your iPhone or iPad and watch them without a connection. Your place, and what you finished, reach your server when you are online again. When a film ends you are back on Home, and the subtitle list opens on your choice.

@@ -1872,6 +1872,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/title/{media}/{tmdb_id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save
+         * @description A copy to keep on a phone: the file itself, or a converted one in parts that make one MP4 put together.
+         */
+        post: operations["save_api_v1_title__media___tmdb_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/title/{media}/{tmdb_id}/saved-play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved Place
+         * @description Where the person got to on any device, and when.
+         */
+        get: operations["saved_place_api_v1_title__media___tmdb_id__saved_play_get"];
+        put?: never;
+        /**
+         * Saved Play
+         * @description Where a saved copy was stopped, told when the phone is connected again. At the end it records the watch, once per id.
+         */
+        post: operations["saved_play_api_v1_title__media___tmdb_id__saved_play_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/title/{media}/{tmdb_id}/scores": {
         parameters: {
             query?: never;
@@ -2428,6 +2472,7 @@ export interface components {
             libraries?: boolean;
             mdblist: boolean;
             requests: boolean;
+            save_offline?: boolean;
         };
         FillOut: {
             titles: {
@@ -3027,6 +3072,15 @@ export interface components {
             count: number;
             posters: string[];
         };
+        PlaceOut: {
+            /** Format: date-time */
+            at?: string | null;
+            /**
+             * Format: double
+             * @description 0: nowhere
+             */
+            position_s: number;
+        };
         PlayInfo: {
             available: boolean;
             /** Format: int64 */
@@ -3284,6 +3338,62 @@ export interface components {
         RowsOut: {
             note?: string | null;
             rows: (components["schemas"]["PosterRow"] | components["schemas"]["LandscapeRow"])[];
+        };
+        SaveIn: {
+            caps: components["schemas"]["WatchCaps"];
+            /** Format: int64 */
+            episode?: number | null;
+            /**
+             * @description a Quality preset, for a smaller copy; left out keeps the file's own quality
+             * @enum {string|null}
+             */
+            quality?: "1080p" | "720p" | "480p" | null;
+            /** @description the ticket of the save this goes on with (it ran out) */
+            replace?: string | null;
+            /** Format: int64 */
+            season?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        SaveOut: {
+            /** @description a part's address, {n} for its number from 0 */
+            part_url: string;
+            /**
+             * Format: int64
+             * @description how many parts a converted copy comes in, to be put together in order into one MP4 file; 0: the file itself
+             */
+            parts: number;
+            /**
+             * Format: int64
+             * @description the file's size, or about what a converted copy takes at most
+             */
+            size_bytes: number;
+            /** @description as a play's answer; the phone keeps it with the copy. mode direct: url is the file itself */
+            watch: components["schemas"]["WatchOut"];
+        };
+        SavedPlayIn: {
+            /**
+             * Format: date-time
+             * @description when it was stopped
+             */
+            at: string;
+            /**
+             * Format: double
+             * @description where the end credits start, when known
+             */
+            credits_s?: number;
+            /** Format: double */
+            duration_s: number;
+            /** Format: int64 */
+            episode?: number | null;
+            /** @description one per viewing: told twice, it counts once */
+            id: string;
+            /** Format: double */
+            position_s: number;
+            /** Format: int64 */
+            season?: number | null;
+        } & {
+            [key: string]: unknown;
         };
         Scores: {
             /** Format: double */
@@ -3778,10 +3888,10 @@ export interface components {
              * @description the audio output's channels (AudioContext maxChannelCount); 6 or more keeps surround sound in a library transcode
              */
             audio_channels?: number;
-            direct_audio: ("aac" | "mp3" | "opus" | "flac" | "ac3" | "eac3" | "vorbis" | "alac" | "dts" | "truehd")[];
-            /** @description containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3) */
-            direct_containers: ("mp4" | "webm" | "mkv")[];
-            direct_video: ("h264" | "hevc" | "av1" | "vp9" | "vp8")[];
+            direct_audio: ("aac" | "mp3" | "opus" | "flac" | "ac3" | "eac3" | "vorbis" | "alac" | "dts" | "truehd" | "mp2" | "wmav1" | "wmav2" | "wmapro" | "pcm_s16le" | "pcm_u8" | "adpcm_ms" | "adpcm_ima_wav")[];
+            /** @description containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3; mov, avi, asf and flv: mpv) */
+            direct_containers: ("mp4" | "webm" | "mkv" | "mov" | "avi" | "asf" | "flv")[];
+            direct_video: ("h264" | "hevc" | "av1" | "vp9" | "vp8" | "mpeg4" | "msmpeg4v2" | "msmpeg4v3" | "wmv1" | "wmv2" | "wmv3" | "vc1" | "mpeg1video" | "mpeg2video" | "flv1")[];
             hls_audio: ("aac" | "mp3" | "opus" | "flac" | "ac3" | "eac3" | "vorbis" | "alac" | "dts" | "truehd")[];
             hls_video: ("h264" | "hevc" | "av1" | "vp9" | "vp8")[];
             /** @description the player draws picture subtitles (PGS, VobSub) itself from a file it plays as it is (mpv); only then are they listed. They are never burnt in */
@@ -7583,6 +7693,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    save_api_v1_title__media___tmdb_id__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media: "movie" | "tv";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saved_place_api_v1_title__media___tmdb_id__saved_play_get: {
+        parameters: {
+            query?: {
+                season?: number;
+                episode?: number;
+            };
+            header?: never;
+            path: {
+                media: "movie" | "tv";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saved_play_api_v1_title__media___tmdb_id__saved_play_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media: "movie" | "tv";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedPlayIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchReportOut"];
                 };
             };
             /** @description Error */

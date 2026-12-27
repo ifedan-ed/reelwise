@@ -75,7 +75,7 @@ func (q *Queries) MediaFile(ctx context.Context, id int64) (MediaFile, error) {
 }
 
 const mediaFileFor = `-- name: MediaFileFor :one
-SELECT f.id, f.path, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
+SELECT f.id, f.path, f.size, f.probe, f.season, f.episode, f.episode_end, f.library_id FROM media_files f
 WHERE f.media_type = $1 AND f.tmdb_id = $2 AND f.probe IS NOT NULL
   AND ($3::integer IS NULL OR f.season = $3::integer)
   AND ($4::integer IS NULL OR
@@ -94,6 +94,7 @@ type MediaFileForParams struct {
 type MediaFileForRow struct {
 	ID         int64
 	Path       string
+	Size       int64
 	Probe      []byte
 	Season     *int32
 	Episode    *int32
@@ -115,6 +116,7 @@ func (q *Queries) MediaFileFor(ctx context.Context, arg MediaFileForParams) (Med
 	err := row.Scan(
 		&i.ID,
 		&i.Path,
+		&i.Size,
 		&i.Probe,
 		&i.Season,
 		&i.Episode,

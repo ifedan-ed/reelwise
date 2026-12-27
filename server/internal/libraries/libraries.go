@@ -371,6 +371,7 @@ func relTo(p string, roots []string) string {
 type File struct {
 	ID      int64
 	Path    string
+	Size    int64
 	Probe   *probe.Probe
 	Season  *int
 	Episode *int
@@ -396,7 +397,7 @@ func (s *Service) FileFor(ctx context.Context, media string, tmdbID int, season,
 	if err := json.Unmarshal(r.Probe, &p); err != nil {
 		return nil, fmt.Errorf("a stored probe is not readable: %w", err)
 	}
-	f := &File{ID: r.ID, Path: r.Path, Probe: &p}
+	f := &File{ID: r.ID, Path: r.Path, Size: r.Size, Probe: &p}
 	if r.Season != nil {
 		v := int(*r.Season)
 		f.Season = &v

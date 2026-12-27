@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { openEpisode, RowView } from "@/components/cards";
 import { Icon } from "@/components/Icon";
+import { SaveOffline } from "@/components/SaveOffline";
 import { ActionTiles, EpisodeMarks, ListsSheet, PrimaryButton, RateSheet, type T, WatchedSheet } from "@/components/TitleActions";
 import { Button, ErrorBox, Loading, SectionTitle, tap } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -119,6 +120,7 @@ export default function Title() {
           <ScoreChips d={d} scores={scores} />
           {scoresNote ? <Text style={st.scoresNote}>{scoresNote}</Text> : null}
           <View style={{ marginTop: 16 }}><PrimaryButton t={t} next={next.data?.next} preferred /></View>
+          {media === "movie" ? <SaveOffline t={t} name={d.title} poster={d.poster ?? null} /> : null}
           {media === "tv" && next.data?.next ? (() => {
             // Up next: the episode Play starts, with its own heart and stars (that
             // episode's, not the show's); its name opens it on its season page.

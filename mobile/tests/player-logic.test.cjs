@@ -20,13 +20,14 @@ test('caps name every container and codec the server knows', async () => {
   const { logic } = await load();
   // MKV as a file: mpv seeks in it by its own index (HLS of a copied MKV
   // lands off target where keyframes are far apart).
-  assert.deepEqual(logic.CAPS.direct_containers, ['mp4', 'webm', 'mkv']);
-  assert.equal(logic.CAPS.direct_video.length, 5);
-  assert.equal(logic.CAPS.direct_audio.length, 10);
+  assert.deepEqual(logic.CAPS.direct_containers, ['mp4', 'webm', 'mkv', 'mov', 'avi', 'asf', 'flv']);
+  assert.ok(logic.CAPS.direct_video.includes('mpeg4') && logic.CAPS.direct_audio.includes('wmav2'));
+  // A server from before the old formats is asked again with what it knew.
+  assert.deepEqual(logic.OLD_CAPS.direct_containers, ['mp4', 'webm', 'mkv']);
   assert.ok(logic.CAPS.direct_audio.includes('dts') && logic.CAPS.direct_audio.includes('truehd'));
-  assert.deepEqual(logic.CAPS.hls_video, logic.CAPS.direct_video);
+  assert.deepEqual(logic.CAPS.hls_video, logic.OLD_CAPS.direct_video);
   // HLS segments never carry DTS or TrueHD, so they are not asked for there.
-  assert.deepEqual(logic.CAPS.hls_audio, logic.CAPS.direct_audio.filter((a) => a !== 'dts' && a !== 'truehd'));
+  assert.deepEqual(logic.CAPS.hls_audio, logic.OLD_CAPS.direct_audio.filter((a) => a !== 'dts' && a !== 'truehd'));
 });
 
 test('jumps add up from a seek still under way, within the film', async () => {

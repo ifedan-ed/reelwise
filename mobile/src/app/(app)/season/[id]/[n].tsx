@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/Icon";
+import { SaveOffline } from "@/components/SaveOffline";
 import { EpisodeMarks, PlaySheet } from "@/components/TitleActions";
 import { Chip, ErrorBox, Loading, tap, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -156,6 +157,10 @@ export default function SeasonScreen() {
                 <Text style={[st.epTitle, e.watched ? { color: colors.text2 } : null]}>{e.number}. {e.name}</Text>
                 <Text style={st.epMeta}>{[e.air_date ? (e.aired ? e.air_date : `Airs ${e.air_date}`) : "Date to come", e.runtime ? `${e.runtime}\u00a0min` : null, e.vote ? `★\u00a0${e.vote}` : null].filter(Boolean).join(" · ")}</Text>
                 <EpisodeRequest e={e} requestable={requestable} asking={asking === e.number} onRequest={() => request(e.number)} />
+                {e.in_library && show.data ? (
+                  <SaveOffline small t={{ key: show.data.key, media_type: "tv", tmdb_id: show.data.tmdb_id, title: show.data.title }} season={number} episode={e.number}
+                    name={show.data.title} poster={show.data.poster ?? null} />
+                ) : null}
                 {open === e.number && e.overview ? <Text style={st.ov}>{e.overview}</Text> : null}
               </View>
               <View>

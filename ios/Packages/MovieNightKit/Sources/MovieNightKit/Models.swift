@@ -539,6 +539,8 @@ public struct Features: Codable, Hashable, Sendable {
     @Default.False public var requests: Bool
     @Default.False public var email: Bool
     @Default.False public var jellyfin: Bool
+    /// The server makes copies to keep on a phone ("Save offline").
+    @Default.False public var saveOffline: Bool
 }
 
 public struct MeOut: Codable, Hashable, Sendable {

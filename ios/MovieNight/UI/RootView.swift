@@ -122,6 +122,7 @@ struct RouteView: View {
         case .subtitles: SubtitleSettingsView()
         case .jellyfin: JellyfinView()
         case .notifications: NotificationsView()
+        case .saved: SavedView()
         }
     }
 }

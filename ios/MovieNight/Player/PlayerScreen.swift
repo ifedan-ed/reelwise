@@ -80,7 +80,10 @@ struct PlayerScreen: View {
         }
         .task {
             Orientation.landscape()
-            let p = PlayerModel(api: model.api, request: request)
+            // A copy saved on this phone plays instead, online too.
+            let copy = await model.saved.playback(request)
+            if Task.isCancelled { return }
+            let p = PlayerModel(api: model.api, request: request, saved: copy)
             play = p
             await p.start()
         }

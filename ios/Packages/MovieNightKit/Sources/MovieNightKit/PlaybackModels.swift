@@ -108,6 +108,15 @@ public struct WatchChapter: Codable, Hashable, Sendable {
     @Default.Blank public var name: String
 }
 
+/// A smaller copy the server can make of this file (the Quality presets).
+public struct WatchQuality: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    @Default.Zero public var width: Int
+    @Default.Zero public var height: Int
+    /// The whole stream's ceiling, bits per second.
+    public var bitrate: Int
+}
+
 public struct WatchOut: Codable, Hashable, Sendable {
     public var ticket: String
     /// "direct" (the file as it is) or "hls".
@@ -135,6 +144,8 @@ public struct WatchOut: Codable, Hashable, Sendable {
     @Default.List<WatchChapter> public var chapters: [WatchChapter]
     @Default.List<WatchSegment> public var segments: [WatchSegment]
     public var next: WatchNext?
+    /// The smaller qualities "Save offline" offers, largest first.
+    @Default.List<WatchQuality> public var qualities: [WatchQuality]
 
     public var isHLS: Bool { mode == "hls" }
     /// The media service's own HLS (not Jellyfin's): read on the file's clock.

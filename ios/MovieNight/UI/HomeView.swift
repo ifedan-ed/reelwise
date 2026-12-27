@@ -21,6 +21,7 @@ struct HomeView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
+                OfflineBanner()
                 HeroCarousel(items: hero.value?.items ?? [])
 
                 if let e = spec.error, spec.value == nil {

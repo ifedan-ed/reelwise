@@ -28,6 +28,12 @@ final class ImageStore: @unchecked Sendable {
 
     func load(_ url: URL, width: CGFloat, headers: [String: String] = [:]) async -> UIImage? {
         if let hit = cached(url, width: width) { return hit }
+        if url.isFileURL {
+            // A picture kept with a saved film (the iPhone app).
+            guard let data = try? Data(contentsOf: url), let image = Self.downsample(data, width: width) else { return nil }
+            memory.setObject(image, forKey: key(url, width), cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4))
+            return image
+        }
         var req = URLRequest(url: url)
         headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
         guard let (data, response) = try? await session.data(for: req),

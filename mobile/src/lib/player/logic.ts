@@ -15,15 +15,26 @@ import type { OnlineSubtitle, WatchCaps, WatchChapter, WatchOut, WatchReportIn, 
  * be sent as the file: a transcode (a Quality choice, a codec outside the
  * vocabulary). picture_subtitles: mpv draws PGS and VobSub itself from the
  * file, so the server lists them for the file as it is (never burnt in).
- * Needs a server whose vocabulary has mkv, dts and truehd (an older one
- * refuses them): deploy the server before this reaches phones. */
+ * The old formats (AVI, WMV, FLV; DivX, Xvid, VC-1, MPEG-2) play as the
+ * file too. A server from before it knew them refuses the whole list, so
+ * the watch call then goes again with OLD_CAPS (watchApi). */
 export const CAPS: WatchCaps = {
-  direct_containers: ["mp4", "webm", "mkv"],
-  direct_video: ["h264", "hevc", "av1", "vp9", "vp8"],
-  direct_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"],
+  direct_containers: ["mp4", "webm", "mkv", "mov", "avi", "asf", "flv"],
+  direct_video: ["h264", "hevc", "av1", "vp9", "vp8", "mpeg4", "msmpeg4v2", "msmpeg4v3", "wmv1", "wmv2", "wmv3", "vc1", "mpeg1video",
+    "mpeg2video", "flv1"],
+  direct_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd", "mp2", "wmav1", "wmav2", "wmapro",
+    "pcm_s16le", "pcm_u8", "adpcm_ms", "adpcm_ima_wav"],
   hls_video: ["h264", "hevc", "av1", "vp9", "vp8"],
   hls_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac"],
   picture_subtitles: true,
+};
+
+/** What servers knew before the old formats. */
+export const OLD_CAPS: WatchCaps = {
+  ...CAPS,
+  direct_containers: ["mp4", "webm", "mkv"],
+  direct_video: ["h264", "hevc", "av1", "vp9", "vp8"],
+  direct_audio: ["aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"],
 };
 
 export const REPORT_EVERY_MS = 10_000; // between progress reports while playing

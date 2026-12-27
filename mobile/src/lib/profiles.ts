@@ -13,6 +13,7 @@ import { useSyncExternalStore } from "react";
 
 import { api, ApiError } from "./api";
 import { flush, waiting } from "./outbox";
+import { setOwner } from "./saves/store";
 import type { Profile, ProfileSelectOut, ProfilesOut } from "./types";
 
 export type { Profile, ProfilesOut };
@@ -86,6 +87,7 @@ export async function selectProfile(p: Profile, pin: string, onSwitched: () => v
     }
   }
   await api.post<ProfileSelectOut>(`/api/v1/profiles/${p.id}/select`, { pin });
+  setOwner(p.id);
   if (!p.active) onSwitched();
   set({ state: "done", closable: false });
 }

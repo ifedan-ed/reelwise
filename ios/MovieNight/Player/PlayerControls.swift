@@ -105,9 +105,9 @@ struct PlayerControls: View {
 
     @ViewBuilder private var art: some View {
         if let still = play.episodeInfo?.still {
-            RemoteImage(path: still, size: "w300", width: 120).frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 7))
+            RemoteImage(path: still, size: "w300", width: 120, url: play.saved?.still).frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 7))
         } else if let poster = play.info?.poster {
-            RemoteImage(path: poster, size: "w185", width: 50).frame(width: 46, height: 69).clipShape(RoundedRectangle(cornerRadius: 6))
+            RemoteImage(path: poster, size: "w185", width: 50, url: play.saved?.poster).frame(width: 46, height: 69).clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
 

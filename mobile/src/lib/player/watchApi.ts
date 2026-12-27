@@ -1,9 +1,9 @@
 // The watch API, as the player uses it: POST .../watch starts a play (or
 // continues one on a fresh stream), POST /watch/report says where it is,
 // and the stream itself comes from Movie Night's proxy (/api/v1/stream/...).
-import { api, authHeaders, serverUrl, titlePath } from "../api";
+import { api, ApiError, authHeaders, serverUrl, titlePath } from "../api";
 import type { OnlineSubtitle, SubtitleLanguagesOut, SubtitleResult, SubtitleSearchOut, WatchOut, WatchReportIn, WatchReportOut } from "../types";
-import { CAPS } from "./logic";
+import { CAPS, OLD_CAPS } from "./logic";
 
 export type WatchAsk = {
   season?: number | null;
@@ -15,10 +15,14 @@ export type WatchAsk = {
 };
 
 export function askWatch(media: string, tmdbId: number, a: WatchAsk): Promise<WatchOut> {
-  return api.post<WatchOut>(`${titlePath({ media_type: media, tmdb_id: tmdbId })}/watch`, {
-    season: a.season ?? null, episode: a.episode ?? null, caps: CAPS,
+  const ask = (caps: typeof CAPS) => api.post<WatchOut>(`${titlePath({ media_type: media, tmdb_id: tmdbId })}/watch`, {
+    season: a.season ?? null, episode: a.episode ?? null, caps,
     ...(a.audio != null ? { audio: a.audio } : {}),
     ...(a.replace ? { replace: a.replace } : {}),
+  });
+  return ask(CAPS).catch((e) => {
+    if (e instanceof ApiError && e.status === 422) return ask(OLD_CAPS);
+    throw e;
   });
 }
 
@@ -27,7 +31,10 @@ export function report(body: WatchReportIn): Promise<WatchReportOut> {
 }
 
 /** The server's stream paths are relative; mpv needs the whole address. */
-export const absolute = (path: string) => (/^https?:\/\//i.test(path) ? path : `${serverUrl()}${path}`);
+export const absolute = (path: string) => (/^(https?|lavf):\/\//i.test(path) || isLocal(path) ? path : `${serverUrl()}${path}`);
+
+/** A saved copy's file on this phone (lib/saves), not the server's path. */
+const isLocal = (path: string) => /^\/(storage|sdcard|data)\//.test(path);
 
 /** Sent with every stream request. The ticket in the address is what the
  * proxy checks; the token gets the request through a reverse proxy that

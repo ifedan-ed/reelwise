@@ -167,7 +167,7 @@ func TestLibrariesScanAndMarkTitlesInTheLibrary(t *testing.T) {
 	}
 	// /me says what this install has.
 	feats := f.admin.Do(t, "GET", "/api/v1/me", nil).Map(t)["features"].(map[string]any)
-	if feats["jellyfin"] != false || feats["libraries"] != true {
+	if feats["jellyfin"] != false || feats["libraries"] != true || feats["save_offline"] != true {
 		t.Fatalf("features %v", feats)
 	}
 }

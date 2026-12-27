@@ -277,9 +277,16 @@ func (p *Proxy) pass(w http.ResponseWriter, r *http.Request, resp *http.Response
 	}
 	buf := p.bufs.Get().(*[]byte)
 	defer p.bufs.Put(buf)
-	dw := &deadlineWriter{w: w, rc: http.NewResponseController(w)}
+	// An answer of unknown length is a saved copy's part: what it sends
+	// while it waits its turn (a few bytes) has to get through at once.
+	dw := &deadlineWriter{w: w, rc: http.NewResponseController(w), flush: resp.ContentLength < 0}
 	if _, err := io.CopyBuffer(dw, resp.Body, *buf); err != nil && r.Context().Err() == nil {
 		p.log.InfoContext(r.Context(), "stream: copy ended early", "err", err)
+		if resp.ContentLength < 0 {
+			// Nothing told the reader how long it is: cut the answer off, so
+			// half of it is never taken for the whole (a saved copy's part).
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 
@@ -313,15 +320,20 @@ func (p *Proxy) playlist(w http.ResponseWriter, ctx context.Context, resp *http.
 // write, so a long film is never cut by the server's whole-response
 // WriteTimeout while a stalled browser still lets go after writeIdle.
 type deadlineWriter struct {
-	w  io.Writer
-	rc *http.ResponseController
+	w     io.Writer
+	rc    *http.ResponseController
+	flush bool // after every write
 }
 
 func (d *deadlineWriter) Write(b []byte) (int, error) {
 	// ErrNotSupported (a writer without deadlines, as in tests) is fine:
 	// that writer has no timeout to escape either.
 	_ = d.rc.SetWriteDeadline(time.Now().Add(writeIdle))
-	return d.w.Write(b)
+	n, err := d.w.Write(b)
+	if err == nil && d.flush {
+		_ = d.rc.Flush()
+	}
+	return n, err
 }
 
 // ---------------------------------------------------------------------------

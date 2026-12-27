@@ -20,6 +20,7 @@ import (
 
 	"movienight/server/internal/media/plan"
 	"movienight/server/internal/media/probe"
+	"movienight/server/internal/media/protocol"
 )
 
 // How a job paces itself. The distances are in seconds of film and turned
@@ -313,14 +314,16 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 	// A segment on disk is served whichever run made it: every run cuts
 	// the film at the same places (keyframes.go), so it is the same film
 	// with the same times.
-	j.madeLocked()
+	//
+	// made is counted before looking: a segment finished between the two
+	// would otherwise pass for one made and removed, and restart ffmpeg.
+	made := j.madeLocked()
 	if exists(path) {
 		j.mu.Unlock()
 		return path, nil
 	}
 	rn := j.run
 	running := rn != nil && !closed(rn.done)
-	made := j.madeLocked()
 	// n <= made and not on disk: made by this run and removed since (the
 	// cache cap, cachecap.go); only a new run makes it again.
 	if !running || n < rn.start || n <= made || n > made+e.lookahead {
@@ -335,6 +338,41 @@ func (e *Engine) Segment(ctx context.Context, r Request, n int) (string, error) 
 	}
 	j.mu.Unlock()
 	return e.wait(ctx, j, rn, path, n)
+}
+
+// SavePart is the first and last segment of part n of a converted copy
+// (protocol.SaveParts).
+func (e *Engine) SavePart(ctx context.Context, r Request, n int) (first, last int, err error) {
+	p, starts, _, err := e.layout(ctx, r)
+	if err != nil {
+		return 0, 0, err
+	}
+	first = -1
+	for k, t := range starts {
+		if protocol.SavePartOf(t, p.Duration) == n {
+			if first < 0 {
+				first = k
+			}
+			last = k
+		}
+	}
+	if first < 0 {
+		return 0, 0, ErrNotFound
+	}
+	return first, last, nil
+}
+
+// Gap says whether segment n of the play is one no run can make (job.gaps).
+func (e *Engine) Gap(r Request, n int) bool {
+	e.mu.Lock()
+	j := e.jobs[jobKey(r.Play, r.Plan)]
+	e.mu.Unlock()
+	if j == nil {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.gaps[n]
 }
 
 // wait waits for path to appear while rn runs. path is segment n's, or
@@ -429,7 +467,11 @@ func (e *Engine) start(j *job, n int) error {
 	transcode := j.plan.Mode == plan.Transcode
 	if transcode {
 		e.mu.Lock()
-		full := e.transcodes >= e.cfg.MaxTranscodes
+		slots := e.cfg.MaxTranscodes
+		if strings.HasPrefix(j.play, protocol.SavePlay) && slots > 1 {
+			slots-- // a copy being saved leaves one for somebody watching
+		}
+		full := e.transcodes >= slots
 		if !full {
 			e.transcodes++
 		}

@@ -10,6 +10,7 @@ struct ProfileView: View {
     @State private var history = Loader<HistoryOut>()
     @State private var approvals = Loader<ApprovalsOut>()
     @State private var askSignOut = false
+    @State private var signOutLoses = ""
     @State private var zoneOpen = false
 
     var body: some View {
@@ -46,6 +47,10 @@ struct ProfileView: View {
                     if many {
                         Button { model.openPicker() } label: { Label("Switch profile", systemImage: "person.2") }
                             .accessibilityIdentifier("profile-switch")
+                    }
+                    if m.features.saveOffline || !model.saved.mine.isEmpty {
+                        NavigationLink(value: Route.saved) { Label("Saved", systemImage: "arrow.down.to.line").badge(model.saved.mine.count) }
+                            .accessibilityIdentifier("profile-saved")
                     }
                     NavigationLink(value: Route.requests) { Label("Requests", systemImage: "arrow.down.circle") }
                     if !m.profile.kid, let n = approvals.value?.items.count, n > 0 {
@@ -91,8 +96,7 @@ struct ProfileView: View {
             Button("Sign out anyway", role: .destructive) { Task { await model.signOut() } }
             Button("Stay signed in", role: .cancel) {}
         } message: {
-            Text(model.waiting == 1 ? "1 change hasn't reached Reelwise yet and would be lost."
-                 : "\(model.waiting) changes haven't reached Reelwise yet and would be lost.")
+            Text(signOutLoses)
         }
     }
 
@@ -103,10 +107,15 @@ struct ProfileView: View {
     }
 
     /// Changes waiting on this phone go first; any that can't (offline)
-    /// would be lost with the sign-out, so it asks before.
+    /// would be lost with the sign-out, and so would the films saved on
+    /// this phone, so it asks before.
     private func signOut() async {
-        await model.outbox.flush()
-        if await model.outbox.waiting > 0 { askSignOut = true } else { await model.signOut() }
+        if let loses = await model.signOutLoses() {
+            signOutLoses = loses
+            askSignOut = true
+        } else {
+            await model.signOut()
+        }
     }
 
     private func stats(_ s: Stats) -> some View {

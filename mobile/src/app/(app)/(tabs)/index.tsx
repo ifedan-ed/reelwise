@@ -9,9 +9,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { openTitle, RowView } from "@/components/cards";
 import { PrimaryButton } from "@/components/TitleActions";
-import { Chip, ErrorBox, Loading, SectionTitle, tap } from "@/components/ui";
+import { Button, Chip, ErrorBox, Loading, SectionTitle, tap } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useOnline } from "@/lib/net";
 import { usePullRefresh } from "@/lib/pullRefresh";
+import { useSaves } from "@/lib/saves/store";
 import { colors, gutter, img } from "@/lib/theme";
 import { focusRing, isTV } from "@/lib/tv";
 import { remember } from "@/lib/titleState";
@@ -96,6 +98,8 @@ function HomeRow({ tab, rowKey, title }: { tab: Tab; rowKey: string; title: stri
 export default function Home() {
   const [tab, setTab] = useState<Tab>("for_you");
   const qc = useQueryClient();
+  const online = useOnline();
+  const copies = useSaves();
   const spec = useQuery({ queryKey: ["home", tab], queryFn: () => api.get<HomeOut>(`/api/v1/home?tab=${tab}`) });
   const hero = useQuery({ queryKey: ["hero", tab], queryFn: () => api.get<CardsOut>(`/api/v1/hero?tab=${tab}`) });
   // A pull reloads every query on the page (the rows are queries of their
@@ -108,6 +112,10 @@ export default function Home() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8, paddingVertical: 8 }}>
           {TABS.map(([id, label, icon]) => <Chip key={id} label={label} icon={icon} on={tab === id} onPress={() => { tap(); setTab(id); }} />)}
         </ScrollView>
+        {!online && copies.some((s) => s.state === "done") ? (
+          <Button icon="download" label="You're offline: watch what is saved" testID="home-saved" onPress={() => router.push("/saved")}
+            style={{ marginHorizontal: gutter, marginTop: 8 }} />
+        ) : null}
         {hero.data ? <Hero items={hero.data.items} /> : <View style={[st.slide, { marginHorizontal: gutter, height: 300, marginTop: 8 }]} />}
         {spec.isLoading ? <Loading /> : spec.error ? <ErrorBox message={(spec.error as Error).message} onRetry={() => spec.refetch()} /> : null}
         {spec.data?.rows.map((r) => <HomeRow key={`${tab}:${r.key}`} tab={tab} rowKey={r.key} title={r.title} />)}

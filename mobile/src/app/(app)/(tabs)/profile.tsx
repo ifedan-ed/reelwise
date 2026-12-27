@@ -18,6 +18,8 @@ import { api } from "@/lib/api";
 import { flush, waiting } from "@/lib/outbox";
 import { openPicker } from "@/lib/profiles";
 import { usePullRefresh } from "@/lib/pullRefresh";
+import { bytes } from "@/lib/saves/logic";
+import { canSave, countAll, useSaves } from "@/lib/saves/store";
 import { useSession } from "@/lib/session";
 import { colors, gutter } from "@/lib/theme";
 import { focusRing, isTV } from "@/lib/tv";
@@ -43,12 +45,19 @@ export default function Profile() {
   const askSignOut = async () => {
     await flush();
     const n = await waiting();
-    if (!n) return signOut();
+    const kept = await countAll();
+    const saved = kept ? `${kept === 1 ? "The film or episode" : `The ${kept} films and episodes`} saved on this phone will be removed.` : "";
+    if (!n && !kept) return signOut();
+    if (!n) {
+      Alert.alert("Sign out of this phone?", saved, [{ text: "Cancel", style: "cancel" }, { text: "Sign out", style: "destructive", onPress: () => { signOut(); } }]);
+      return;
+    }
     Alert.alert("Sign out of this phone?",
-      `${n} ${n === 1 ? "change" : "changes"} made on this phone (ratings, ticks, lists, ...) ${n === 1 ? "hasn't" : "haven't"} reached Reelwise yet. Signing out now loses ${n === 1 ? "it" : "them"}; stay signed in and ${n === 1 ? "it goes" : "they go"} as soon as the phone is online.`,
+      `${saved ? `${saved} ` : ""}${n} ${n === 1 ? "change" : "changes"} made on this phone (ratings, ticks, lists, ...) ${n === 1 ? "hasn't" : "haven't"} reached Reelwise yet. Signing out now loses ${n === 1 ? "it" : "them"}; stay signed in and ${n === 1 ? "it goes" : "they go"} as soon as the phone is online.`,
       [{ text: "Stay signed in", style: "cancel" }, { text: "Sign out anyway", style: "destructive", onPress: () => { signOut(); } }]);
   };
   const [zoneOpen, setZoneOpen] = useState(false);
+  const copies = useSaves();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<MeOut>("/api/v1/me") });
   const hist = useQuery({ queryKey: ["history", 1], queryFn: () => api.get<HistoryOut>("/api/v1/history?page=1") });
   const wheel = usePullRefresh(() => Promise.all([me.refetch(), hist.refetch()]), me.isRefetching || hist.isRefetching);
@@ -109,6 +118,12 @@ export default function Profile() {
                   })}
                 </ScrollView>
               </>
+            ) : null}
+            {canSave && (copies.length || m.features.save_offline) ? (
+              <View style={{ paddingHorizontal: gutter, marginTop: 8 }}>
+                <Row icon="download" title="Saved on this phone" onPress={() => router.push("/saved")}
+                  sub={copies.length ? `${copies.length} · ${bytes(copies.reduce((a, s) => a + s.bytes, 0))}` : "Films and episodes to watch without a connection"} />
+              </View>
             ) : null}
             {many ? (
               <View style={{ paddingHorizontal: gutter, marginTop: 8 }}>

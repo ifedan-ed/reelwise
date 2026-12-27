@@ -42,6 +42,8 @@ func (p *Proxy) libraryTarget(c ticket.Claims, rel string, query url.Values) (*u
 		return p.media.Target(protocol.Init, hls), kindSegment, true
 	case protocol.PartSegment:
 		return p.media.Target(protocol.SegmentDir+strconv.Itoa(part.N)+".m4s", hls), kindSegment, true
+	case protocol.PartSave:
+		return p.media.Target(protocol.SaveDir+strconv.Itoa(part.N)+".mp4", hls), kindFile, true
 	case protocol.PartSubtitle:
 		if name := query.Get(protocol.KeyName); name != "" && len(name) <= protocol.MaxNameLen {
 			file.Set(protocol.KeyName, name)
@@ -125,6 +127,10 @@ func LibraryPrefix(publicURL string) string {
 
 // LibraryHLSURL is a library file's HLS playlist under a ticket.
 func LibraryHLSURL(prefix, tk string) string { return prefix + tk + "/main.m3u8" }
+
+// SaveURL is where the parts of a converted copy are, under a ticket; "{n}"
+// stands for the part's number.
+func SaveURL(prefix, tk string) string { return prefix + tk + "/save/{n}.mp4" }
 
 // ExternalSubtitleURL is a library file's external subtitle under a ticket:
 // its track index, and its name next to the video for the media service.

@@ -24,3 +24,36 @@ ON CONFLICT (user_id, key) DO UPDATE SET
 
 -- name: ProgressClear :exec
 DELETE FROM watch_progress WHERE user_id = $1 AND key = $2;
+
+-- ProgressSaveOffline keeps a place reached in a saved copy without a
+-- connection, dated when the person was there: never over a newer place,
+-- and not at all when the title was watched to its end since.
+-- name: ProgressSaveOffline :exec
+INSERT INTO watch_progress (user_id, key, media_type, tmdb_id, season, episode, title, episode_title,
+                            position_s, duration_s, state, client, device, jellyfin_item_id, updated_at)
+SELECT @user_id::integer, @key::text, @media_type::text, @tmdb_id::integer, sqlc.narg(season)::integer, sqlc.narg(episode)::integer,
+       @title::text, sqlc.narg(episode_title)::text, @position_s::integer, sqlc.narg(duration_s)::integer, 'stopped',
+       @client::text, @device::text, NULL, @at::timestamptz
+WHERE NOT EXISTS (SELECT 1 FROM history h WHERE h.user_id = @user_id::integer AND h.media_type = @media_type::text AND h.tmdb_id = @tmdb_id::integer
+                  AND h.season IS NOT DISTINCT FROM sqlc.narg(season)::integer
+                  AND h.episode IS NOT DISTINCT FROM sqlc.narg(episode)::integer AND h.watched_at > @at::timestamptz)
+ON CONFLICT (user_id, key) DO UPDATE SET
+    title = EXCLUDED.title, episode_title = EXCLUDED.episode_title, position_s = EXCLUDED.position_s,
+    duration_s = EXCLUDED.duration_s, state = EXCLUDED.state, client = EXCLUDED.client, device = EXCLUDED.device,
+    updated_at = EXCLUDED.updated_at
+WHERE watch_progress.updated_at < EXCLUDED.updated_at;
+
+-- ProgressClearBefore: a saved copy was watched to its end at that moment;
+-- a place reached since (watching it again) stays.
+-- name: ProgressClearBefore :exec
+DELETE FROM watch_progress WHERE user_id = @user_id AND key = @key AND updated_at <= @at::timestamptz;
+
+-- name: ProgressAt :one
+SELECT position_s, updated_at FROM watch_progress WHERE user_id = @user_id AND key = @key;
+
+-- WatchedLast: when the title was last watched to its end (no place then).
+-- name: WatchedLast :one
+SELECT watched_at FROM history WHERE user_id = @user_id AND media_type = @media_type AND tmdb_id = @tmdb_id
+  AND season IS NOT DISTINCT FROM sqlc.narg(season)::integer AND episode IS NOT DISTINCT FROM sqlc.narg(episode)::integer
+  AND watched_at IS NOT NULL
+ORDER BY watched_at DESC LIMIT 1;

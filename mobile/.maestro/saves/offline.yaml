@@ -1,0 +1,24 @@
+# The phone has no connection to the server: the app starts cold, Home
+# offers the saved films, and film TITLE plays from the phone.
+appId: com.example.movienight
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home-saved"
+    timeout: 60000
+- takeScreenshot: 4-offline-home
+- tapOn:
+    id: "home-saved"
+- extendedWaitUntil:
+    visible:
+      id: "saved-movie-${TITLE}"
+    timeout: 10000
+- takeScreenshot: 5-saved-list
+- tapOn:
+    id: "saved-movie-${TITLE}"
+- extendedWaitUntil:
+    visible: "Show controls|Hide controls|Start over"
+    timeout: 30000
+- takeScreenshot: 6-playing-offline

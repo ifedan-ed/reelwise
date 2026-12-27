@@ -235,7 +235,7 @@ struct InfoMenu: View {
                 }
             }
             Section("Playing") {
-                LabeledContent("Stream", value: play.watch?.isHLS == true ? "HLS" : "The file as it is")
+                LabeledContent("Stream", value: play.saved != nil ? "Saved on this phone" : play.watch?.isHLS == true ? "HLS" : "The file as it is")
                 if !play.videoBadges.isEmpty { LabeledContent("Picture", value: play.videoBadges.joined(separator: " · ")) }
                 if let a = play.audioBadge { LabeledContent("Sound", value: a) }
                 if let s = play.subtitleName { LabeledContent("Subtitles", value: s) }

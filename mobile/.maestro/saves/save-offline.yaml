@@ -1,0 +1,48 @@
+# Save offline on the Android phone app, against a server with a library
+# holding film TITLE: saved at its own quality, listed under Saved on this
+# phone, played from there. The caller cuts the connection between this flow
+# and offline.yaml, and checks what the server has recorded after.
+appId: com.example.movienight
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in|Discover(, tab.*)?"
+    timeout: 60000
+- runFlow:
+    file: ../shared/open.yaml
+    env:
+      LINK: "movienight://e2e-signin?token=${MAESTRO_E2E_ACCESS}&server=${SERVER}"
+- extendedWaitUntil:
+    visible: "Discover(, tab.*)?"
+    timeout: 60000
+- runFlow:
+    file: ../shared/open.yaml
+    env:
+      LINK: "movienight://saved"
+- tapOn:
+    id: "saved-mobile-data"
+- runFlow:
+    file: ../shared/open.yaml
+    env:
+      LINK: "movienight://title/movie/${TITLE}"
+- scrollUntilVisible:
+    element:
+      id: "save-offline"
+- tapOn:
+    id: "save-offline"
+- extendedWaitUntil:
+    visible:
+      id: "save-${QUALITY}"
+    timeout: 20000
+- takeScreenshot: 1-sizes
+- tapOn:
+    id: "save-${QUALITY}"
+- extendedWaitUntil:
+    visible: "Saving.*"
+    timeout: 30000
+- takeScreenshot: 2-saving
+- extendedWaitUntil:
+    visible: "Saved on this phone"
+    timeout: 240000
+- takeScreenshot: 3-saved

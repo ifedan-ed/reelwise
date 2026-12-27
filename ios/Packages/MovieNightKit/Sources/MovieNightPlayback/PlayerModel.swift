@@ -5,6 +5,26 @@ import Observation
 import UIKit
 import MovieNightKit
 
+/// A copy on the phone, as the player needs it (the app's SavedPlayback).
+@MainActor
+public protocol SavedFilm: AnyObject {
+    /// SavedCopy.offlineWatch: resumeS is where to start.
+    var watch: WatchOut { get }
+    var film: URL { get }
+    var info: TitleDetail? { get }
+    var episode: Episode? { get }
+    var poster: URL? { get }
+    var still: URL? { get }
+    func subtitle(_ c: SubChoice) -> URL
+    /// Whether the next episode can be opened now: saved too, or online.
+    func canOpen(_ next: WatchNext) -> Bool
+    func moved(to position: Double, duration: Double)
+    /// Once per viewing (`id`).
+    func stopped(_ id: String, at position: Double, duration: Double)
+    func chose(_ c: SubChoice?)
+    func delayed(_ onlineId: Int, by seconds: Double)
+}
+
 /// One play of a title or episode: the watch API on one side, AVPlayer on
 /// the other, and the state the screen draws.
 ///
@@ -50,6 +70,10 @@ import MovieNightKit
 /// Reports (POST /watch/report): start once the picture moves, progress
 /// every 10 s, pause, and stop when the player closes or the film ends; the
 /// server records the watch at its end rule and keeps the resume point.
+///
+/// A copy saved on the phone (SavedFilm, the iPhone app's "Save offline")
+/// plays from its file: nothing is asked of the server, and instead of the
+/// reports the app is told where it is and once where it stopped.
 @MainActor
 @Observable
 public final class PlayerModel {
@@ -76,6 +100,9 @@ public final class PlayerModel {
     public let request: PlayRequest
     private let base: String
     private let caps = Caps.current()
+    /// The copy on the phone this plays; nil: from the server.
+    public let saved: SavedFilm?
+    private var viewing = ""
 
     public private(set) var phase: Phase = .starting
     public private(set) var watch: WatchOut?
@@ -144,9 +171,10 @@ public final class PlayerModel {
     public static let delayStep = 0.1
     public static let delayLimit = 60.0
 
-    public init(api: API, request: PlayRequest) {
+    public init(api: API, request: PlayRequest, saved: SavedFilm? = nil) {
         self.api = api
         self.request = request
+        self.saved = saved
         base = API.titlePath(request.media, request.tmdbId)
     }
 
@@ -167,7 +195,12 @@ public final class PlayerModel {
         remote.attach(self)
 
         do {
-            let w: WatchOut = try await api.post(base + "/watch", WatchIn(caps: caps, season: request.season, episode: request.episode))
+            let w: WatchOut
+            if let saved {
+                w = saved.watch
+            } else {
+                w = try await api.post(base + "/watch", WatchIn(caps: caps, season: request.season, episode: request.episode))
+            }
             guard !closed else { return }
             watch = w
             online = w.onlineSubtitles
@@ -184,6 +217,12 @@ public final class PlayerModel {
         }
         // The title's plot, cast and poster for the pause and info screens,
         // and an episode's own name, still and plot. Neither holds up the film.
+        if let saved {
+            info = saved.info
+            episodeInfo = saved.episode
+            remote.update(self)
+            return
+        }
         Task {
             info = try? await api.get(base)
             remote.update(self)
@@ -209,12 +248,14 @@ public final class PlayerModel {
 
     /// Plays `w` from `at` seconds.
     private func load(_ w: WatchOut, at: Double, play: Bool) {
-        guard let url = api.absolute(w.url) else { fail("This stream's address is broken"); return }
+        guard let url = saved?.film ?? api.absolute(w.url) else { fail("This stream's address is broken"); return }
         started = false
         ended = false
         finished = false
         buffering = true
-        let asset = AVURLAsset(url: url)
+        // A saved copy is a fragmented MP4 with no length in its head: the
+        // option has AVPlayer read it from the fragments.
+        let asset = AVURLAsset(url: url, options: saved == nil ? nil : [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let item = AVPlayerItem(asset: asset)
         // Enough read ahead for a train or a café's wifi, not a whole film.
         item.preferredForwardBufferDuration = 60
@@ -250,7 +291,7 @@ public final class PlayerModel {
             self.ended = true
             // An episode that ends with its next one waiting goes on to it,
             // unless the person said no (Cancel on the Up next card).
-            if let n = self.watch?.next {
+            if let n = self.next {
                 if !self.upNextCancelled { self.goNext = n }
             } else if self.duration <= 0 || self.position >= self.duration * 0.9 {
                 self.finished = true
@@ -270,6 +311,10 @@ public final class PlayerModel {
     /// the same second; a second failure is shown.
     private func streamFailed() {
         guard watch != nil else { return }
+        if saved != nil {
+            fail("This saved copy can't be played. Remove it and save it again.")
+            return
+        }
         if !retried {
             retried = true
             retriedAt = position
@@ -441,7 +486,7 @@ public final class PlayerModel {
         remote.update(self)
     }
 
-    public var canGoNext: Bool { watch?.next != nil }
+    public var canGoNext: Bool { next != nil }
 
     // ------------------------------------------------------------ up next
 
@@ -471,7 +516,7 @@ public final class PlayerModel {
     private func followUpNext() {
         let now = Date()
         defer { lastTickAt = now }
-        guard let n = watch?.next, !upNextCancelled, !ended, let from = upNextFrom else { upNext = nil; return }
+        guard let n = next, !upNextCancelled, !ended, let from = upNextFrom else { upNext = nil; return }
         guard position >= from else {
             // Seeking back before the credits takes the card away and
             // starts its count again.
@@ -506,10 +551,14 @@ public final class PlayerModel {
 
     /// Play now on the card, or the Next button.
     public func playNextNow() {
-        if let n = watch?.next { goNext = n }
+        if let n = next { goNext = n }
     }
-    /// The next episode, for the screen to open.
-    public var next: WatchNext? { watch?.next }
+    /// The next episode, for the screen to open; after a saved copy only
+    /// one that can play (saved too, or online).
+    public var next: WatchNext? {
+        guard let n = watch?.next, saved?.canOpen(n) ?? true else { return nil }
+        return n
+    }
 
     /// The skip mark the position is in (intro, credits, recap).
     public var segment: WatchSegment? {
@@ -570,10 +619,10 @@ public final class PlayerModel {
         case let .online(id): url = online.first { $0.id == id }?.url
         }
         clearLines()
-        guard let url, let full = api.absolute(url) else { return }
+        guard let url, let picked = choice, let full = saved?.subtitle(picked) ?? api.absolute(url) else { return }
         linesTask = Task {
             do {
-                let data = try await api.fetch(full)
+                let data = full.isFileURL ? try Data(contentsOf: full) : try await api.fetch(full)
                 let parsed = await Task.detached(priority: .userInitiated) { CueIndex(SubtitleParser.parse(data)) }.value
                 if Task.isCancelled || subtitle != choice { return }
                 lines = parsed
@@ -593,6 +642,7 @@ public final class PlayerModel {
 
     private func remember(_ choice: SubChoice?) {
         guard let w = watch else { return }
+        if let saved { saved.chose(choice); return }
         let body: SubtitleChoiceIn
         switch choice {
         case nil:
@@ -617,6 +667,7 @@ public final class PlayerModel {
         delay = min(Self.delayLimit, max(-Self.delayLimit, ((delay + by) * 10).rounded() / 10))
         if case let .online(id) = subtitle {
             online = online.map { var o = $0; if o.id == id { o.delayS = delay }; return o }
+            if let saved { saved.delayed(id, by: delay); showCues(at: position); return }
             delayEdits.set(id, delay)
             delaySave?.cancel()
             delaySave = Task {
@@ -804,6 +855,16 @@ public final class PlayerModel {
 
     private func report(_ event: String) {
         guard let w = watch, !(stopped && event != "start") else { return }
+        if let saved {
+            let t = player.currentTime().seconds
+            let at = max(0, t.isFinite ? t : position)
+            switch event {
+            case "start": viewing = UUID().uuidString
+            case "stop": saved.stopped(viewing, at: at, duration: duration)
+            default: saved.moved(to: at, duration: duration)
+            }
+            return
+        }
         let body = WatchReportIn(ticket: w.ticket, event: event, positionS: max(0, player.currentTime().seconds.isFinite ? player.currentTime().seconds : position),
                                  durationS: duration > 0 ? duration : w.durationS, paused: player.timeControlStatus == .paused,
                                  transcoded: w.isHLS, audio: audio, subtitle: { if case let .track(i) = subtitle { return i }; return nil }())
@@ -845,7 +906,7 @@ public final class PlayerModel {
     }
 
     /// The poster for the lock screen.
-    public var posterURL: URL? { api.image(info?.poster, size: "w342") }
+    public var posterURL: URL? { saved?.poster ?? api.image(info?.poster, size: "w342") }
 }
 
 #if os(tvOS)

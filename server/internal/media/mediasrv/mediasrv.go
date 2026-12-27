@@ -42,6 +42,8 @@ type Server struct {
 	Scanner *scan.Scanner
 	Engine  *engine.Engine
 	Log     *slog.Logger
+
+	saves saveTurns
 }
 
 // maxScanRequest caps a scan's body: the known files of a big library
@@ -58,6 +60,7 @@ var (
 	segmentRe  = regexp.MustCompile(`^(\d{1,6})\.m4s$`)
 	subtitleRe = regexp.MustCompile(`^(\d{1,5})\.(vtt|ass)$`)
 	fontRe     = regexp.MustCompile(`^(\d{1,5})$`)
+	saveRe     = regexp.MustCompile(`^(\d{1,4})\.mp4$`)
 )
 
 // call is one request's inputs: from the query on the API's routes, from
@@ -114,6 +117,15 @@ func (s *Server) Handler() http.Handler {
 		}
 		index, _ := strconv.Atoi(m[1])
 		s.font(w, r, queryCall(r), index)
+	}))
+	mux.HandleFunc("GET "+protocol.SaveDir+"{name}", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		m := saveRe.FindStringSubmatch(r.PathValue("name"))
+		if m == nil {
+			http.NotFound(w, r)
+			return
+		}
+		n, _ := strconv.Atoi(m[1])
+		s.savePart(w, r, queryCall(r), n)
 	}))
 	mux.HandleFunc("POST "+protocol.Prepare, s.auth(func(w http.ResponseWriter, r *http.Request) { s.prepare(w, r, queryCall(r)) }))
 	mux.HandleFunc("POST "+protocol.Stop, s.auth(s.stop))
@@ -282,6 +294,81 @@ func (s *Server) segment(w http.ResponseWriter, r *http.Request, c call, n int) 
 		return
 	}
 	serveFile(w, r, path, "video/iso.segment")
+}
+
+// savePart is part n of a converted copy a phone keeps: the same segments
+// a player would ask for, one after another, with the init segment before
+// the first part. The parts put together are one fragmented MP4 file. Its
+// length isn't known before it is made, so an answer that fails half way
+// is cut off (never ended cleanly), and the phone asks for the part again.
+func (s *Server) savePart(w http.ResponseWriter, r *http.Request, c call, n int) {
+	req, ok := s.request(w, c)
+	if !ok {
+		return
+	}
+	first, last, err := s.Engine.SavePart(r.Context(), req, n)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sent := false
+	// Parts asked for together are made one after another (saveTurns). A
+	// waiting one is answered already; part 0 has the film's head to begin
+	// with, and only waits for a second request of the same part.
+	done, err := s.saves.take(r.Context(), c.play, n, saveAlive, func() error {
+		if n == 0 {
+			return nil
+		}
+		sent = true
+		w.Header().Set("Content-Type", "video/mp4")
+		if _, err := io.WriteString(w, emptyBox); err != nil {
+			return err
+		}
+		return http.NewResponseController(w).Flush()
+	})
+	if err != nil {
+		panic(http.ErrAbortHandler) // the phone gave it up
+	}
+	defer done()
+	send := func(path string) error {
+		fh, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer fh.Close()
+		if !sent {
+			sent = true
+			w.Header().Set("Content-Type", "video/mp4")
+		}
+		_, err = io.Copy(w, fh)
+		return err
+	}
+	for k := first; err == nil && k <= last; k++ {
+		var path string
+		if path, err = s.Engine.Segment(r.Context(), req, k); errors.Is(err, engine.ErrNotFound) && s.Engine.Gap(req, k) {
+			err = nil // its picture is in the segment before
+			continue
+		}
+		if err == nil && n == 0 && !sent {
+			var init string
+			if init, err = s.Engine.Init(r.Context(), req); err == nil {
+				err = send(init)
+			}
+		}
+		if err == nil {
+			err = send(path)
+		}
+	}
+	switch {
+	case err == nil:
+	case !sent:
+		s.fail(w, r, err)
+	default:
+		if r.Context().Err() == nil {
+			s.Log.Warn("media: a saved copy's part was cut off", "part", n, "err", err)
+		}
+		panic(http.ErrAbortHandler)
+	}
 }
 
 // subtitle is an embedded track (index, as WebVTT or ASS), or with

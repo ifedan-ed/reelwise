@@ -212,7 +212,7 @@ func (m *me) me(ctx context.Context, id *auth.Identity) (schema.MeOut, error) {
 		User: u.Username, DisplayName: u.DisplayName, Email: u.Email, IsAdmin: u.IsAdmin, Stats: stats, Jellyfin: link,
 		Features: schema.Features{Requests: c.RequestsEnabled(), MDBList: c.MDBListEnabled(),
 			AI: c.AIEnabled(), Email: c.EmailEnabled(), DryRun: c.DryRun, Jellyfin: c.JellyfinEnabled(),
-			Libraries: c.Media.Enabled()},
+			Libraries: c.Media.Enabled(), SaveOffline: c.Media.Enabled()},
 		ScrobbleTokenSet: u.ScrobbleTokenHash != nil && *u.ScrobbleTokenHash != "",
 		Limits: schema.TextLimits{TextMaxChars: c.RW.TextMaxChars, SearchMaxChars: c.RW.SearchMaxChars,
 			NameMaxChars: c.RW.NameMaxChars, ReportedMaxChars: c.ReportedMaxChars, BatchMaxItems: c.RW.BatchMaxItems},

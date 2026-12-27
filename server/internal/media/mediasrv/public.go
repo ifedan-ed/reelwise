@@ -92,7 +92,7 @@ func (s *Server) public(w http.ResponseWriter, r *http.Request, tickets *ticket.
 	}
 	in := call{file: c.File, plan: c.Plan, play: c.Play, at: max(c.At, 0)}
 	cache := cacheLong
-	if part.Kind == protocol.PartFile || part.Kind == protocol.PartPlaylist {
+	if part.Kind == protocol.PartFile || part.Kind == protocol.PartPlaylist || part.Kind == protocol.PartSave {
 		cache = cacheNever
 	}
 	pw := &publicWriter{ResponseWriter: w, rc: http.NewResponseController(w), cache: cache}
@@ -105,6 +105,8 @@ func (s *Server) public(w http.ResponseWriter, r *http.Request, tickets *ticket.
 		s.init(pw, r, in)
 	case protocol.PartSegment:
 		s.segment(pw, r, in, part.N)
+	case protocol.PartSave:
+		s.savePart(pw, r, in, part.N)
 	case protocol.PartSubtitle:
 		if name := r.URL.Query().Get(protocol.KeyName); len(name) <= protocol.MaxNameLen {
 			in.name = name

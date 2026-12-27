@@ -35,6 +35,7 @@ func Register(d *rw.Deps) {
 	registerScrobble(d)
 	registerPlay(d)
 	registerWatch(d)
+	registerSave(d)
 	registerSyncs(d)
 }
 

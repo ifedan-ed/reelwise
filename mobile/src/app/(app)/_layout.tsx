@@ -3,18 +3,26 @@
 // (lib/profiles decides when).
 import { useEffect } from "react";
 import { View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 
+import { api } from "@/lib/api";
 import { checkProfiles, useProfileGate } from "@/lib/profiles";
+import { loadOwner, setOwner } from "@/lib/saves/store";
 import { colors } from "@/lib/theme";
 import { useReportTimeZone } from "@/lib/timeZone";
+import type { MeOut } from "@/lib/types";
 
 export const unstable_settings = { anchor: "(tabs)" };
 
 export default function AppLayout() {
   useReportTimeZone(); // signed in: this person's days follow the phone's zone
   const gate = useProfileGate();
-  useEffect(() => { checkProfiles(); }, []);
+  useEffect(() => { checkProfiles(); loadOwner(); }, []);
+  // The saved copies are the profile's in use.
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<MeOut>("/api/v1/me") });
+  const profile = me.isFetchedAfterMount ? me.data?.profile.id : undefined;
+  useEffect(() => { if (profile != null) setOwner(profile); }, [profile]);
   // A blank page for the moment the answer takes (at most a few seconds,
   // lib/profiles), so Home doesn't flash up before the picker.
   if (gate.state === "checking") return <View style={{ flex: 1, backgroundColor: colors.bg }} />;

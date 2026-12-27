@@ -19,6 +19,7 @@ FIND SOMETHING TO WATCH
 
 PLAY YOUR WAY
 • Play from your server in the app, or open titles in VLC, Infuse, Swiftfin or Streamyfin
+• Save films and episodes on your iPhone or iPad and watch them without a connection
 • Works alongside Jellyfin: what you watch there shows up in your history
 
 Reelwise does not include any films, TV shows or channels, and does not provide any content. It requires an account on a Reelwise server, which you or the person who invited you hosts.

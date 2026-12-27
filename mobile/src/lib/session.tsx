@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { addSignOutNote, api, configure, serverUrl } from "./api";
 import { clear as clearOutbox } from "./outbox";
 import { clearPlayerPrefs } from "./player/prefs";
+import { forgetOwner, removeAll } from "./saves/store";
 import { load, remove, save } from "./storage";
 import { clearTitleStates } from "./titleState";
 
@@ -41,6 +42,7 @@ export function SessionProvider({ children, onSignedOut }: { children: ReactNode
     configure(serverUrl(), "", () => {});
     onSignedOut();
     clearTitleStates();
+    forgetOwner();
     const [, , lost] = await Promise.all([remove("token"), remove("device"), clearOutbox(), clearPlayerPrefs()]);
     if (lost) addSignOutNote(lostNote(lost));
     setToken(null);
@@ -76,6 +78,7 @@ export function SessionProvider({ children, onSignedOut }: { children: ReactNode
     if (deviceId) {
       try { await api.del(`/api/v1/me/devices/${deviceId}`); } catch { /* offline or already gone: forget it anyway */ }
     }
+    await removeAll();
     await forget();
   }, [deviceId, forget]);
 

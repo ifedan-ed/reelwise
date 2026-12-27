@@ -67,7 +67,9 @@ public enum Words {
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = f.date(from: iso) { return d }
         f.formatOptions = [.withInternetDateTime]
-        return f.date(from: iso)
+        // More than thousandths (the server's "…:00.123456Z") isn't read by
+        // every version: then the whole seconds do.
+        return f.date(from: iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
     }
 
     /// The picture's size as a TV names it, from the width and height (a
@@ -167,6 +169,21 @@ public enum Words {
         n == 1
             ? "1 change made on this phone wasn't saved: it was still waiting to reach Reelwise when this phone was signed out."
             : "\(n) changes made on this phone weren't saved: they were still waiting to reach Reelwise when this phone was signed out."
+    }
+
+    /// What signing out would lose: changes still waiting and the films
+    /// saved on this phone; nil when nothing.
+    public static func signOutLoses(changes: Int, saved: Int) -> String? {
+        var out: [String] = []
+        if changes > 0 {
+            out.append(changes == 1 ? "1 change hasn't reached Reelwise yet and would be lost."
+                       : "\(changes) changes haven't reached Reelwise yet and would be lost.")
+        }
+        if saved > 0 {
+            out.append(saved == 1 ? "The film or episode saved on this phone will be removed."
+                       : "The \(saved) films and episodes saved on this phone will be removed.")
+        }
+        return out.isEmpty ? nil : out.joined(separator: " ")
     }
 }
 

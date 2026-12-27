@@ -35,6 +35,7 @@ const (
 	SegmentDir  = "/v1/hls/"         // + "<n>.m4s"
 	SubtitleDir = "/v1/subtitles/"   // + "<stream index>.<vtt|ass>"; ?name= for an external file
 	FontDir     = "/v1/attachments/" // + "<stream index>"
+	SaveDir     = "/v1/save/"        // + "<n>.mp4": part n of a converted copy kept on a phone
 	Prepare     = "/v1/prepare"      // POST with Playlist's query: start the play's ffmpeg before the player asks
 	Stop        = "/v1/stop"         // POST ?play=: end the play's ffmpeg jobs
 	Status      = "/v1/status"       // GET engine.Status
@@ -74,6 +75,7 @@ const (
 	PartSegment                  // "hls/<n>.m4s"
 	PartSubtitle                 // "subtitles/<index>.<vtt|ass>"; ?name= for a file beside the video
 	PartFont                     // "attachments/<index>"
+	PartSave                     // "save/<n>.mp4"
 )
 
 // Part is one parsed path under a library ticket. The media service
@@ -90,6 +92,7 @@ var (
 	partSegmentRe  = regexp.MustCompile(`^hls/(\d{1,6})\.m4s$`)
 	partSubtitleRe = regexp.MustCompile(`^subtitles/(\d{1,4})\.(vtt|ass)$`)
 	partFontRe     = regexp.MustCompile(`^attachments/(\d{1,4})$`)
+	partSaveRe     = regexp.MustCompile(`^save/(\d{1,4})\.mp4$`)
 )
 
 // ParsePart reads a path under a library ticket. Only these shapes exist;
@@ -112,8 +115,30 @@ func ParsePart(rel string) (Part, bool) {
 	case partFontRe.MatchString(rel):
 		n, _ := strconv.Atoi(partFontRe.FindStringSubmatch(rel)[1])
 		return Part{Kind: PartFont, N: n}, true
+	case partSaveRe.MatchString(rel):
+		n, _ := strconv.Atoi(partSaveRe.FindStringSubmatch(rel)[1])
+		return Part{Kind: PartSave, N: n}, true
 	}
 	return Part{}, false
+}
+
+// SavePlay starts the play id of a copy being saved on a phone. It has no
+// play_sessions row, and the engine leaves it one transcode slot fewer than
+// a film somebody is watching.
+const SavePlay = "save-"
+
+// savePart is how many seconds of film one part of a saved copy holds: a
+// phone that loses its connection starts again at a part, not at the
+// beginning.
+const savePart = 300
+
+// SaveParts is how many parts a converted copy of a film this long comes
+// in. The last takes what is left over, so none is empty.
+func SaveParts(duration float64) int { return max(1, int(duration/savePart)) }
+
+// SavePartOf is the part a segment starting at second t belongs to.
+func SavePartOf(t, duration float64) int {
+	return min(max(0, int(t/savePart)), SaveParts(duration)-1)
 }
 
 // MaxNameLen caps an external subtitle's name taken from a browser's query.

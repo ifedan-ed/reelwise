@@ -95,6 +95,9 @@ type Features struct {
 	// media libraries are (MEDIA_URL).
 	Jellyfin  bool `json:"jellyfin" required:"false"`
 	Libraries bool `json:"libraries" required:"false"`
+	// SaveOffline: the phone apps may offer to keep a copy (POST .../save); an
+	// older server doesn't say, and then they don't.
+	SaveOffline bool `json:"save_offline" required:"false"`
 }
 
 // TextLimits are the install's request limits, so the apps count down to

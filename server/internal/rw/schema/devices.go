@@ -1,5 +1,7 @@
 package schema
 
+import "time"
+
 // ---- Scrobbles and the Jellyfin plugin (rw/devices) ----
 
 // ScrobbleIn is a finished watch reported by another app (the Kodi add-on,
@@ -85,9 +87,9 @@ type PlayInfo struct {
 // WatchCaps is what the browser can decode, as it measured it: the file
 // itself in a <video> element, and HLS through hls.js or Safari.
 type WatchCaps struct {
-	DirectContainers []string `json:"direct_containers" enum:"mp4,webm,mkv" maxItems:"4" doc:"containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3)"`
-	DirectVideo      []string `json:"direct_video" enum:"h264,hevc,av1,vp9,vp8" maxItems:"8"`
-	DirectAudio      []string `json:"direct_audio" enum:"aac,mp3,opus,flac,ac3,eac3,vorbis,alac,dts,truehd" maxItems:"12"`
+	DirectContainers []string `json:"direct_containers" enum:"mp4,webm,mkv,mov,avi,asf,flv" maxItems:"12" doc:"containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3; mov, avi, asf and flv: mpv)"`
+	DirectVideo      []string `json:"direct_video" enum:"h264,hevc,av1,vp9,vp8,mpeg4,msmpeg4v2,msmpeg4v3,wmv1,wmv2,wmv3,vc1,mpeg1video,mpeg2video,flv1" maxItems:"30"`
+	DirectAudio      []string `json:"direct_audio" enum:"aac,mp3,opus,flac,ac3,eac3,vorbis,alac,dts,truehd,mp2,wmav1,wmav2,wmapro,pcm_s16le,pcm_u8,adpcm_ms,adpcm_ima_wav" maxItems:"30"`
 	HLSVideo         []string `json:"hls_video" enum:"h264,hevc,av1,vp9,vp8" maxItems:"8"`
 	HLSAudio         []string `json:"hls_audio" enum:"aac,mp3,opus,flac,ac3,eac3,vorbis,alac,dts,truehd" maxItems:"12"`
 	AudioChannels    int      `json:"audio_channels,omitempty" required:"false" minimum:"0" maximum:"32" doc:"the audio output's channels (AudioContext maxChannelCount); 6 or more keeps surround sound in a library transcode"`
@@ -185,6 +187,43 @@ type WatchOut struct {
 	Qualities      []WatchQuality   `json:"qualities" nullable:"false" doc:"the Quality presets that shrink this file, largest first; empty for a small file"`
 	Quality        string           `json:"quality" doc:"the preset this stream is shrunk to; empty: the file's own quality (also when the asked preset would not shrink it)"`
 	QualityBusy    bool             `json:"quality_busy,omitempty" required:"false" doc:"a preset was asked for, every transcode slot was taken, and the film plays at its own quality instead"`
+}
+
+// SaveIn asks for a copy to keep on a phone.
+type SaveIn struct {
+	_       struct{}  `additionalProperties:"true"`
+	Season  *int      `json:"season,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	Episode *int      `json:"episode,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	Caps    WatchCaps `json:"caps"`
+	Replace *string   `json:"replace,omitempty" maxLength:"2000" nullable:"true" doc:"the ticket of the save this goes on with (it ran out)"`
+	// The enum is quality.IDs(), as WatchIn's.
+	Quality *string `json:"quality,omitempty" enum:"1080p,720p,480p" nullable:"true" doc:"a Quality preset, for a smaller copy; left out keeps the file's own quality"`
+}
+
+// SaveOut is what the phone fetches, and all it needs to play it later.
+type SaveOut struct {
+	Watch   WatchOut `json:"watch" doc:"as a play's answer; the phone keeps it with the copy. mode direct: url is the file itself"`
+	Size    int64    `json:"size_bytes" doc:"the file's size, or about what a converted copy takes at most"`
+	Parts   int      `json:"parts" doc:"how many parts a converted copy comes in, to be put together in order into one MP4 file; 0: the file itself"`
+	PartURL string   `json:"part_url" doc:"a part's address, {n} for its number from 0"`
+}
+
+// SavedPlayIn is where a saved copy was stopped.
+type SavedPlayIn struct {
+	_         struct{}  `additionalProperties:"true"`
+	ID        string    `json:"id" minLength:"8" maxLength:"40" pattern:"^[A-Za-z0-9-]+$" doc:"one per viewing: told twice, it counts once"`
+	Season    *int      `json:"season,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	Episode   *int      `json:"episode,omitempty" minimum:"0" maximum:"2147483647" nullable:"true"`
+	PositionS float64   `json:"position_s" minimum:"0" maximum:"1000000"`
+	DurationS float64   `json:"duration_s" minimum:"0" maximum:"1000000"`
+	CreditsS  float64   `json:"credits_s,omitempty" minimum:"0" maximum:"1000000" doc:"where the end credits start, when known"`
+	At        time.Time `json:"at" doc:"when it was stopped"`
+}
+
+// PlaceOut is where the person got to in a title.
+type PlaceOut struct {
+	PositionS float64    `json:"position_s" doc:"0: nowhere"`
+	At        *time.Time `json:"at" required:"false" nullable:"true"`
 }
 
 // WatchReportIn is the player saying where it is.

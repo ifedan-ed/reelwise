@@ -1097,6 +1097,9 @@
      },
      "requests": {
       "type": "boolean"
+     },
+     "save_offline": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -3184,6 +3187,27 @@
     ],
     "type": "object"
    },
+   "PlaceOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "position_s": {
+      "description": "0: nowhere",
+      "format": "double",
+      "type": "number"
+     }
+    },
+    "required": [
+     "position_s"
+    ],
+    "type": "object"
+   },
    "PlayInfo": {
     "additionalProperties": false,
     "properties": {
@@ -4050,6 +4074,147 @@
     },
     "required": [
      "rows"
+    ],
+    "type": "object"
+   },
+   "SaveIn": {
+    "additionalProperties": true,
+    "properties": {
+     "caps": {
+      "$ref": "#/components/schemas/WatchCaps"
+     },
+     "episode": {
+      "format": "int64",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "quality": {
+      "description": "a Quality preset, for a smaller copy; left out keeps the file's own quality",
+      "enum": [
+       "1080p",
+       "720p",
+       "480p"
+      ],
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "replace": {
+      "description": "the ticket of the save this goes on with (it ran out)",
+      "maxLength": 2000,
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "season": {
+      "format": "int64",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "caps"
+    ],
+    "type": "object"
+   },
+   "SaveOut": {
+    "additionalProperties": false,
+    "properties": {
+     "part_url": {
+      "description": "a part's address, {n} for its number from 0",
+      "type": "string"
+     },
+     "parts": {
+      "description": "how many parts a converted copy comes in, to be put together in order into one MP4 file; 0: the file itself",
+      "format": "int64",
+      "type": "integer"
+     },
+     "size_bytes": {
+      "description": "the file's size, or about what a converted copy takes at most",
+      "format": "int64",
+      "type": "integer"
+     },
+     "watch": {
+      "$ref": "#/components/schemas/WatchOut",
+      "description": "as a play's answer; the phone keeps it with the copy. mode direct: url is the file itself"
+     }
+    },
+    "required": [
+     "watch",
+     "size_bytes",
+     "parts",
+     "part_url"
+    ],
+    "type": "object"
+   },
+   "SavedPlayIn": {
+    "additionalProperties": true,
+    "properties": {
+     "at": {
+      "description": "when it was stopped",
+      "format": "date-time",
+      "type": "string"
+     },
+     "credits_s": {
+      "description": "where the end credits start, when known",
+      "format": "double",
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "number"
+     },
+     "duration_s": {
+      "format": "double",
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "number"
+     },
+     "episode": {
+      "format": "int64",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "id": {
+      "description": "one per viewing: told twice, it counts once",
+      "maxLength": 40,
+      "minLength": 8,
+      "pattern": "^[A-Za-z0-9-]+$",
+      "type": "string"
+     },
+     "position_s": {
+      "format": "double",
+      "maximum": 1000000,
+      "minimum": 0,
+      "type": "number"
+     },
+     "season": {
+      "format": "int64",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "position_s",
+     "duration_s",
+     "at"
     ],
     "type": "object"
    },
@@ -5666,24 +5831,36 @@
         "vorbis",
         "alac",
         "dts",
-        "truehd"
+        "truehd",
+        "mp2",
+        "wmav1",
+        "wmav2",
+        "wmapro",
+        "pcm_s16le",
+        "pcm_u8",
+        "adpcm_ms",
+        "adpcm_ima_wav"
        ],
        "type": "string"
       },
-      "maxItems": 12,
+      "maxItems": 30,
       "type": "array"
      },
      "direct_containers": {
-      "description": "containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3)",
+      "description": "containers the player plays as a file (mkv: the phone app's mpv and the Android TV app's Media3; mov, avi, asf and flv: mpv)",
       "items": {
        "enum": [
         "mp4",
         "webm",
-        "mkv"
+        "mkv",
+        "mov",
+        "avi",
+        "asf",
+        "flv"
        ],
        "type": "string"
       },
-      "maxItems": 4,
+      "maxItems": 12,
       "type": "array"
      },
      "direct_video": {
@@ -5693,11 +5870,21 @@
         "hevc",
         "av1",
         "vp9",
-        "vp8"
+        "vp8",
+        "mpeg4",
+        "msmpeg4v2",
+        "msmpeg4v3",
+        "wmv1",
+        "wmv2",
+        "wmv3",
+        "vc1",
+        "mpeg1video",
+        "mpeg2video",
+        "flv1"
        ],
        "type": "string"
       },
-      "maxItems": 8,
+      "maxItems": 30,
       "type": "array"
      },
      "hls_audio": {
@@ -11578,6 +11765,217 @@
     "summary": "Request Title",
     "tags": [
      "titles"
+    ]
+   }
+  },
+  "/api/v1/title/{media}/{tmdb_id}/save": {
+   "post": {
+    "description": "A copy to keep on a phone: the file itself, or a converted one in parts that make one MP4 put together.",
+    "operationId": "save_api_v1_title__media___tmdb_id__save_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "tv"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "tmdb_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int64",
+       "maximum": 10000000000,
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaveOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Save",
+    "tags": [
+     "play"
+    ]
+   }
+  },
+  "/api/v1/title/{media}/{tmdb_id}/saved-play": {
+   "get": {
+    "description": "Where the person got to on any device, and when.",
+    "operationId": "saved_place_api_v1_title__media___tmdb_id__saved_play_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "tv"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "tmdb_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int64",
+       "maximum": 10000000000,
+       "type": "integer"
+      }
+     },
+     {
+      "explode": false,
+      "in": "query",
+      "name": "season",
+      "schema": {
+       "format": "int64",
+       "maximum": 2147483647,
+       "minimum": 0,
+       "type": "integer"
+      }
+     },
+     {
+      "explode": false,
+      "in": "query",
+      "name": "episode",
+      "schema": {
+       "format": "int64",
+       "maximum": 2147483647,
+       "minimum": 0,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaceOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Saved Place",
+    "tags": [
+     "play"
+    ]
+   },
+   "post": {
+    "description": "Where a saved copy was stopped, told when the phone is connected again. At the end it records the watch, once per id.",
+    "operationId": "saved_play_api_v1_title__media___tmdb_id__saved_play_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "tv"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "tmdb_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int64",
+       "maximum": 10000000000,
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SavedPlayIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WatchReportOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Saved Play",
+    "tags": [
+     "play"
     ]
    }
   },

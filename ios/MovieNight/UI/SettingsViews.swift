@@ -57,6 +57,8 @@ struct TimeZoneSheet: View {
 struct DevicesView: View {
     @Environment(AppModel.self) private var model
     @State private var devices = Loader<[DeviceOut]>()
+    @State private var askSignOut = false
+    @State private var signOutLoses = ""
 
     var body: some View {
         List {
@@ -81,10 +83,24 @@ struct DevicesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await devices.load(model, "/api/v1/me/devices", force: true) }
         .task { await devices.load(model, "/api/v1/me/devices", force: true) }
+        .confirmationDialog("Sign out of this phone?", isPresented: $askSignOut, titleVisibility: .visible) {
+            Button("Sign out anyway", role: .destructive) { Task { await model.signOut() } }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text(signOutLoses)
+        }
     }
 
     private func signOut(_ d: DeviceOut) async {
-        if d.id == model.deviceId { await model.signOut(); return }
+        if d.id == model.deviceId {
+            if let loses = await model.signOutLoses() {
+                signOutLoses = loses
+                askSignOut = true
+            } else {
+                await model.signOut()
+            }
+            return
+        }
         do {
             try await model.api.delete("/api/v1/me/devices/\(d.id)")
             model.say("Signed out \(d.name)")

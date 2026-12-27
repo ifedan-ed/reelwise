@@ -15,7 +15,7 @@ enum Route: Hashable {
     case collection(String)
     case browse(key: String, tab: String, title: String)
     case link(code: String?)
-    case devices, emails, requests, approvals, subtitles, jellyfin, notifications
+    case devices, emails, requests, approvals, subtitles, jellyfin, notifications, saved
 }
 
 extension Card {

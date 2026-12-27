@@ -49,13 +49,19 @@ final class AppModel {
     /// Changes made here that the server doesn't have yet.
     private(set) var waiting = 0
     private(set) var online = true
+    /// The connection is mobile data, not Wi-Fi.
+    private(set) var onMobileData = false
+    /// The films and episodes saved on this phone.
+    let saved = SavedFilms.shared
     /// A link opened from outside (movienight://title/movie/1), for the tabs.
     var pendingLink: DeepLink?
     /// The tabs and their pages are made again (fresh) after a profile switch.
     private(set) var generation = 0
     /// /api/v1/me, kept for the screens that need the profile (kid's rules)
-    /// and the install's limits.
+    /// and the install's limits. The last answer stays on the phone, so the
+    /// Profile and Saved pages open without a connection.
     private(set) var me: MeOut?
+    private let meFile: URL
 
     private let monitor = NWPathMonitor()
     private var refreshTimer: Timer?
@@ -67,6 +73,7 @@ final class AppModel {
         let token = Keychain.get("token")
         self.server = server
         deviceId = Keychain.get("device").flatMap(Int.init)
+        meFile = support.appendingPathComponent("me.json")
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = API.timeout
         config.waitsForConnectivity = false
@@ -90,8 +97,9 @@ final class AppModel {
 
         monitor.pathUpdateHandler = { [weak self] path in
             let now = path.status == .satisfied
+            let mobile = path.usesInterfaceType(.cellular)
             onlineFlag.value = now
-            Task { @MainActor in self?.setOnline(now) }
+            Task { @MainActor in self?.setOnline(now, mobile: mobile) }
         }
         monitor.start(queue: DispatchQueue(label: "net"))
 
@@ -108,6 +116,20 @@ final class AppModel {
         }
         ErrorReporter.shared.resume(server: server)
         PushRegistrar.shared.attach(self)
+        if token != nil, let data = try? Data(contentsOf: meFile) { me = try? JSONDecoder().decode(MeOut.self, from: data) }
+        saved.attach(self)
+        saved.use(server: api.server, profile: me?.profile.id)
+    }
+
+    private func setMe(_ fresh: MeOut?) {
+        me = fresh
+        if let fresh, let data = try? JSONEncoder().encode(fresh) {
+            try? FileManager.default.createDirectory(at: meFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: meFile, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: meFile)
+        }
+        saved.use(server: api.server, profile: fresh?.profile.id)
     }
 
     private let onlineFlag: OnlineFlag
@@ -139,11 +161,20 @@ final class AppModel {
     /// Signs this phone out on the server too (POST /api/v1/app/sign-out:
     /// the token this call carries, on any profile, a kid's included), then
     /// forgets the token. Offline, it is forgotten here all the same; the
-    /// server lets it lapse.
+    /// server lets it lapse. The account's saved films go too; when the
+    /// server ended the sign-in (forget alone) they stay for its return.
     func signOut() async {
         await PushRegistrar.shared.signingOut(api: api)
         let _: Blank? = try? await api.post("/api/v1/app/sign-out")
+        saved.removeAll(server: api.server, account: me?.user)
         forget(reason: nil)
+    }
+
+    /// What signing out would lose, for the question before it; nil:
+    /// nothing. What waits is sent first.
+    func signOutLoses() async -> String? {
+        await outbox.flush()
+        return Words.signOutLoses(changes: await outbox.waiting, saved: saved.count(server: api.server, account: me?.user))
     }
 
     /// Forgets the token here only: used when the server already refused
@@ -160,7 +191,7 @@ final class AppModel {
         cache.clear()
         titles.clear()
         images.clearMemory()
-        me = nil
+        setMe(nil)
         play = nil
         PlayerPrefs.clear()
         signOutNote = reason
@@ -209,7 +240,7 @@ final class AppModel {
             cache.clear()
             titles.clear()
             PlayerPrefs.clear()
-            me = nil
+            setMe(nil)
             generation += 1
         }
         phase = .ready
@@ -226,7 +257,9 @@ final class AppModel {
     }
 
     func loadMe() async {
-        if let fresh: MeOut = try? await api.get("/api/v1/me") { me = fresh }
+        // Answered after a switch of profile, it is the other person's.
+        let whose = generation
+        if let fresh: MeOut = try? await api.get("/api/v1/me"), whose == generation, isSignedIn { setMe(fresh) }
     }
 
     /// This person's days (history, "this year", digests) follow the
@@ -244,15 +277,17 @@ final class AppModel {
 
     // ------------------------------------------------------------ staying in step
 
-    private func setOnline(_ now: Bool) {
+    private func setOnline(_ now: Bool, mobile: Bool) {
         let back = now && !online
         online = now
+        onMobileData = mobile
         if back { resync() }
     }
 
     /// What's waiting goes first, then what's on screen is fetched again.
     func resync() {
         guard online, isSignedIn else { return }
+        saved.wake()
         Task {
             await outbox.flush()
             refreshTick += 1

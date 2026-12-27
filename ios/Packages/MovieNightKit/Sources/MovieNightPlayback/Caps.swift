@@ -19,6 +19,15 @@ import MovieNightKit
 /// WebM), no Opus or FLAC (not in AVPlayer's HLS), and AV1 only on a phone
 /// with an AV1 decoder (iPhone 15 Pro and later).
 public enum Caps {
+    /// For a copy to keep ("Save offline"): the same, and never the file
+    /// itself, so every copy is an MP4 the media service made for AVPlayer
+    /// (HEVC tagged hvc1, DTS and TrueHD converted).
+    public static func saving() -> WatchCaps {
+        var c = current()
+        c.directContainers = []
+        return c
+    }
+
     public static func current() -> WatchCaps {
         var video = ["h264"]
         if VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) { video.append("hevc") }

@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"slices"
 	"testing"
 
 	"movienight/server/internal/media/probe"
@@ -53,6 +54,13 @@ func TestDecide(t *testing.T) {
 	hi10.PixFmt, hi10.BitDepth = "yuv420p10le", 10
 	second := audio(2, "aac", 2)
 	second.Default = true
+
+	phone := app
+	phone.DirectContainers = append([]string{"mov", "avi", "asf", "flv"}, app.DirectContainers...)
+	phone.DirectVideo = append(slices.Clone(oldVideo), app.DirectVideo...)
+	phone.DirectAudio = append(slices.Clone(oldAudio), app.DirectAudio...)
+	dvd := video(0, "mpeg2video")
+	dvd.FieldOrder = "tt"
 
 	cases := []struct {
 		name  string
@@ -119,6 +127,17 @@ func TestDecide(t *testing.T) {
 			Plan{Mode: Remux, Audio: 1, AudioCopy: true}},
 		{"a text subtitle never forces a transcode", file("mp4", video(0, "h264"), audio(1, "aac", 2), srt), chrome, nil,
 			Plan{Mode: Direct, Audio: 1}},
+		// Old files: the phone app's mpv plays them; nobody else lists them.
+		{"the phone app plays an avi as it is", file("avi", video(0, "mpeg4"), audio(1, "mp3", 2)), phone, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"the phone app plays a wmv as it is", file("asf", video(0, "wmv3"), audio(1, "wmav2", 2)), phone, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"the phone app plays xvid in mkv as it is", file("mkv", video(0, "mpeg4"), audio(1, "mp2", 2)), phone, nil,
+			Plan{Mode: Direct, Audio: 1}},
+		{"an interlaced dvd picture is made whole for the phone", file("mkv", dvd, audio(1, "ac3", 6)), phone, nil,
+			Plan{Mode: Transcode, Audio: 1, AudioCopy: true}},
+		{"an mpeg program stream has no index: converted", file("mpeg", video(0, "mpeg2video"), audio(1, "mp2", 2)), phone, nil,
+			Plan{Mode: Transcode, Audio: 1, Channels: 2}},
 	}
 	for _, c := range cases {
 		got, err := Decide(c.p, c.c, c.audio, quality.Original)

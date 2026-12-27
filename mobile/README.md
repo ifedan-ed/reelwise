@@ -192,6 +192,29 @@ that still work. An admin signs out every device of one person with
   before this got them from EAS Update.
   How to publish one: see Releasing below.
 
+## Save offline
+
+On a film's page and on each episode of a season page, for titles in the
+server's own libraries (`features.save_offline` of `/api/v1/me`), on phones
+with Android 8 or later; not on a TV. The sizes offered are the file's own
+and the smaller ones the player's Quality has. The list is under Profile →
+Saved on this phone, and Home offers it when the phone is offline.
+
+- `modules/saves` (Kotlin) hands the download to Android's own download
+  manager, one at a time: it goes on with the app closed, over Wi-Fi only
+  unless Download over mobile data too is on, and shows its notification. A
+  converted copy comes in parts of five minutes; mpv reads them as one film
+  (`lavf://concat:`). A download address lasts six hours; after that the
+  copy goes on when the app is next open.
+- Copies are in the app's own folder on the phone, one per profile and
+  server, with their subtitles and poster. Signing out removes them and
+  says so first; a sign-in the server ended leaves them for the same
+  profile's next sign-in.
+- Playing a saved title always uses the copy (`src/lib/saves`). The place is
+  kept with it, and the stop goes to the server through the outbox, which
+  counts it as watched by the same rule as any play. It starts from the
+  newer of the phone's place and the server's.
+
 ## The player
 
 Play here opens `/watch/[media]/[id]` (with `season` and `episode` for a
@@ -200,14 +223,15 @@ watch API as the website's player and behaves the same way:
 
 - `POST /api/v1/title/{media}/{id}/watch` starts a play. The app says it can
   play every container and codec in the server's list, MKV, DTS and TrueHD
-  included, so the server (or Jellyfin) sends the file as it is whenever
+  included, and the old formats (AVI, WMV, FLV; DivX, Xvid, VC-1, MPEG-2),
+  so the server (or Jellyfin) sends the file as it is whenever
   it can. Playing the file is also what makes seeking exact: mpv seeks by
   the file's own index. HLS is left for what has to be converted (a
   Quality choice, a burnt-in picture subtitle, a codec mpv isn't offered).
   An HLS copy of an MKV would cut only at the file's keyframes while its
   playlist says 6 s a segment, and a seek in it can land a minute off.
-  The server must know mkv, dts and truehd (an older one refuses the
-  request), so it is deployed before an update with these reaches phones.
+  A server from before the old formats refuses that list, and is asked
+  again without them.
 - The stream comes from Reelwise's proxy (`/api/v1/stream/{ticket}/...`)
   with the app's token in the request headers.
 - `POST /api/v1/watch/report` gets a start, a progress report every 10

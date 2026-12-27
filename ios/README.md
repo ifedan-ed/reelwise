@@ -50,6 +50,7 @@ with.
 - Offline: every answer is kept for a week and shown at once; changes
   (watchlist, ratings, ticks, lists, watched) wait in an outbox until the
   server has them, in order.
+- Save offline: a film or episode kept on the phone ([below](#save-offline)).
 - Light and dark appearance, following the phone.
 - Notifications, sent by the server straight to Apple (APNs): a request
   ready to watch, a new episode of a show being watched, a kid asking for a
@@ -102,6 +103,50 @@ timeline when the server restarts a remux. The server regression test
 muted audio. The iOS test checks that playback advances and a picture is
 available after each seek. An unreachable test stream is reported as a skip.
 
+### Save offline
+
+On a film's page and beside each episode of a season, when the title is in
+the library and the server makes copies (`features.save_offline` in `/me`).
+The sheet offers the original quality with its size and the smaller ones the
+server can make; then the same spot says "Saving 34%" and "Saved on this
+phone". Profile → Saved lists this profile's copies with their size, the
+total, Remove, Try again and "Use mobile data" (off: Wi-Fi only). Without a
+connection Home links to it; it opens from a cold start with no connection.
+iPhone and iPad only.
+
+- `POST /api/v1/title/{media}/{id}/save` gives what a play's answer gives,
+  and the address of the parts. The app lists no container as played as a
+  file, so every copy is a fragmented MP4 the media service made for
+  AVPlayer, about 5 minutes a part.
+- `App/SavedFilms.swift` hands all the missing parts of a film to a
+  background URLSession at once, one film after another. iOS goes on with
+  them while the app is in the background or closed by the system and the
+  phone is locked, without starting the app for each part. The server makes
+  the parts in order; a later one waits there for its turn (a few bytes
+  every 30 seconds, an MP4 "free" box, keep it open). A part that arrives
+  out of turn waits beside the film until the ones before it are in.
+- The rules are `MovieNightKit/Saved.swift`: a part that broke off is asked
+  for again (the first one missing after 5 s, then twice as long each time,
+  and eight in a row stop the copy; a later one after 30 s), a busy server
+  (503) is asked every 30 s, a ticket that ran out (403) is renewed once for
+  all the missing parts, a changed file (410) starts over. Each download
+  carries its copy, part, round and ticket number, so after a start of the
+  app the ones still running are matched and doubles and old ones dropped.
+- Each copy is a folder in Application Support/Saved, left out of iCloud
+  backups: `copy.json` (the answer, the titles, how far it is, the place),
+  `film.mp4`, the subtitles and the pictures. A part goes behind the length
+  noted in `copy.json`, and what is after it is cut off first, so a crash
+  half way through never damages the film.
+- A copy belongs to one profile on one server. Signing out removes the
+  account's copies, and the question before it says so; when the server
+  ended the sign-in they stay for the profile's return.
+- Play uses the copy whenever there is one, online too. `PlayerModel` gets
+  it as a `SavedFilm`: no watch reports, no Download subtitles, Audio or
+  anything else that asks the server. The next episode follows when it is
+  saved too, or online. It starts from the phone's own place, or from the
+  one another device left when that is newer (`GET .../saved-play`); where
+  it stopped is sent once through the outbox (`POST .../saved-play`).
+
 ## Layout
 
 ```
@@ -109,7 +154,7 @@ project.yml                 the Xcode project, made by XcodeGen
 MovieNight/App/             the app, its model, sign-in, Keychain, links, error reports
 MovieNight/UI/              the screens and shared views
 MovieNight/Player/          the player
-MovieNightTests/            tests that need iOS (AVPlayer's clock and seeks)
+MovieNightTests/            tests that need iOS (AVPlayer's clock and seeks, a saved copy)
 Shared/                     code the iPhone and Apple TV apps both compile: Keychain,
                             sign-in calls, error reports, picture store, avatars
 MovieNightTV*/              the Apple TV app, its tests and walkthrough (Apple TV, below)
@@ -118,7 +163,7 @@ Packages/MovieNightKit/     the shared Swift package:
                               fMP4 times, words: Foundation only, tested on Linux too
   Sources/MovieNightPlayback  the player's engine (PlayerModel, codec caps, lock-screen
                               controls): AVFoundation and UIKit, no SwiftUI
-scripts/                    XcodeGen (pinned), the test simulators, the clock test stream,
+scripts/                    XcodeGen (pinned), the test simulators, the clock test stream, the saved test film,
                             the TV's icons, the walkthrough's screenshot names
 ```
 
@@ -193,7 +238,7 @@ list and say; `ServerAddress`, `PinPad`, `ResumeRule`,
 `Words.requestStatus`, `BestGuess`: when Search asks for the guess and
 where its row goes).
 
-Not in the TV app (on the phone and the website): ratings, settings,
+Not in the TV app (on the phone and the website): Save offline, ratings, settings,
 emails, devices, a kid's request approvals.
 No top shelf extension yet (the home screen shows the app's own picture).
 
@@ -210,6 +255,11 @@ scripts/tv-icons.py    draws the layered icon and the top shelf images
 ```
 
 ## Building
+
+Each app has a `PrivacyInfo.xcprivacy` (Apple's privacy manifest): the
+system calls Apple wants a reason for (settings, file dates, and on the
+iPhone the free space before a film is saved), no tracking, and the crash
+and error reports. Add to it when such a call is added.
 
 There is no Mac on the server: release builds run on GitHub's macOS
 runners with fastlane (`fastlane/Fastfile`, lane `ios release`), started
@@ -276,6 +326,11 @@ simulator and an Apple TV simulator, unsigned).
 - Every release build (GitHub's macOS runner) and the `ios-native-sim`
   test build (EAS) run the app's and the package's XCTest suites on a
   simulator first.
+- Save offline: the rules and the files in the Kit's `SavedTests` (Linux
+  too); `MovieNightTests/SavedFilmTests` joins the parts of a small film
+  (`scripts/saved-test-film.sh` makes them) and checks that AVPlayer knows
+  its whole length, seeks to the exact frame near the end and across the
+  parts, and that the player needs no server for it.
 - The walkthrough (`mobile/.maestro/ios/walk.yaml`) on an `ios-native-sim`
   build, as a temporary user of your own (`TEST_USER`; `--end` deletes it
   and everything of its), in light and in dark. From a worktree,

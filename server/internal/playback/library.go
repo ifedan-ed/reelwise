@@ -136,41 +136,11 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 	}
 
 	p := f.Probe
-	out := Watch{Media: media, TMDBID: tmdbID, Key: titles.Key(media, tmdbID), Duration: p.Duration, Source: "library",
-		Audio: []Track{}, Subs: []Track{}, Chapters: []Mark{}, Segments: []Stretch{}, Fonts: []string{},
-		Qualities: quality.Offer(plan.Source(p)), Quality: pl.Quality, QualityBusy: busy}
-	meta, err := s.titles.One(ctx, media, tmdbID)
+	out, credits, err := s.describe(ctx, media, tmdbID, f, pl)
 	if err != nil {
 		return Watch{}, err
 	}
-	out.Title = fmt.Sprintf("%s %d", media, tmdbID)
-	if meta != nil && meta.Title != "" {
-		out.Title, out.Year = meta.Title, meta.Year
-		if meta.BackdropPath != nil && *meta.BackdropPath != "" {
-			// This server's copy (internal/images), as the Jellyfin
-			// branch's is its image proxy: one origin for the player.
-			out.Backdrop = images.URL("", "w1280", *meta.BackdropPath)
-		}
-	}
-	if media == "tv" && f.Season != nil && f.Episode != nil {
-		out.Season, out.Episode = f.Season, f.Episode
-		out.Title = fmt.Sprintf("%s · S%02dE%02d · %s", out.Title, *f.Season, *f.Episode, s.episodeName(ctx, tmdbID, *f.Season, *f.Episode))
-		if next, err := s.libraryNext(ctx, tmdbID, *f.Season, max(*f.Episode, f.Last)); err != nil {
-			s.log.InfoContext(ctx, "reading the next library episode failed", "err", err)
-		} else {
-			out.Next = next
-		}
-	}
-	for _, c := range p.Chapters {
-		out.Chapters = append(out.Chapters, Mark{Start: c.Start, Name: c.Title})
-	}
-	out.Segments = ChapterSegments(p.Chapters)
-	credits := 0
-	for _, sg := range out.Segments {
-		if sg.Kind == "credits" && (credits == 0 || int(sg.Start) < credits) {
-			credits = int(sg.Start)
-		}
-	}
+	out.QualityBusy = busy
 
 	if prev != nil {
 		out.Play = prev.Play
@@ -220,6 +190,49 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 		}
 	}
 	return out, nil
+}
+
+// describe is what the players show of a library file, whatever they do
+// with it: its title and picture, the next episode, chapters and marked
+// stretches. credits is where the end credits start (0: not known).
+func (s *Service) describe(ctx context.Context, media string, tmdbID int, f *libraries.File, pl plan.Plan) (Watch, int, error) {
+	p := f.Probe
+	out := Watch{Media: media, TMDBID: tmdbID, Key: titles.Key(media, tmdbID), Duration: p.Duration, Source: "library",
+		Audio: []Track{}, Subs: []Track{}, Chapters: []Mark{}, Segments: []Stretch{}, Fonts: []string{},
+		Qualities: quality.Offer(plan.Source(p)), Quality: pl.Quality}
+	meta, err := s.titles.One(ctx, media, tmdbID)
+	if err != nil {
+		return Watch{}, 0, err
+	}
+	out.Title = fmt.Sprintf("%s %d", media, tmdbID)
+	if meta != nil && meta.Title != "" {
+		out.Title, out.Year = meta.Title, meta.Year
+		if meta.BackdropPath != nil && *meta.BackdropPath != "" {
+			// This server's copy (internal/images), as the Jellyfin
+			// branch's is its image proxy: one origin for the player.
+			out.Backdrop = images.URL("", "w1280", *meta.BackdropPath)
+		}
+	}
+	if media == "tv" && f.Season != nil && f.Episode != nil {
+		out.Season, out.Episode = f.Season, f.Episode
+		out.Title = fmt.Sprintf("%s · S%02dE%02d · %s", out.Title, *f.Season, *f.Episode, s.episodeName(ctx, tmdbID, *f.Season, *f.Episode))
+		if next, err := s.libraryNext(ctx, tmdbID, *f.Season, max(*f.Episode, f.Last)); err != nil {
+			s.log.InfoContext(ctx, "reading the next library episode failed", "err", err)
+		} else {
+			out.Next = next
+		}
+	}
+	for _, c := range p.Chapters {
+		out.Chapters = append(out.Chapters, Mark{Start: c.Start, Name: c.Title})
+	}
+	out.Segments = ChapterSegments(p.Chapters)
+	credits := 0
+	for _, sg := range out.Segments {
+		if sg.Kind == "credits" && (credits == 0 || int(sg.Start) < credits) {
+			credits = int(sg.Start)
+		}
+	}
+	return out, credits, nil
 }
 
 // prepareWait bounds the call that starts a play's ffmpeg early: it

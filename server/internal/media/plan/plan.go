@@ -87,10 +87,20 @@ var (
 	// What a player takes inside each container it plays as a file. MKV is
 	// the phone app's (mpv) and the Android TV app's (Media3), never a
 	// browser's; the same table as jfplay's.
-	containerVideo = map[string][]string{"mp4": {"h264", "hevc", "av1", "vp9"}, "webm": {"vp8", "vp9", "av1"},
-		"mkv": {"h264", "hevc", "av1", "vp9", "vp8"}}
+	containerVideo = map[string][]string{"mp4": {"h264", "hevc", "av1", "vp9", "mpeg4"}, "webm": {"vp8", "vp9", "av1"},
+		"mkv": append([]string{"h264", "hevc", "av1", "vp9", "vp8"}, oldVideo...),
+		"mov": {"h264", "hevc", "mpeg4"}, "avi": append([]string{"h264"}, oldVideo...),
+		"asf": oldVideo, "flv": {"h264", "flv1"}}
 	containerAudio = map[string][]string{"mp4": {"aac", "mp3", "opus", "flac", "ac3", "eac3", "alac"}, "webm": {"opus", "vorbis"},
-		"mkv": {"aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"}}
+		"mkv": append([]string{"aac", "mp3", "opus", "flac", "ac3", "eac3", "vorbis", "alac", "dts", "truehd"}, oldAudio...),
+		"mov": {"aac", "mp3", "ac3", "alac", "pcm_s16le"}, "avi": append([]string{"aac", "mp3", "ac3", "dts"}, oldAudio...),
+		"asf": append([]string{"mp3"}, oldAudio...), "flv": {"aac", "mp3"}}
+	// The codecs of old files (DivX and Xvid, Windows Media, DVD MPEG-2):
+	// only the phone app's mpv lists them. MPEG program and transport
+	// streams (.mpg, .vob, .ts) stay with the media service: they have no
+	// index, so a player seeks in them by guessing.
+	oldVideo = []string{"mpeg4", "msmpeg4v2", "msmpeg4v3", "wmv1", "wmv2", "wmv3", "vc1", "mpeg1video", "mpeg2video"}
+	oldAudio = []string{"mp2", "wmav1", "wmav2", "wmapro", "pcm_s16le", "pcm_u8", "adpcm_ms", "adpcm_ima_wav"}
 	// Picture subtitle codecs (PGS, VobSub, DVB). No player of Reelwise's
 	// shows them, and they are never burnt into the video (a transcode
 	// for every seek): the players are offered text subtitles only.
@@ -181,6 +191,11 @@ func Source(p *probe.Probe) quality.Source {
 func playsFile(container string, v, a probe.Stream, hasAudio bool, c Caps) bool {
 	if !slices.Contains(c.DirectContainers, container) || !slices.Contains(c.DirectVideo, v.Codec) ||
 		!slices.Contains(containerVideo[container], v.Codec) || !browserPicture(v) {
+		return false
+	}
+	// An interlaced old picture (DVD, TV) would show combed: the media
+	// service makes it whole (engine's deinterlacing).
+	if slices.Contains(oldVideo, v.Codec) && v.Interlaced() {
 		return false
 	}
 	return !hasAudio || (slices.Contains(c.DirectAudio, a.Codec) && slices.Contains(containerAudio[container], a.Codec))

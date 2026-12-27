@@ -42,6 +42,8 @@ Building it yourself needs an Apple Developer account. On a Mac, run `ios/script
 - Requests for a film, a whole show, a season or single episodes; a kid's request shows as asked of a grown-up.
 - Play in the app's own player (mpv, on Android 8 and later; older phones play on the website): audio and subtitle tracks, subtitle delay and size, Download subtitles, speed, picture fit, chapters, Skip intro and credits, resume, the next episode, and a lock for the screen.
 - Profile: subtitles, emails (weekly digest, month and year in review), time zone, Jellyfin, signed-in devices, and Sign in a TV.
+- Save offline, on a film's page and on each episode: films and episodes of your [media libraries](self-hosting.md#5-media-libraries), at their own quality or smaller, over Wi-Fi unless you allow mobile data. They are under Profile → Saved on this phone and play without a connection; what you watched reaches your server when the phone is online again. Signing out removes them.
+- Old video files (AVI, WMV, DivX, Xvid) play as they are, without your server converting them.
 - Offline: changes wait on the phone until your server has them.
 - Crash reports through your server, when it has them set up ([configuration](configuration.md#error-reports)).
 

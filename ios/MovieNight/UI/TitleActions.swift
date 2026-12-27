@@ -43,14 +43,22 @@ struct PlayArea: View {
     }
 
     /// The resume point applies to the episode Play starts (a show) or the film.
-    private var resume: Resume? { ResumeRule.of(detail, next: next) }
+    /// Without a connection the phone's own saved copy knows better than
+    /// the page kept from before.
+    private var resume: Double? {
+        if !model.online, let c = model.saved.copy(media: detail.mediaType, tmdbId: detail.tmdbId, season: next?.season, episode: next?.episode),
+           c.state == .done {
+            return c.position >= 30 ? c.position : nil
+        }
+        return ResumeRule.of(detail, next: next).map { Double($0.positionS) }
+    }
 
     @ViewBuilder private var playButtons: some View {
         let label = detail.media == .tv ? (next.map { "Play S\($0.season) · E\($0.episode)" } ?? "Play") : "Play"
-        if let r = resume {
+        if let at = resume {
             HStack(spacing: 10) {
-                Button { play(fromStart: false, at: Double(r.positionS)) } label: {
-                    Label("Resume \(Words.clock(Double(r.positionS)))", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 36)
+                Button { play(fromStart: false, at: at) } label: {
+                    Label("Resume \(Words.clock(at))", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("title-resume")

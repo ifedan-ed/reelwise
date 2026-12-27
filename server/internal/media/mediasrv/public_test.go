@@ -44,6 +44,7 @@ type fixture struct {
 	hevc   string // embedded SRT and ASS, an attached font
 	// api signs as the API does with MEDIA_PUBLIC_URL set.
 	api *ticket.Signer
+	ms  *Server
 }
 
 func newFixture(t *testing.T, origin string) *fixture {
@@ -64,6 +65,7 @@ func newFixture(t *testing.T, origin string) *fixture {
 	t.Cleanup(eng.Close)
 	s := &Server{Secret: testSecret, Allowed: []string{folder}, Origin: origin, Engine: eng, Log: quiet,
 		Scanner: &scan.Scanner{Prober: probe.Runner{}, Workers: 1, Allowed: []string{folder}}}
+	f.ms = s
 	f.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(f.srv.Close)
 	f.api = ticket.NewSigner(ticket.Keys{API: apiMAC, Media: ticket.MediaMAC(testSecret), SignLibraryWithMedia: true}, nil)

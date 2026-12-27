@@ -134,6 +134,11 @@ struct SeasonView: View {
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                     episodeRequest(e)
+                    if let d = detail.value {
+                        SaveButton(target: SaveTarget(media: "tv", tmdbId: show, season: number, episode: e.number, title: d.title,
+                                                      info: d, episodeInfo: e, inLibrary: e.inLibrary), small: true)
+                            .padding(.top, 2)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

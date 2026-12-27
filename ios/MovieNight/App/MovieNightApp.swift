@@ -29,6 +29,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// A part of a film being saved arrived while the app wasn't running.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        guard identifier == SavedFilms.sessionId else { completionHandler(); return }
+        SavedFilms.shared.background(completionHandler)
+    }
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         // An iPad turns any way, as iPad apps do.
         UIDevice.current.userInterfaceIdiom == .pad ? .all : AppDelegate.orientations

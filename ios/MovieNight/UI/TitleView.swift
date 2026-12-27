@@ -98,6 +98,9 @@ struct TitleView: View {
                 if let note = fetchedScores?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
 
                 PlayArea(detail: d, state: state, next: next.value?.next)
+                if d.media == .movie {
+                    SaveButton(target: SaveTarget(media: d.mediaType, tmdbId: d.tmdbId, title: d.title, info: d, inLibrary: state.inLibrary))
+                }
 
                 if media == "tv", let n = next.value?.next { upNext(d, n) }
                 if let r = d.resume, r.positionS > 0 { resumeLine(r) }

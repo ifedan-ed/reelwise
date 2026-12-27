@@ -1,1 +1,1 @@
-Adjust subtitle timing separately for each language and episode. When you return to an episode, Reelwise remembers its timing. Switching subtitles quickly also keeps your adjustments to downloaded tracks.
+When a film ends you are back on Home. The subtitle list opens on your choice, with Download subtitles first.
