@@ -94,6 +94,10 @@ struct SignInView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             }
+            // Not stretched across an iPad or an open iPhone Duo.
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
             .task(id: server) {
                 guard !server.isEmpty else { return }

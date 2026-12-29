@@ -5,6 +5,8 @@ import MovieNightKit
 /// Signed out, "Who's watching?", or the tabs; the player over all of it.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var across
+    @Environment(\.verticalSizeClass) private var down
 
     var body: some View {
         @Bindable var model = model
@@ -23,6 +25,8 @@ struct RootView: View {
             }
         }
         .toasts()
+        // An iPhone Duo opened or closed.
+        .onChange(of: across == .regular && down == .regular) { _, _ in Orientation.folded() }
         // Back from the player, what it changed (the resume point, a watch
         // recorded at the end) shows at once: the screens fetch again once
         // the player's last report has had a moment to land.

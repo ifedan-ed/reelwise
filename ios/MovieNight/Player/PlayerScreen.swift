@@ -279,7 +279,9 @@ struct SubtitleOverlay: View {
     }
 }
 
-/// Turning the screen: landscape for the player, portrait again after.
+/// Turning the screen: landscape for the player, portrait again after. The
+/// open screen of an iPhone Duo is never turned by the app: it shows a film
+/// well either way, and turns as it is held.
 @MainActor
 enum Orientation {
     static func landscape() { set(.landscape) }
@@ -293,8 +295,28 @@ enum Orientation {
         return
         #endif
         AppDelegate.orientations = mask
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-        scene.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        apply()
+    }
+
+    /// The phone was opened or closed: iOS asks which way the app may turn
+    /// only when told to, and the answer is another one now.
+    static func folded() { apply() }
+
+    /// Wide and tall at once: an iPad, or an iPhone Duo's open screen (never
+    /// a phone on its side, which is short).
+    static func isOpen(_ window: UIWindow?) -> Bool {
+        guard let t = window?.traitCollection else { return false }
+        return t.horizontalSizeClass == .regular && t.verticalSizeClass == .regular
+    }
+
+    private static func apply() {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, let window = scene.windows.first else { return }
+        var top = window.rootViewController
+        while let c = top {
+            c.setNeedsUpdateOfSupportedInterfaceOrientations()
+            top = c.presentedViewController
+        }
+        let mask: UIInterfaceOrientationMask = isOpen(window) ? .all : AppDelegate.orientations
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }

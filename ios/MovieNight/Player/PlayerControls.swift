@@ -89,7 +89,7 @@ struct PlayerControls: View {
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .bottom, spacing: 14) {
                 art
-                text
+                text.layoutPriority(1)
                 Spacer(minLength: 10)
                 ClockView(play: play)
             }

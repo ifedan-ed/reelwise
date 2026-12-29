@@ -36,8 +36,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        // An iPad turns any way, as iPad apps do.
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : AppDelegate.orientations
+        // An iPad turns any way, as iPad apps do, and so does the open
+        // screen of an iPhone Duo.
+        UIDevice.current.userInterfaceIdiom == .pad || Orientation.isOpen(window) ? .all : AppDelegate.orientations
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

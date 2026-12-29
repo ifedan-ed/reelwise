@@ -96,7 +96,7 @@ concurrency:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
-  XCODE: /Applications/Xcode_26.6.app
+  XCODE: /Applications/Xcode_27.1.app
 # The shared lanes and actions (github.com/ifedan-ed/app-release) are pinned
 # to v1.0.0: its commit c0d6c1b0 for the actions below, the tag itself in
 # fastlane/Fastfile (import_from_git takes a branch or tag, not a commit): a change there
@@ -265,7 +265,7 @@ jobs:
     # A hung build stops here instead of holding the runner for hours.
     timeout-minutes: 120
     if: github.ref == 'refs/heads/main' && contains(format(',{0},', inputs.apps), ',ios,')
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: release
     steps:
       - uses: ifedan-ed/app-release/actions/mask@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f
@@ -316,7 +316,7 @@ jobs:
     # A hung build stops here instead of holding the runner for hours.
     timeout-minutes: 120
     if: github.ref == 'refs/heads/main' && contains(format(',{0},', inputs.apps), ',tvos,')
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: release
     steps:
       - uses: ifedan-ed/app-release/actions/mask@c0d6c1b0c9fb50b68ddaea68d2c4d3ed257bb06f

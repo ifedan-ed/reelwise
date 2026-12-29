@@ -14,6 +14,8 @@ struct TitleView: View {
     @State private var next = Loader<NextEpisodeOut>()
     @State private var fetchedScores: ScoresOut?
     @State private var sheet: Sheet?
+    /// Room for two columns: an iPad, or an iPhone Duo open on its side.
+    @State private var wide = false
 
     enum Sheet: String, Identifiable { case rate, watched, lists; var id: String { rawValue } }
 
@@ -30,6 +32,7 @@ struct TitleView: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 760 } action: { wide = $0 }
         // The bar is see-through over the backdrop and turns to the system's
         // material once the page scrolls under it.
         .navigationBarTitleDisplayMode(.inline)
@@ -77,6 +80,8 @@ struct TitleView: View {
                 LinearGradient(colors: [Color(.systemBackground).opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: 130).allowsHitTesting(false)
             }
+            // Under the clock and the tabs where those stand at the side.
+            .ignoresSafeArea(.container, edges: .horizontal)
             HStack(alignment: .bottom, spacing: 14) {
                 RemoteImage(path: d.poster, width: 110).frame(width: 110, height: 165)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -90,29 +95,38 @@ struct TitleView: View {
             .padding(.horizontal)
             .padding(.top, -90)
 
-            VStack(alignment: .leading, spacing: 14) {
-                if !d.genres.isEmpty {
-                    Text(d.genres.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            // One layout or the other around the same views, so a fold keeps
+            // what is open in them.
+            let columns = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            columns {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !d.genres.isEmpty {
+                        Text(d.genres.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    ScoreChips(detail: d, scores: fetchedScores?.scores ?? d.scores)
+                    if let note = fetchedScores?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+
+                    PlayArea(detail: d, state: state, next: next.value?.next)
+                    if d.media == .movie {
+                        SaveButton(target: SaveTarget(media: d.mediaType, tmdbId: d.tmdbId, title: d.title, info: d, inLibrary: state.inLibrary))
+                    }
+
+                    if media == "tv", let n = next.value?.next { upNext(d, n) }
+                    if let r = d.resume, r.positionS > 0 { resumeLine(r) }
+
+                    actions(d, state)
                 }
-                ScoreChips(detail: d, scores: fetchedScores?.scores ?? d.scores)
-                if let note = fetchedScores?.note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                PlayArea(detail: d, state: state, next: next.value?.next)
-                if d.media == .movie {
-                    SaveButton(target: SaveTarget(media: d.mediaType, tmdbId: d.tmdbId, title: d.title, info: d, inLibrary: state.inLibrary))
+                VStack(alignment: .leading, spacing: 14) {
+                    if let t = d.tagline, !t.isEmpty { Text(t).italic().foregroundStyle(.secondary) }
+                    if let o = d.overview, !o.isEmpty { Text(o).font(.body) }
+
+                    ratings(d)
+                    facts(d)
+                    links(d)
                 }
-
-                if media == "tv", let n = next.value?.next { upNext(d, n) }
-                if let r = d.resume, r.positionS > 0 { resumeLine(r) }
-
-                actions(d, state)
-
-                if let t = d.tagline, !t.isEmpty { Text(t).italic().foregroundStyle(.secondary) }
-                if let o = d.overview, !o.isEmpty { Text(o).font(.body) }
-
-                ratings(d)
-                facts(d)
-                links(d)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal)
             .padding(.top, 16)

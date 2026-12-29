@@ -257,11 +257,22 @@ struct CardGrid<Header: View>: View {
     let pager: Pager
     var empty: String = "Nothing here yet."
     @ViewBuilder var header: () -> Header
+    /// Where the list stands, and the poster the person scrolled to. An
+    /// iPhone Duo opened, closed or turned changes the number of columns, and
+    /// iOS then keeps the distance scrolled, not the poster: the list goes
+    /// back to `kept` itself (`settle`).
+    @State private var place = GridPlace()
+    @State private var kept = 0
+    /// The width `kept` was last right for.
+    @State private var settled: CGFloat = 0
+    /// The top of what is seen, under the title bar.
+    @State private var edge: CGFloat = 0
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             header()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 10, alignment: .top)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: GridPlace.least, maximum: 160), spacing: GridPlace.gap, alignment: .top)], spacing: GridPlace.rowGap) {
                 ForEach(pager.items) { c in
                     NavigationLink(value: c.route) {
                         GeometryReader { g in PosterCard(card: c, width: g.size.width) }
@@ -271,6 +282,9 @@ struct CardGrid<Header: View>: View {
                     .onAppear { if c.key == pager.items.last?.key { Task { await pager.next(model) } } }
                 }
             }
+            .onGeometryChange(for: GridPlace.self) { [edge] g in
+                GridPlace(width: g.size.width, scrolled: edge - g.frame(in: .global).minY)
+            } action: { place = $0 }
             .padding(.horizontal)
             if pager.loading {
                 ProgressView().padding()
@@ -282,7 +296,46 @@ struct CardGrid<Header: View>: View {
                 Text(note).font(.footnote).foregroundStyle(.secondary).padding()
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { edge = $0 }
+        .task(id: place) { await settle(proxy) }
         .refreshable { await pager.refresh(model) }
+        }
+    }
+
+    /// Runs again at each new place. Scrolled: that is the poster to keep.
+    /// Another width: back to the kept one, until the list has come to rest.
+    private func settle(_ proxy: ScrollViewProxy) async {
+        do {
+            if place.width == settled {
+                try await Task.sleep(nanoseconds: 300_000_000)
+                kept = place.first
+            } else {
+                try await Task.sleep(nanoseconds: 300_000_000)
+                // At its beginning a list stays there, with what is above it.
+                if kept > 0, pager.items.indices.contains(kept) { proxy.scrollTo(pager.items[kept].id, anchor: .top) }
+                try await Task.sleep(nanoseconds: 700_000_000)
+                settled = place.width
+            }
+        } catch {}
+    }
+}
+
+/// Which poster is first on the screen, in CardGrid's grid.
+struct GridPlace: Equatable {
+    static let least: CGFloat = 104, gap: CGFloat = 10, rowGap: CGFloat = 16
+    var width: CGFloat = 0
+    var first = 0
+
+    init() {}
+
+    /// `scrolled`: how far the grid's top is above what is seen.
+    init(width: CGFloat, scrolled: CGFloat) {
+        self.width = width
+        let columns = max(1, ((width + Self.gap) / (Self.least + Self.gap)).rounded(.down))
+        // A card is twice as tall as it is wide.
+        let row = (width - (columns - 1) * Self.gap) / columns * 2 + Self.rowGap
+        guard row > Self.rowGap else { return }
+        first = max(0, Int((scrolled / row).rounded())) * Int(columns)
     }
 }
 

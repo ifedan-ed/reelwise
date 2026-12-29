@@ -32,12 +32,12 @@ on:
   workflow_dispatch:
 
 env:
-  XCODE: /Applications/Xcode_26.6.app
+  XCODE: /Applications/Xcode_27.1.app
 
 jobs:
   iphone:
     timeout-minutes: 60
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Unit tests on an iPhone simulator
@@ -51,11 +51,13 @@ jobs:
           xcodebuild test -project MovieNight.xcodeproj -scheme MovieNight -destination "id=$dest" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 || code=$?
           grep -E "error:|Test Case .*failed|Executed|\*\* TEST" "$RUNNER_TEMP/test.log" | sort -u | tail -150 || true
+          # Failed with no failed test: the app or the simulator didn't start.
+          [ "$code" = 0 ] || { grep -iE "Testing failed|encountered an error|crash|timed out|unable to|restarting" "$RUNNER_TEMP/test.log" | sort -u | tail -30; tail -40 "$RUNNER_TEMP/test.log"; }
           exit "$code"
 
   tv:
     timeout-minutes: 60
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Unit tests on an Apple TV simulator
@@ -69,12 +71,14 @@ jobs:
           xcodebuild test -project MovieNight.xcodeproj -scheme MovieNightTV -destination "id=$dest" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1 || code=$?
           grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|\*\* TEST" "$RUNNER_TEMP/test.log" | sort -u | tail -150 || true
+          # Failed with no failed test: the app or the simulator didn't start.
+          [ "$code" = 0 ] || { grep -iE "Testing failed|encountered an error|crash|timed out|unable to|restarting" "$RUNNER_TEMP/test.log" | sort -u | tail -30; tail -40 "$RUNNER_TEMP/test.log"; }
           exit "$code"
 
   tv-walk:
     if: vars.MN_WALK_RECIPIENT != ''
     timeout-minutes: 90
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Keep the server's name out of the log
         env:
@@ -138,7 +142,7 @@ jobs:
   seekprobe:
     if: vars.MN_PROBE_RECIPIENT != ''
     timeout-minutes: 90
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Keep the server's name out of the log
         env:

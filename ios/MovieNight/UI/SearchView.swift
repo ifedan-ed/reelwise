@@ -21,6 +21,17 @@ struct SearchView: View {
 
     var body: some View {
         List {
+            // In the list, not the system's search scopes: those float over
+            // the first heading on iOS 27.
+            Picker("Kind", selection: $media) {
+                Text("All").tag("")
+                Text("Movies").tag("movie")
+                Text("Shows").tag("tv")
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
             if query.isEmpty {
                 Section("Try describing it") {
                     ForEach(["a heist that goes wrong", "80s comedies", "Tom Hanks", "space survival", "courtroom drama"], id: \.self) { idea in
@@ -91,11 +102,6 @@ struct SearchView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Search")
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Titles, people, or describe a movie")
-        .searchScopes($media) {
-            Text("All").tag("")
-            Text("Movies").tag("movie")
-            Text("Shows").tag("tv")
-        }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .task(id: text) {
