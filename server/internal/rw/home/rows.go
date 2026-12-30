@@ -46,7 +46,7 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 	if err != nil || len(items) == 0 {
 		return []schema.Row{}, nil, err
 	}
-	row := &schema.PosterRow{ID: key, Style: "poster", Items: items}
+	row := &schema.PosterRow{ID: key, Style: "poster", Items: withStory(items, page.Metas)}
 	if rest, ok := strings.CutPrefix(key, "list:"); ok {
 		id, _ := strconv.Atoi(rest)
 		l, err := r.lists.GetVisible(ctx, u.ID, int32(id))
@@ -62,6 +62,24 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 		row.More = &schema.RowMore{Key: key, Title: row.Title}
 	}
 	return []schema.Row{{Poster: row}}, nil, nil
+}
+
+// withStory gives Home's cards their story and first genres: the TV apps
+// show them above the rows for the card that has the focus.
+func withStory(cards []schema.Card, metas []*titles.Meta) []schema.Card {
+	info := make(map[string]*titles.Meta, len(metas))
+	for _, m := range metas {
+		if m != nil {
+			info[m.Key] = m
+		}
+	}
+	for i := range cards {
+		if m := info[cards[i].Key]; m != nil {
+			cards[i].Overview = m.Overview
+			cards[i].Genres = append([]string{}, m.Genres[:min(len(m.Genres), 3)]...)
+		}
+	}
+	return cards
 }
 
 // ---------------------------------------------------------------------------
@@ -126,24 +144,10 @@ func (r *routes) heroCards(ctx context.Context, u *store.User, tab string) ([]sc
 		taken[c.Key] = true
 		n++
 	}
-	info := map[string]*titles.Meta{}
-	for _, m := range append(lib, hot...) {
-		info[m.Key] = m
-	}
-	for i := range out {
-		if m := info[out[i].Key]; m != nil {
-			out[i].Overview = m.Overview
-			g := m.Genres
-			if len(g) > 3 {
-				g = g[:3]
-			}
-			out[i].Genres = append([]string{}, g...)
-		}
-	}
 	if out == nil {
 		out = []schema.Card{}
 	}
-	return out, nil
+	return withStory(out, append(lib, hot...)), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +256,7 @@ func (r *routes) because(ctx context.Context, u *store.User, tab string) ([]sche
 		}
 		k := kicker
 		out = append(out, schema.Row{Poster: &schema.PosterRow{
-			ID: fmt.Sprintf("because:%s:%d", s.media, s.id), Kicker: &k, Title: s.name, Style: "poster", Items: items,
+			ID: fmt.Sprintf("because:%s:%d", s.media, s.id), Kicker: &k, Title: s.name, Style: "poster", Items: withStory(items, perSeed[i]),
 			More: &schema.RowMore{Key: fmt.Sprintf("recs:%s:%d", s.media, s.id), Title: "Because you watched " + s.name},
 		}})
 	}
@@ -325,7 +329,7 @@ func (r *routes) aiRows(ctx context.Context, u *store.User) ([]schema.Row, *stri
 			continue
 		}
 		k := kicker
-		out = append(out, schema.Row{Poster: &schema.PosterRow{ID: fmt.Sprintf("ai:%d", i), Kicker: &k, Title: row.Theme, Style: "poster", Items: items}})
+		out = append(out, schema.Row{Poster: &schema.PosterRow{ID: fmt.Sprintf("ai:%d", i), Kicker: &k, Title: row.Theme, Style: "poster", Items: withStory(items, ms)}})
 	}
 	if len(out) > 0 {
 		// What the AI read, under the first row (docs/limits.md, Recommendations).

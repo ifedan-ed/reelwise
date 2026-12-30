@@ -501,7 +501,7 @@ func (r *routes) finishUpNext(ctx context.Context, u *store.User, cands []upNext
 			e.Request, e.Download = requestState(status[userstate.Key{Media: m, ID: id}], *e.Season)
 		}
 		if meta := metas[*e.Key]; meta != nil {
-			e.Backdrop, e.Poster = meta.BackdropPath, meta.PosterPath
+			e.Backdrop, e.Poster, e.Overview = meta.BackdropPath, meta.PosterPath, meta.Overview
 			if c.own && meta.Title != "" {
 				e.Title = meta.Title
 			}

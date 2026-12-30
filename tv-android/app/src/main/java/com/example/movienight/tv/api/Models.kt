@@ -77,6 +77,7 @@ data class UpNext(
     val progress: Int = 0,
     val playable: Boolean = true,
     @SerialName("runtime_min") val runtimeMin: Int? = null,
+    val overview: String? = null,
 )
 
 @Serializable

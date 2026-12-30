@@ -5651,6 +5651,12 @@
       "default": false,
       "type": "boolean"
      },
+     "overview": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "playable": {
       "default": true,
       "type": "boolean"

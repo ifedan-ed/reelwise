@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -116,7 +115,6 @@ fun HomeScreen() {
             // sideways scrolling keeps the TV's own behaviour (rowSpec).
             val rowSpec = LocalBringIntoViewSpec.current
             val list = rememberLazyListState()
-            val scope = rememberCoroutineScope()
             // Every row group's rows, loaded side by side, in the spec's order.
             val specRows = spec?.getOrNull()?.rows.orEmpty()
             val groups = remember(tab) { mutableStateMapOf<String, List<HomeRow>>() }
@@ -126,8 +124,20 @@ fun HomeScreen() {
             val rows = specRows.flatMap { g -> groups[g.key].orEmpty().map { g.key to it } }
                 .filter { (_, r) -> when (r) { is PosterRow -> r.items.isNotEmpty(); is WideRow -> r.items.isNotEmpty() } }
             val heroCount = if (hero.isNotEmpty()) 1 else 0
-            val toTop: (Int) -> Modifier = { index ->
-                Modifier.onFocusChanged { if (it.hasFocus) scope.launch { list.animateScrollToItem(index) } }
+            // The row with the focus stays at the top. Rows load side by side,
+            // so one above it can come in after it took the focus and push it
+            // down off the screen: its place is followed by its name, not by
+            // the index it had then. Moving to another row glides; a row
+            // pushed by others goes back at once, so it is not seen moving.
+            var focusRow by remember(tab) { mutableStateOf<String?>(null) }
+            val toTop: (String) -> Modifier = { id -> Modifier.onFocusChanged { if (it.hasFocus) focusRow = id } }
+            val focusAt = rowIndex(focusRow, rows.map { (g, r) -> rowId(g, r) }, heroCount)
+            var toppedRow by remember(tab) { mutableStateOf<String?>(null) }
+            LaunchedEffect(focusRow, focusAt) {
+                if (focusAt < 0) return@LaunchedEffect
+                val moved = toppedRow != focusRow
+                toppedRow = focusRow
+                if (moved) list.animateScrollToItem(focusAt) else list.scrollToItem(focusAt)
             }
             // Every row is in (or failed): the list's order is final.
             val allLoaded = spec != null && specRows.all { groups.containsKey(it.key) }
@@ -158,17 +168,17 @@ fun HomeScreen() {
             }
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoFocusScroll) {
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 200.dp)) {
-                    if (hero.isNotEmpty()) item("featured") {
+                    if (hero.isNotEmpty()) item(FEATURED) {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
-                            CardRow("Featured", hero, { it.key }, RailInset, toTop(0), first = first, id = "featured") { c, m ->
+                            CardRow("Featured", hero, { it.key }, RailInset, toTop(FEATURED), first = first, id = FEATURED) { c, m ->
                                 WideCard(api.image(c.backdrop, "w780"), c.title, listOfNotNull(c.year?.toString(), c.vote?.let { "★ $it" }).joinToString("  ·  "),
                                     300.dp, { nav.title(c.mediaType, c.tmdbId) }, m, onFocus = { spot = c.spot(null) })
                             }
                         }
                     }
-                    itemsIndexed(rows, key = { _, (g, r) -> "$tab:$g:${r.id}" }) { i, (g, r) ->
+                    items(rows, key = { (g, r) -> "$tab:$g:${r.id}" }) { (g, r) ->
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
-                            RowOf(r, rowId(g, r), tab, toTop(i + heroCount)) { spot = it }
+                            RowOf(r, rowId(g, r), tab, toTop(rowId(g, r))) { spot = it }
                         }
                     }
                     spec?.exceptionOrNull()?.let { e -> item("error") { Message(e.message ?: "Something went wrong") } }
@@ -181,6 +191,17 @@ fun HomeScreen() {
 /** After a page's list is in, how long its saved focus has to come back
  * before the page's first button or card takes it instead. */
 const val RESTORE_WAIT_MS = 1200L
+
+/** Featured's name, among Home's row names. */
+const val FEATURED = "featured"
+
+/** Where Home's row [id] is in the list: Featured first when it is there
+ * ([heroCount] 1), then [rows] in order; -1 when it is not (or not yet) in. */
+fun rowIndex(id: String?, rows: List<String>, heroCount: Int): Int = when (id) {
+    null -> -1
+    FEATURED -> if (heroCount > 0) 0 else -1
+    else -> rows.indexOf(id).let { if (it < 0) -1 else it + heroCount }
+}
 
 /** A Home row's name in a saved focus ("row group:row"). */
 private fun rowId(group: String, r: HomeRow) = "$group:${r.id}"
@@ -208,7 +229,7 @@ private fun RowOf(r: HomeRow, id: String, tab: String, modifier: Modifier, onSpo
     when (r) {
         is WideRow -> CardRow(r.title, r.items, { it.key ?: (it.title + it.season + it.episode) }, RailInset, modifier, id = id) { e, m ->
             WideCard(e.picture(api), e.title, e.subtitle ?: e.runtimeMin?.let { "$it min" }, 250.dp, { nav.openUpNext(e) }, m,
-                progress = e.progress, onFocus = { onSpot(Spot(e.title, e.backdrop, e.subtitle ?: "", null, r.title)) })
+                progress = e.progress, onFocus = { onSpot(Spot(e.title, e.backdrop, e.subtitle ?: "", e.overview, r.title)) })
         }
         is PosterRow -> CardRow(r.title, r.items, { it.key }, RailInset, modifier, id = id,
             seeAll = r.seeAll(tab)?.let { grid -> { nav.push(grid) } }, titleAction = false) { c, m ->

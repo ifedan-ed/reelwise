@@ -200,6 +200,10 @@ func TestPersonalRowsArePagedAndTheyAreThePersonsOwn(t *testing.T) {
 	if len(row["items"].([]any)) != rows.RowSize || row["more"].(map[string]any)["key"] != "watchlist" || row["title"] != "Plan to watch" {
 		t.Fatal(row)
 	}
+	// The story and genres a TV shows above the rows for the focused card.
+	if c := row["items"].([]any)[0].(map[string]any); c["overview"] == nil || len(c["genres"].([]any)) == 0 {
+		t.Fatal(c)
+	}
 }
 
 func TestUnwatchedIsTheLibraryNotYetWatchedInADailyOrder(t *testing.T) {
@@ -241,7 +245,7 @@ func TestUpNextShowsEveryItemOnePerShow(t *testing.T) {
 		t.Fatal(len(got), row["style"])
 	}
 	m := got[0].(map[string]any)
-	if m["key"] != "movie:1" || m["progress"] != 40.0 || m["runtime_min"] != 120.0 || m["poster"] != "/p1.jpg" {
+	if m["key"] != "movie:1" || m["progress"] != 40.0 || m["runtime_min"] != 120.0 || m["poster"] != "/p1.jpg" || m["overview"] == nil {
 		t.Fatal(m)
 	}
 	ep := got[26].(map[string]any)
@@ -497,6 +501,10 @@ func TestBecauseYouWatchedLooksPastALongBinge(t *testing.T) {
 		}
 	}
 	r0 := got[0].(map[string]any)
+	// The story and genres a TV shows above the rows for the focused card.
+	if c := r0["items"].([]any)[0].(map[string]any); c["overview"] == nil || len(c["genres"].([]any)) == 0 {
+		t.Fatal(c)
+	}
 	if r0["kicker"] != "Because you watched" || !strings.HasPrefix(r0["id"].(string), "because:") ||
 		!strings.HasPrefix(r0["more"].(map[string]any)["key"].(string), "recs:") {
 		t.Fatal(r0)
@@ -585,6 +593,10 @@ func TestPickedForYouShowsTheCachedRowsAndWhatTheAIRead(t *testing.T) {
 	r0 := rs[0].(map[string]any)
 	if r0["title"] != "Heists" || r0["kicker"] != "Picked for you" || r0["subtitle"] != "From your 60 latest of 70 films" || len(r0["items"].([]any)) != 1 {
 		t.Fatal(r0)
+	}
+	// The story and genres a TV shows above the rows for the focused card.
+	if c := r0["items"].([]any)[0].(map[string]any); c["overview"] == nil || len(c["genres"].([]any)) == 0 {
+		t.Fatal(c)
 	}
 	// Fresh rows of the model in use: the worker is not asked.
 	if aiAsked(t, s, uid) {

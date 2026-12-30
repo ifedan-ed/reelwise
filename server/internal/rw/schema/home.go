@@ -40,6 +40,8 @@ type UpNextItem struct {
 	// AirDate and Still are TMDB's, for a next episode the worker found.
 	AirDate *string `json:"air_date" required:"false" nullable:"true"`
 	Still   *string `json:"still" required:"false" nullable:"true"`
+	// Overview is the film's or show's story, for a TV's spotlight.
+	Overview *string `json:"overview" required:"false" nullable:"true"`
 }
 
 // RowMore is where a row's "See all" goes.

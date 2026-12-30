@@ -3839,6 +3839,7 @@ export interface components {
             media_type?: "movie" | "tv" | null;
             /** @default false */
             new: boolean;
+            overview?: string | null;
             /** @default true */
             playable: boolean;
             poster?: string | null;
