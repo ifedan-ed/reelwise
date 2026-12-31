@@ -155,6 +155,24 @@ type WatchNext struct {
 	Title   string `json:"title"`
 }
 
+// WatchFile is the file as it is on the server and what is done to it on
+// its way to the player: the info screen's words.
+type WatchFile struct {
+	Container      string  `json:"container" doc:"mkv, mp4, ..."`
+	SizeBytes      int64   `json:"size_bytes"`
+	BitRate        int64   `json:"bit_rate,omitempty" required:"false" doc:"the whole file's, bits per second"`
+	Video          string  `json:"video" doc:"the picture's codec (h264, hevc, ...); empty: no picture"`
+	Width          int     `json:"width"`
+	Height         int     `json:"height"`
+	FPS            float64 `json:"fps,omitempty" required:"false"`
+	HDR            string  `json:"hdr" doc:"Dolby Vision (by the file's name), HDR10, HLG or empty"`
+	Sound          string  `json:"sound" doc:"the playing track's format, as a receiver names it; empty: no sound"`
+	SoundChannels  int     `json:"sound_channels"`
+	VideoConverted bool    `json:"video_converted" doc:"the server converts the picture"`
+	SoundConverted bool    `json:"sound_converted" doc:"the server converts the sound"`
+	ToneMapped     bool    `json:"tone_mapped" doc:"the server turns HDR into an ordinary picture"`
+}
+
 // WatchOut is everything the player needs.
 type WatchOut struct {
 	Ticket         string           `json:"ticket" doc:"the stream ticket: in every stream address and every report"`
@@ -186,6 +204,7 @@ type WatchOut struct {
 	Source         string           `json:"source,omitempty" required:"false" enum:"library,jellyfin" doc:"where the file comes from: Reelwise's own library or Jellyfin"`
 	Qualities      []WatchQuality   `json:"qualities" nullable:"false" doc:"the Quality presets that shrink this file, largest first; empty for a small file"`
 	Quality        string           `json:"quality" doc:"the preset this stream is shrunk to; empty: the file's own quality (also when the asked preset would not shrink it)"`
+	File           *WatchFile       `json:"file,omitempty" required:"false" doc:"the file and what is done to it, for one of Reelwise's own library"`
 	QualityBusy    bool             `json:"quality_busy,omitempty" required:"false" doc:"a preset was asked for, every transcode slot was taken, and the film plays at its own quality instead"`
 }
 

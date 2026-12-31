@@ -107,6 +107,14 @@ type Problem struct {
 
 func (p *Problem) Error() string { return Labels[p.Source] + " " + p.Msg }
 
+// Brief is the problem without the site's own words (telemetry.Briefer).
+func (p *Problem) Brief() string {
+	if p.Status == 0 {
+		return Labels[p.Source] + " failed"
+	}
+	return Labels[p.Source] + fmt.Sprintf(": HTTP %d", p.Status)
+}
+
 // Labels are the sources' names as people read them.
 var Labels = map[string]string{
 	"opensubtitles": "OpenSubtitles", "subdl": "SubDL", "subsource": "SubSource",

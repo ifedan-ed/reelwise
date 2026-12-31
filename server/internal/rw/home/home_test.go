@@ -619,3 +619,46 @@ func TestAListRowCarriesItsListAndGroup(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// What a film is (4K, Dolby Vision, Dolby Atmos) is on its card and on Up
+// next's, and an episode's on Up next's; a show's own card has none.
+func TestHomeSaysWhatAFilmIs(t *testing.T) {
+	s, _ := testenv.StartFaked(t, testbase.BaseEnv(t))
+	alice := s.Client("alice", true)
+	get(t, alice, "/api/v1/home")
+	s.Exec(t, `INSERT INTO media_libraries (name, kind, paths) VALUES ('Films', 'movies', '{/films}')`)
+	file := func(size int, path, media string, id int, season, episode *int, width int, sound string) {
+		s.Exec(t, `INSERT INTO media_files (library_id, path, size, mtime, probe, media_type, parsed_title, season, episode, tmdb_id)
+			SELECT min(id), $1, $2::bigint, 1, jsonb_build_object('streams', jsonb_build_array(
+				jsonb_build_object('type', 'video', 'codec', 'hevc', 'width', $7::int, 'height', $7::int * 9 / 16, 'bit_depth', 10, 'transfer', 'smpte2084'),
+				jsonb_build_object('type', 'audio', 'index', 1, 'codec', 'eac3', 'profile', $8::text, 'channels', 6))),
+				$3, 'x', $5, $6, $4::int FROM media_libraries`, path, size, media, id, season, episode, width, sound)
+	}
+	// Two copies: the one Play takes, the biggest, is the one named.
+	file(9, "/films/603/Movie.2160p.DoVi.mkv", "movie", 603, nil, nil, 3840, "Dolby Digital Plus + Dolby Atmos")
+	file(3, "/films/603/Movie.1080p.mkv", "movie", 603, nil, nil, 1920, "")
+	file(2, "/shows/1399/S01E01.mkv", "tv", 1399, n(1), n(1), 1920, "")
+	file(2, "/shows/1399/S01E02.mkv", "tv", 1399, n(1), n(2), 1280, "")
+	s.Exec(t, `INSERT INTO watchlist (user_id, media_type, tmdb_id, added_at, source)
+		SELECT u.id, m, i, now(), 'app' FROM users u, (VALUES ('movie', 603), ('movie', 605), ('tv', 1399)) v(m, i) WHERE u.username = 'alice'`)
+	want := map[string]string{"movie:603": "[4K Dolby Vision Dolby Atmos]", "movie:605": "<nil>", "tv:1399": "<nil>"}
+	row := get(t, alice, "/api/v1/rows/watchlist")["rows"].([]any)[0].(map[string]any)
+	for _, c := range items(row) {
+		if k := c["key"].(string); fmt.Sprint(c["quality"]) != want[k] {
+			t.Errorf("%s: %v, want %s", k, c["quality"], want[k])
+		}
+		delete(want, c["key"].(string))
+	}
+	if len(want) != 0 {
+		t.Fatal("not on the row:", want)
+	}
+	progress(t, s, "alice", "movie", 603, nil, nil, 1500, 6000, time.Minute)
+	progress(t, s, "alice", "episode", 1399, n(1), n(2), 600, 3000, time.Hour)
+	got := map[string]string{}
+	for _, c := range upNext(t, alice, "for_you") {
+		got[c["key"].(string)] = fmt.Sprint(c["quality"])
+	}
+	if got["movie:603"] != "[4K Dolby Vision Dolby Atmos]" || got["tv:1399"] != "[720p HDR10 5.1]" {
+		t.Fatal(got)
+	}
+}

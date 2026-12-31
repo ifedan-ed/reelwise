@@ -117,6 +117,12 @@ services:
       MEDIA_CACHE_DIR: /cache
       MEDIA_MAX_TRANSCODES: ${MEDIA_MAX_TRANSCODES:-2}
       MEDIA_HWACCEL: ${MEDIA_HWACCEL:-none}
+      # An OpenTelemetry receiver, off while empty (docs/configuration.md#opentelemetry).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-}
+      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-}
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-}
     volumes:
       - ${MEDIA_FOLDER:?set MEDIA_FOLDER in .env to the folder that holds your films and shows}:/media:ro
       - movienight-media-cache:/cache

@@ -2,6 +2,7 @@ package home
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -10,6 +11,8 @@ import (
 
 	"movienight/server/internal/airows"
 	"movienight/server/internal/homecfg"
+	"movienight/server/internal/media/facts"
+	"movienight/server/internal/media/probe"
 	"movienight/server/internal/rows"
 	"movienight/server/internal/rw/schema"
 	"movienight/server/internal/store"
@@ -46,7 +49,10 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 	if err != nil || len(items) == 0 {
 		return []schema.Row{}, nil, err
 	}
-	row := &schema.PosterRow{ID: key, Style: "poster", Items: withStory(items, page.Metas)}
+	if items, err = r.forTV(ctx, items, page.Metas); err != nil {
+		return nil, nil, err
+	}
+	row := &schema.PosterRow{ID: key, Style: "poster", Items: items}
 	if rest, ok := strings.CutPrefix(key, "list:"); ok {
 		id, _ := strconv.Atoi(rest)
 		l, err := r.lists.GetVisible(ctx, u.ID, int32(id))
@@ -64,9 +70,11 @@ func (r *routes) buildRows(ctx context.Context, u *store.User, tab, key string) 
 	return []schema.Row{{Poster: row}}, nil, nil
 }
 
-// withStory gives Home's cards their story and first genres: the TV apps
-// show them above the rows for the card that has the focus.
-func withStory(cards []schema.Card, metas []*titles.Meta) []schema.Card {
+// forTV gives Home's cards what the TV apps show above the rows for the
+// card that has the focus: the story, the first genres, and what a film in
+// the library is (4K, Dolby Vision, Dolby Atmos). A show has no one answer
+// to that: its episodes differ, and Up next names the episode's.
+func (r *routes) forTV(ctx context.Context, cards []schema.Card, metas []*titles.Meta) ([]schema.Card, error) {
 	info := make(map[string]*titles.Meta, len(metas))
 	for _, m := range metas {
 		if m != nil {
@@ -79,7 +87,54 @@ func withStory(cards []schema.Card, metas []*titles.Meta) []schema.Card {
 			cards[i].Genres = append([]string{}, m.Genres[:min(len(m.Genres), 3)]...)
 		}
 	}
-	return cards
+	var films []played
+	for _, c := range cards {
+		if c.MediaType == "movie" && c.InLibrary {
+			films = append(films, played{"movie", c.TMDBID, -1, -1})
+		}
+	}
+	labels, err := r.quality(ctx, films)
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range cards {
+		if c.MediaType == "movie" {
+			cards[i].Quality = labels[played{"movie", c.TMDBID, -1, -1}]
+		}
+	}
+	return cards, nil
+}
+
+// played is a film (season and episode -1) or an episode.
+type played struct {
+	media               string
+	id, season, episode int
+}
+
+// quality is what the library's files of these are, in a few words each
+// (facts.Labels), in one query for the page.
+func (r *routes) quality(ctx context.Context, of []played) (map[played][]string, error) {
+	if len(of) == 0 {
+		return nil, nil
+	}
+	var p store.MediaStreamsParams
+	for _, x := range of {
+		p.Medias, p.Ids = append(p.Medias, x.media), append(p.Ids, int32(x.id))
+		p.Seasons, p.Episodes = append(p.Seasons, int32(x.season)), append(p.Episodes, int32(x.episode))
+	}
+	files, err := r.d.Q.MediaStreams(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("the files' quality: %w", err)
+	}
+	out := make(map[played][]string, len(files))
+	for _, f := range files {
+		var pr probe.Probe
+		if err := json.Unmarshal(f.Streams, &pr.Streams); err != nil {
+			return nil, fmt.Errorf("the files' quality: %w", err)
+		}
+		out[played{f.MediaType, int(f.TmdbID), int(f.Season), int(f.Episode)}] = facts.Labels(&pr, f.Path)
+	}
+	return out, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +202,7 @@ func (r *routes) heroCards(ctx context.Context, u *store.User, tab string) ([]sc
 	if out == nil {
 		out = []schema.Card{}
 	}
-	return withStory(out, append(lib, hot...)), nil
+	return r.forTV(ctx, out, append(lib, hot...))
 }
 
 // ---------------------------------------------------------------------------
@@ -254,9 +309,12 @@ func (r *routes) because(ctx context.Context, u *store.User, tab string) ([]sche
 		if len(items) == 0 {
 			continue
 		}
+		if items, err = r.forTV(ctx, items, perSeed[i]); err != nil {
+			return nil, err
+		}
 		k := kicker
 		out = append(out, schema.Row{Poster: &schema.PosterRow{
-			ID: fmt.Sprintf("because:%s:%d", s.media, s.id), Kicker: &k, Title: s.name, Style: "poster", Items: withStory(items, perSeed[i]),
+			ID: fmt.Sprintf("because:%s:%d", s.media, s.id), Kicker: &k, Title: s.name, Style: "poster", Items: items,
 			More: &schema.RowMore{Key: fmt.Sprintf("recs:%s:%d", s.media, s.id), Title: "Because you watched " + s.name},
 		}})
 	}
@@ -328,8 +386,11 @@ func (r *routes) aiRows(ctx context.Context, u *store.User) ([]schema.Row, *stri
 		if len(items) == 0 {
 			continue
 		}
+		if items, err = r.forTV(ctx, items, ms); err != nil {
+			return nil, nil, err
+		}
 		k := kicker
-		out = append(out, schema.Row{Poster: &schema.PosterRow{ID: fmt.Sprintf("ai:%d", i), Kicker: &k, Title: row.Theme, Style: "poster", Items: withStory(items, ms)}})
+		out = append(out, schema.Row{Poster: &schema.PosterRow{ID: fmt.Sprintf("ai:%d", i), Kicker: &k, Title: row.Theme, Style: "poster", Items: items}})
 	}
 	if len(out) > 0 {
 		// What the AI read, under the first row (docs/limits.md, Recommendations).

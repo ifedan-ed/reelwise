@@ -186,6 +186,15 @@ alike:
   error events, strips users, headers and query strings, and forwards them
   with the configured DSN. It needs no database query, and the client has
   its answer before the forward starts.
+- `internal/telemetry` sends timelines, the log, errors and request numbers
+  to an OpenTelemetry receiver, when one is set
+  ([configuration](../docs/configuration.md#opentelemetry)). `clean.go`
+  decides what may leave: a new log attribute stays out until its key is in
+  `kept`, a log message is a fixed text (a test reads every call), and an
+  error goes as its Go types, never its text. An error type whose status or
+  service is worth sending has a `Brief()` of fixed words. New calls
+  to a service go through `telemetry.Client`; a new kind of queued work
+  starts with `telemetry.Job`.
 - `internal/spelling` is the search vocabulary. The catalog build counts
   words with it (`AddWords`, `Keep`) and the words of people's names
   (`AddName`, `KeepNames`), and search reads the result (`catalog_vocab`,

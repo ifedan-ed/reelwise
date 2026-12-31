@@ -58,7 +58,13 @@ data class Card(
     val genres: List<String>? = null,
     @SerialName("in_library") val inLibrary: Boolean = false,
     @SerialName("hero_label") val heroLabel: String? = null,
+    /** A film in the library: what its file is ("4K", "Dolby Vision", "Dolby Atmos"). */
+    val quality: List<String> = emptyList(),
 )
+
+/** A title's own lettering (GET .../title/{m}/{id}/logo); null: it has none. */
+@Serializable
+data class Logo(val logo: String? = null)
 
 /** A Continue watching / Up next card. */
 @Serializable
@@ -78,6 +84,7 @@ data class UpNext(
     val playable: Boolean = true,
     @SerialName("runtime_min") val runtimeMin: Int? = null,
     val overview: String? = null,
+    val quality: List<String> = emptyList(),
 )
 
 @Serializable
@@ -328,6 +335,25 @@ data class WatchSegment(val kind: String, @SerialName("start_s") val startS: Dou
 @Serializable
 data class WatchChapter(@SerialName("start_s") val startS: Double, val name: String = "")
 
+/** The file as it is on the server, and what the server does to it on its
+ * way (Reelwise's own library only). */
+@Serializable
+data class WatchFile(
+    val container: String = "",
+    @SerialName("size_bytes") val sizeBytes: Long = 0,
+    @SerialName("bit_rate") val bitRate: Long = 0,
+    val video: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+    val fps: Double = 0.0,
+    val hdr: String = "",
+    val sound: String = "",
+    @SerialName("sound_channels") val soundChannels: Int = 0,
+    @SerialName("video_converted") val videoConverted: Boolean = false,
+    @SerialName("sound_converted") val soundConverted: Boolean = false,
+    @SerialName("tone_mapped") val toneMapped: Boolean = false,
+)
+
 @Serializable
 data class WatchOut(
     val ticket: String,
@@ -357,6 +383,7 @@ data class WatchOut(
     val chapters: List<WatchChapter> = emptyList(),
     val segments: List<WatchSegment> = emptyList(),
     val next: WatchNext? = null,
+    val file: WatchFile? = null,
 )
 
 @Serializable

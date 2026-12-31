@@ -80,6 +80,44 @@ Keep your `.env` too: `SECRET_KEY` decrypts the stored Jellyfin tokens.
 
 `docker compose logs api` and `docker compose logs worker` show one JSON line per event. Each request has an id (sent back as the `X-Request-ID` header, and `rid` on every line it wrote), so `grep <id>` finds one request's lines. The logs carry no search text, titles, names, usernames or email addresses: people appear by numeric id, query strings are cut, and email addresses are replaced. Logs rotate by size (`LOG_MAX_SIZE`, `LOG_MAX_FILES`; 5 × 10 MB per container by default).
 
+### Sending logs and timelines to a monitoring tool
+
+Reelwise can send what it logs to any tool that takes OpenTelemetry
+(OTLP), such as Grafana Alloy, the OpenTelemetry Collector, Jaeger or
+SigNoz. In `.env`:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318
+```
+
+Then run `docker compose up -d`. The address must be one the containers
+can reach: put your collector on Reelwise's Docker network, or use the
+address of the machine it runs on. A media service on another machine
+takes the same line in its own `.env`.
+
+| What | What it holds |
+|---|---|
+| Timelines (traces) | Each request and each background job, with its database queries and its calls to the media service, Jellyfin, TMDB, Radarr and the other services |
+| Logs | The lines of the log, each with its timeline's id (`trace_id`, also in the printed line) |
+| Errors | Log records with `exception.type`, `exception.message` and `exception.stacktrace` |
+| Numbers (metrics) | `http.server.request.duration`: how many requests each route had and how long they took. A film counts until its last byte is sent |
+
+They appear as `reelwise-api`, `reelwise-worker` and `reelwise-media`.
+
+What is sent holds less than the log on the server: no names or numeric
+ids of people, no titles, searches, file names, folders, addresses or
+stream links. An error is sent as its kind, such as `Radarr: HTTP 400`,
+`Postgres error 23505` or `no such file or directory`. Its full text is in
+the log on the server: search there for the same `trace_id`. Health checks
+have no timeline.
+
+Nothing waits for your collector. When it is slow or down, Reelwise drops
+what it can't hold and writes a warning at most every five minutes.
+
+To send timelines only, for example straight to Jaeger or Tempo, add
+`OTEL_LOGS_EXPORTER=none` and `OTEL_METRICS_EXPORTER=none`. The other
+settings are in [configuration](configuration.md#opentelemetry).
+
 ## Admin commands
 
 | Command | What it does |
@@ -142,6 +180,9 @@ ever had their numeric id.
   query; no names, emails, tokens or request bodies. The website and the
   app send them through Reelwise, so the collector never sees a visitor's
   IP address.
+- An OpenTelemetry receiver, when one is set up, gets the log's lines and
+  the timelines without names, ids, titles, searches, files or addresses
+  ([Sending logs](#sending-logs-and-timelines-to-a-monitoring-tool)).
 - People download their data in Profile → Download my data
   (`/api/v1/export`, one JSON file).
 

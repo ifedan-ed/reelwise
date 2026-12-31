@@ -316,6 +316,15 @@ func tmdbRoute(_ *Server, w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		Reply(w, JSON{"results": out, "total_pages": 1})
+	case len(parts) == 3 && parts[2] == "images":
+		// Title 604 has only an SVG; the others an English logo behind a
+		// better voted French one.
+		logo := func(lang, file string) JSON { return JSON{"iso_639_1": lang, "file_path": file} }
+		if parts[1] == "604" {
+			Reply(w, JSON{"logos": []JSON{logo("en", "/l604.svg")}})
+			return
+		}
+		Reply(w, JSON{"logos": []JSON{logo("fr", "/fr"+parts[1]+".png"), logo("en", "/l"+parts[1]+".png")}})
 	case len(parts) == 3 && parts[2] == "similar":
 		Reply(w, JSON{"results": []JSON{}, "total_pages": 0})
 	case parts[0] == "discover" || parts[0] == "trending":

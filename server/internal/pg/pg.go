@@ -29,6 +29,7 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	// is picked up without restarting the app.
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 10 * time.Minute
+	cfg.ConnConfig.Tracer = tracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: %w", err)

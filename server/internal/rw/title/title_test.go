@@ -63,6 +63,28 @@ func ok(t *testing.T, c *testenv.Client, method, path string, body ...string) ma
 	return call(t, c, http.StatusOK, method, path, body...)
 }
 
+func TestATitlesLogo(t *testing.T) {
+	e := start(t)
+	if d := ok(t, e.alice, "GET", "/api/v1/title/movie/603/logo"); d["logo"] != "/l603.png" {
+		t.Fatal(d)
+	}
+	// Only an SVG, which is not served here: none.
+	if d := ok(t, e.alice, "GET", "/api/v1/title/movie/604/logo"); d["logo"] != nil {
+		t.Fatal(d)
+	}
+	// Both answers are kept, the "none" too.
+	e.f.TMDB.Override("GET /movie/603/images", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	e.f.TMDB.Override("GET /movie/604/images", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	e.f.TMDB.Override("GET /tv/1399/images", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	if d := ok(t, e.alice, "GET", "/api/v1/title/movie/603/logo"); d["logo"] != "/l603.png" {
+		t.Fatal(d)
+	}
+	if d := ok(t, e.alice, "GET", "/api/v1/title/movie/604/logo"); d["logo"] != nil {
+		t.Fatal(d)
+	}
+	call(t, e.alice, http.StatusBadGateway, "GET", "/api/v1/title/tv/1399/logo")
+}
+
 func TestTheTitlePage(t *testing.T) {
 	e := start(t)
 	d := ok(t, e.alice, "GET", "/api/v1/title/movie/603")

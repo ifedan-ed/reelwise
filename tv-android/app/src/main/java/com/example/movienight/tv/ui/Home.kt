@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,13 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Text
 import com.example.movienight.tv.api.Api
 import com.example.movienight.tv.api.Card
 import com.example.movienight.tv.api.Cards
@@ -42,12 +37,24 @@ import com.example.movienight.tv.api.UpNext
 import com.example.movienight.tv.api.WideRow
 
 /** What the spotlight shows for the focused card. */
-data class Spot(val title: String, val backdrop: String?, val line: String, val overview: String?, val kicker: String?)
-
-fun Card.spot(kicker: String?) = Spot(
-    title, backdrop, listOfNotNull(year?.toString(), if (mediaType == "tv") "Show" else "Movie", vote?.let { "★ $it" },
-        genres?.take(2)?.joinToString(", ")?.ifEmpty { null }).joinToString("  ·  "), overview, kicker ?: heroLabel,
+data class Spot(
+    val title: String,
+    val backdrop: String?,
+    val line: String,
+    val overview: String?,
+    /** A word above the title ("New in your library"). */
+    val kicker: String? = null,
+    val media: String = "movie",
+    val id: Int? = null,
+    val quality: List<String> = emptyList(),
 )
+
+fun Card.spot() = Spot(
+    title, backdrop, listOfNotNull(year?.toString(), if (mediaType == "tv") "Show" else "Movie", vote?.let { "★ $it" },
+        genres?.take(2)?.joinToString(", ")?.ifEmpty { null }).joinToString("  ·  "), overview, heroLabel, mediaType, tmdbId, quality,
+)
+
+fun UpNext.spot() = Spot(title, backdrop, subtitle ?: "", overview, media = mediaType ?: "movie", id = tmdbId, quality = quality)
 
 /** A Continue watching card's picture: its backdrop, Jellyfin's, or the episode's still. */
 fun UpNext.picture(api: Api): String? = when {
@@ -70,9 +77,9 @@ fun Nav.openUpNext(e: UpNext) {
 private val TABS = listOf("for_you" to "For You", "movies" to "Movies", "shows" to "Shows")
 
 /**
- * Home: a spotlight on top (the focused title's backdrop, name, facts and
- * story) and under it the rows the website's Home rows setting chose,
- * Featured first. The spotlight follows the focus.
+ * Home: the focused title's picture across the screen with its lettering,
+ * facts and story (Cinema.kt), and under it one of the rows the website's
+ * Home rows setting chose, Featured first. The picture follows the focus.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -88,25 +95,17 @@ fun HomeScreen() {
     val hero by produceState<List<Card>>(emptyList(), tab) { value = attempt { api.get<Cards>("/api/v1/hero?tab=$tab").items }.getOrDefault(emptyList()) }
     val spec by produceState<Result<HomeSpec>?>(null, tab) { value = attempt { api.get<HomeSpec>("/api/v1/home?tab=$tab") } }
     var spot by remember(tab) { mutableStateOf<Spot?>(null) }
-    val shown = spot ?: hero.firstOrNull()?.spot(null)
+    val shown = spot ?: hero.firstOrNull()?.spot()
     val first = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(api.image(shown?.backdrop, "w1280"))
+        CinemaBackdrop(api.image(shown?.backdrop, "w1280"))
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(start = RailInset, end = Tv.safeX, top = Tv.safeY).height(236.dp)) {
+            Column(Modifier.padding(start = RailInset, end = Tv.safeX, top = Tv.safeY).height(262.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TABS.forEach { (id, label) -> TvChip(label, tab == id, { tab = id }, tag = "home-tab-$id") }
                 }
-                if (shown != null) {
-                    Column(Modifier.padding(top = 18.dp).widthIn(max = 540.dp)) {
-                        shown.kicker?.let { Text(it.uppercase(), color = Palette.accent, fontSize = Tv.small, fontWeight = FontWeight.Bold, letterSpacing = Tv.small * 0.1f) }
-                        Text(shown.title, color = Palette.text, fontSize = Tv.hero, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("spot-title"))
-                        if (shown.line.isNotEmpty()) Text(shown.line, color = Palette.text2, fontSize = Tv.body, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        shown.overview?.let { Text(it, color = Palette.text, fontSize = Tv.body, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-                    }
-                }
+                if (shown != null) Spotlight(shown, Modifier.weight(1f).padding(bottom = 12.dp))
             }
             // Rows scroll whole: the row that takes the focus moves to the top
             // of the list (by its index, deterministic), so the row before it
@@ -172,7 +171,7 @@ fun HomeScreen() {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
                             CardRow("Featured", hero, { it.key }, RailInset, toTop(FEATURED), first = first, id = FEATURED) { c, m ->
                                 WideCard(api.image(c.backdrop, "w780"), c.title, listOfNotNull(c.year?.toString(), c.vote?.let { "★ $it" }).joinToString("  ·  "),
-                                    300.dp, { nav.title(c.mediaType, c.tmdbId) }, m, onFocus = { spot = c.spot(null) })
+                                    300.dp, { nav.title(c.mediaType, c.tmdbId) }, m, onFocus = { spot = c.spot() })
                             }
                         }
                     }
@@ -185,6 +184,7 @@ fun HomeScreen() {
                 }
             }
         }
+        RailShade()
     }
 }
 
@@ -229,12 +229,12 @@ private fun RowOf(r: HomeRow, id: String, tab: String, modifier: Modifier, onSpo
     when (r) {
         is WideRow -> CardRow(r.title, r.items, { it.key ?: (it.title + it.season + it.episode) }, RailInset, modifier, id = id) { e, m ->
             WideCard(e.picture(api), e.title, e.subtitle ?: e.runtimeMin?.let { "$it min" }, 250.dp, { nav.openUpNext(e) }, m,
-                progress = e.progress, onFocus = { onSpot(Spot(e.title, e.backdrop, e.subtitle ?: "", e.overview, r.title)) })
+                progress = e.progress, onFocus = { onSpot(e.spot()) })
         }
         is PosterRow -> CardRow(r.title, r.items, { it.key }, RailInset, modifier, id = id,
             seeAll = r.seeAll(tab)?.let { grid -> { nav.push(grid) } }, titleAction = false) { c, m ->
             PosterCard(api.image(c.poster), c.title, 112.dp, { nav.title(c.mediaType, c.tmdbId) }, m,
-                onFocus = { onSpot(c.spot(r.title)) }, mark = if (c.inLibrary) Palette.ok else null)
+                onFocus = { onSpot(c.spot()) }, mark = if (c.inLibrary) Palette.ok else null)
         }
     }
 }

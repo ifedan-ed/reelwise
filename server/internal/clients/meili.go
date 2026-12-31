@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // Meilisearch indexes: the Jellyfin library, and the TMDB catalog (every
@@ -42,9 +44,12 @@ type MeiliError struct {
 
 func (e *MeiliError) Error() string { return "Meilisearch: " + e.Msg }
 
+// Brief is the error without Meilisearch's own words (telemetry.Briefer).
+func (e *MeiliError) Brief() string { return "Meilisearch: HTTP " + strconv.Itoa(e.Status) }
+
 // NewMeili makes the client.
 func NewMeili(c *http.Client, base, apiKey, embedderModel string, maxHits int, log *slog.Logger) *Meili {
-	return &Meili{http: c, base: strings.TrimRight(base, "/"), apiKey: apiKey, embedderModel: embedderModel, maxHits: maxHits, log: log}
+	return &Meili{http: telemetry.Client("meilisearch", c), base: strings.TrimRight(base, "/"), apiKey: apiKey, embedderModel: embedderModel, maxHits: maxHits, log: log}
 }
 
 func (m *Meili) call(ctx context.Context, method, path string, body any, timeout time.Duration) (*response, error) {

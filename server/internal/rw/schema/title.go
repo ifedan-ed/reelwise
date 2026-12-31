@@ -68,6 +68,11 @@ type Watch struct {
 	Sources      []string `json:"sources"`
 }
 
+// LogoOut is a title's own lettering.
+type LogoOut struct {
+	Logo *string `json:"logo" required:"false" nullable:"true" doc:"TMDB's path of a picture with a clear background (GET /img/w500 + path); null: it has none"`
+}
+
 // Scores are the outside scores (IMDb, Rotten Tomatoes, Metacritic,
 // Letterboxd, Trakt, MDBList).
 type Scores struct {

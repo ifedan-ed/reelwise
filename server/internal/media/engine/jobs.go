@@ -527,7 +527,7 @@ func (e *Engine) start(j *job, n int) error {
 	}
 	rn := &run{cmd: cmd, start: n, done: make(chan struct{}), transcode: transcode, gathering: n}
 	j.run, j.made = rn, n-1
-	e.log.Info("media: ffmpeg started", "play", j.play, "mode", j.plan.Mode, "quality", j.plan.Quality, "segment", n)
+	e.log.Info("media: ffmpeg started", "play", j.play, "mode", string(j.plan.Mode), "quality", j.plan.Quality, "segment", n)
 	go func() {
 		err := cmd.Wait()
 		release()
@@ -536,8 +536,8 @@ func (e *Engine) start(j *job, n int) error {
 			if msg == "" {
 				msg = err.Error()
 			}
-			rn.err = fmt.Errorf("ffmpeg failed: %s", msg)
-			e.log.Warn("media: ffmpeg failed", "play", j.play, "mode", j.plan.Mode, "err", msg)
+			rn.err = &probe.ToolError{Tool: "ffmpeg", Msg: "ffmpeg failed: " + msg}
+			e.log.Warn("media: ffmpeg failed", "play", j.play, "mode", string(j.plan.Mode), "err", msg)
 		}
 		close(rn.done)
 	}()
@@ -737,7 +737,7 @@ func (e *Engine) end(j *job) {
 	}
 	j.mu.Unlock()
 	_ = os.RemoveAll(j.dir)
-	e.log.Info("media: play ended", "play", j.play, "mode", j.plan.Mode)
+	e.log.Info("media: play ended", "play", j.play, "mode", string(j.plan.Mode))
 }
 
 // tend runs every second: idle jobs end, and a run far ahead of its

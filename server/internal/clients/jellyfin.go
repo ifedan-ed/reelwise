@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // Jellyfin talks to the install's Jellyfin server.
@@ -55,6 +57,9 @@ type JellyfinError struct {
 
 func (e *JellyfinError) Error() string { return "Jellyfin: " + e.Msg }
 
+// Brief is the error without Jellyfin's own words (telemetry.Briefer).
+func (e *JellyfinError) Brief() string { return "Jellyfin: HTTP " + strconv.Itoa(e.Status) }
+
 // IncompleteRead is a whole-list read that did not come back whole (an
 // error, an empty or non-JSON answer, a page that stopped short, a list that
 // changed while it was read). It is refused as a whole: a partial library
@@ -67,7 +72,7 @@ func incomplete(status int, msg string) *IncompleteRead {
 
 // NewJellyfin makes the client. images is the separate pool for posters.
 func NewJellyfin(c, images *http.Client, base, apiKey string, dryRun bool) *Jellyfin {
-	return &Jellyfin{http: c, images: images, base: strings.TrimRight(base, "/"),
+	return &Jellyfin{http: telemetry.Client("jellyfin", c), images: telemetry.Client("jellyfin", images), base: strings.TrimRight(base, "/"),
 		apiKey: apiKey, dryRun: dryRun}
 }
 

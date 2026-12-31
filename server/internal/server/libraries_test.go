@@ -271,7 +271,16 @@ type libWatch struct {
 		Start float64 `json:"start_s"`
 	} `json:"segments"`
 	Fonts []string `json:"fonts"`
-	Next  *struct {
+	File  *struct {
+		Container      string `json:"container"`
+		Video          string `json:"video"`
+		Width          int    `json:"width"`
+		Sound          string `json:"sound"`
+		Size           int64  `json:"size_bytes"`
+		VideoConverted bool   `json:"video_converted"`
+		SoundConverted bool   `json:"sound_converted"`
+	} `json:"file"`
+	Next *struct {
 		Season, Episode int
 	} `json:"next"`
 }
@@ -291,6 +300,11 @@ func TestLibraryPlaysDirectRemuxAndTranscode(t *testing.T) {
 	if w.Mode != "direct" || w.Source != "library" || !strings.HasPrefix(w.URL, "/api/v1/stream/") ||
 		!strings.HasSuffix(w.URL, "/stream.mp4") || w.Duration < 19 {
 		t.Fatalf("direct %+v", w)
+	}
+	// The info screen's words: the file, sent as it is.
+	if w.File == nil || w.File.Container != "mp4" || w.File.Video != "h264" || w.File.Width == 0 || w.File.Sound != "AAC" || w.File.Size == 0 ||
+		w.File.VideoConverted || w.File.SoundConverted {
+		t.Fatalf("file %+v", w.File)
 	}
 	// The player's backdrop is this server's copy of TMDB's picture.
 	if w.Backdrop != "/img/w1280/b603.jpg" {
@@ -317,6 +331,9 @@ func TestLibraryPlaysDirectRemuxAndTranscode(t *testing.T) {
 	if w.Mode != "hls" || !strings.HasSuffix(w.URL, "/main.m3u8") {
 		t.Fatalf("remux %+v", w)
 	}
+	if w.File == nil || w.File.Container != "mkv" || w.File.VideoConverted {
+		t.Fatalf("a repacked file %+v", w.File)
+	}
 	_, list := get(t, alice, w.URL)
 	if !strings.Contains(string(list), "hls/3.m4s") {
 		t.Fatalf("playlist %s", list)
@@ -334,6 +351,9 @@ func TestLibraryPlaysDirectRemuxAndTranscode(t *testing.T) {
 	w = watchLib(t, alice, "/api/v1/title/movie/605/watch", "")
 	if w.Mode != "hls" || len(w.Audio) != 2 || w.Audio[1].Label != "German · Surround · 5.1" || *w.AudioIdx != mediatest.HEVCAudioEN {
 		t.Fatalf("transcode %+v", w)
+	}
+	if w.File == nil || w.File.Video != "hevc" || !w.File.VideoConverted {
+		t.Fatalf("a converted file %+v", w.File)
 	}
 	if len(w.Chapters) != 3 || len(w.Segments) != 2 || w.Segments[0].Kind != "intro" || w.Segments[1].Kind != "credits" ||
 		w.Segments[1].Start != 16 || len(w.Fonts) != 1 {

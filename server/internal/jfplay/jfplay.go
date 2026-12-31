@@ -24,6 +24,7 @@ import (
 
 	"movienight/server/internal/clients"
 	"movienight/server/internal/media/quality"
+	"movienight/server/internal/telemetry"
 )
 
 // TicksPerSecond is Jellyfin's time unit (100 ns).
@@ -49,7 +50,7 @@ type Client struct {
 
 // New makes the client on a pooled HTTP client (clients.Upstream's).
 func New(c *http.Client, base, apiKey string, dryRun bool) *Client {
-	return &Client{http: c, base: strings.TrimRight(base, "/"), apiKey: apiKey, dryRun: dryRun}
+	return &Client{http: telemetry.Client("jellyfin", c), base: strings.TrimRight(base, "/"), apiKey: apiKey, dryRun: dryRun}
 }
 
 // Auth is whose session a call runs in: a person's own Jellyfin token, or
@@ -67,6 +68,9 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("Jellyfin: %s (HTTP %d)", e.Msg, e.Status) }
+
+// Brief is the error without Jellyfin's own words (telemetry.Briefer).
+func (e *Error) Brief() string { return fmt.Sprintf("Jellyfin: HTTP %d", e.Status) }
 
 // call sends one request and decodes a JSON answer into out (when not
 // nil). A 404 is (false, nil): the caller decides what "none" means.

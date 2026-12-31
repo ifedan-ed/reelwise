@@ -33,6 +33,7 @@ import (
 	"movienight/server/internal/media/probe"
 	"movienight/server/internal/media/protocol"
 	"movienight/server/internal/media/scan"
+	"movienight/server/internal/telemetry"
 )
 
 // listenAddr is fixed, as the API's is: compose maps the port.
@@ -55,16 +56,29 @@ func main() {
 		os.Exit(0)
 	}
 	if err := run(log); err != nil {
-		log.Error("the media service stopped", "err", err)
-		os.Exit(1)
+		os.Exit(1) // run has logged why
 	}
 }
 
-func run(log *slog.Logger) error {
+// run serves until a signal. It logs its own fatal error, so that one is
+// sent to the OpenTelemetry receiver too, if there is one.
+func run(log *slog.Logger) (err error) {
+	stopTelemetry := func() {}
+	defer func() {
+		if err != nil {
+			log.Error("the media service stopped", "err", err)
+		}
+		stopTelemetry()
+	}()
 	cfg, err := config.LoadMediaService(os.LookupEnv)
 	if err != nil {
 		return err
 	}
+	sending, stopSending, err := telemetry.Start(context.Background(), cfg.Telemetry, telemetry.Media, "", log)
+	if err != nil {
+		return err
+	}
+	log, stopTelemetry = sending, stopSending
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			return fmt.Errorf("%s is not installed (the image carries it; outside the image, install it)", bin)

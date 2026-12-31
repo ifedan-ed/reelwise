@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"movienight/server/internal/store"
+	"movienight/server/internal/telemetry"
 )
 
 // URL is IMDb's ratings file.
@@ -70,7 +71,7 @@ type Service struct {
 
 // New makes the service; url is URL outside tests.
 func New(pool *pgxpool.Pool, client *http.Client, url string) *Service {
-	return &Service{pool: pool, http: client, url: url, q: store.New(pool)}
+	return &Service{pool: pool, http: telemetry.Client("imdb", client), url: url, q: store.New(pool)}
 }
 
 // Rating is one title's IMDb rating.

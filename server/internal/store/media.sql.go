@@ -535,6 +535,73 @@ func (q *Queries) MediaProblems(ctx context.Context, arg MediaProblemsParams) ([
 	return items, nil
 }
 
+const mediaStreams = `-- name: MediaStreams :many
+WITH k AS (
+    SELECT DISTINCT unnest($1::text[]) AS media_type, unnest($2::integer[]) AS tmdb_id,
+           unnest($3::integer[]) AS season, unnest($4::integer[]) AS episode
+)
+SELECT k.media_type::text AS media_type, k.tmdb_id::integer AS tmdb_id, k.season::integer AS season, k.episode::integer AS episode,
+       b.path::text AS path, b.streams::jsonb AS streams
+FROM k CROSS JOIN LATERAL (
+    SELECT f.path, coalesce(f.probe->'streams', '[]'::jsonb) AS streams FROM media_files f
+    WHERE f.media_type = k.media_type AND f.tmdb_id = k.tmdb_id AND f.probe IS NOT NULL
+      AND (k.season < 0 OR (f.season = k.season AND f.episode <= k.episode AND coalesce(f.episode_end, f.episode) >= k.episode))
+    ORDER BY f.size DESC, f.id
+    LIMIT 1
+) b
+`
+
+type MediaStreamsParams struct {
+	Medias   []string
+	Ids      []int32
+	Seasons  []int32
+	Episodes []int32
+}
+
+type MediaStreamsRow struct {
+	MediaType string
+	TmdbID    int32
+	Season    int32
+	Episode   int32
+	Path      string
+	Streams   []byte
+}
+
+// MediaStreams are the pictures and sounds of the files Play would take
+// (MediaFileFor's choice: the biggest) for one page's films and episodes;
+// a film is asked for with season and episode -1.
+func (q *Queries) MediaStreams(ctx context.Context, arg MediaStreamsParams) ([]MediaStreamsRow, error) {
+	rows, err := q.db.Query(ctx, mediaStreams,
+		arg.Medias,
+		arg.Ids,
+		arg.Seasons,
+		arg.Episodes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MediaStreamsRow
+	for rows.Next() {
+		var i MediaStreamsRow
+		if err := rows.Scan(
+			&i.MediaType,
+			&i.TmdbID,
+			&i.Season,
+			&i.Episode,
+			&i.Path,
+			&i.Streams,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mediaTitles = `-- name: MediaTitles :many
 SELECT DISTINCT media_type::text AS media_type, tmdb_id::integer AS tmdb_id FROM media_files
 WHERE tmdb_id IS NOT NULL AND probe IS NOT NULL

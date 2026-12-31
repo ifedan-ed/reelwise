@@ -38,6 +38,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // Apple's gateways.
@@ -110,7 +112,7 @@ func NewAPNs(keyPEM, keyID, teamID, topic string) (*APNs, error) {
 	return &APNs{key: key, keyID: keyID, teamID: teamID, topic: topic,
 		// The default transport speaks HTTP/2 to Apple (TLS ALPN), which
 		// APNs requires; one client keeps its connection between sends.
-		client:     &http.Client{Timeout: 20 * time.Second},
+		client:     telemetry.Client("apns", &http.Client{Timeout: 20 * time.Second}),
 		production: ProductionURL, sandbox: SandboxURL, now: time.Now}, nil
 }
 

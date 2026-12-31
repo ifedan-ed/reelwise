@@ -1768,6 +1768,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/title/{media}/{tmdb_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Logo
+         * @description The title's own lettering, for a TV's Home. Asked for by the title in view, not sent
+         *     with every card: TMDB is asked once per title a week.
+         */
+        get: operations["get_logo_api_v1_title__media___tmdb_id__logo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/title/{media}/{tmdb_id}/next": {
         parameters: {
             query?: never;
@@ -2252,6 +2273,7 @@ export interface components {
             overview?: string | null;
             poster?: string | null;
             progress?: components["schemas"]["Progress"];
+            quality?: string[];
             /** Format: int64 */
             rating?: number | null;
             /** @enum {string|null} */
@@ -2885,6 +2907,10 @@ export interface components {
             lists: components["schemas"]["ListSummary"][];
             ratings: components["schemas"]["PersonalCollection"];
             watchlist: components["schemas"]["PersonalCollection"];
+        };
+        LogoOut: {
+            /** @description TMDB's path of a picture with a clear background (GET /img/w500 + path); null: it has none */
+            logo?: string | null;
         };
         MDBListExploreOut: {
             /** @default true */
@@ -3848,6 +3874,7 @@ export interface components {
              * @default 0
              */
             progress: number;
+            quality?: string[];
             /** @enum {string|null} */
             request?: "pending" | "processing" | "available" | null;
             /** Format: int64 */
@@ -3903,6 +3930,37 @@ export interface components {
             /** Format: double */
             start_s: number;
         };
+        WatchFile: {
+            /**
+             * Format: int64
+             * @description the whole file's, bits per second
+             */
+            bit_rate?: number;
+            /** @description mkv, mp4, ... */
+            container: string;
+            /** Format: double */
+            fps?: number;
+            /** @description Dolby Vision (by the file's name), HDR10, HLG or empty */
+            hdr: string;
+            /** Format: int64 */
+            height: number;
+            /** Format: int64 */
+            size_bytes: number;
+            /** @description the playing track's format, as a receiver names it; empty: no sound */
+            sound: string;
+            /** Format: int64 */
+            sound_channels: number;
+            /** @description the server converts the sound */
+            sound_converted: boolean;
+            /** @description the server turns HDR into an ordinary picture */
+            tone_mapped: boolean;
+            /** @description the picture's codec (h264, hevc, ...); empty: no picture */
+            video: string;
+            /** @description the server converts the picture */
+            video_converted: boolean;
+            /** Format: int64 */
+            width: number;
+        };
         WatchIn: {
             /**
              * Format: int64
@@ -3946,6 +4004,8 @@ export interface components {
             duration_s: number;
             /** Format: int64 */
             episode?: number | null;
+            /** @description the file and what is done to it, for one of Reelwise's own library */
+            file?: components["schemas"]["WatchFile"];
             /** @description fonts embedded in the file, for styled subtitles */
             fonts: string[];
             jellyfin_item_id: string;
@@ -7491,6 +7551,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListsForTitleOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_logo_api_v1_title__media___tmdb_id__logo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media: "movie" | "tv";
+                tmdb_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoOut"];
                 };
             };
             /** @description Error */

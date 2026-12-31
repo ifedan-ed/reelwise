@@ -21,6 +21,7 @@ import (
 	"movienight/server/internal/images"
 	"movienight/server/internal/jsonx"
 	"movienight/server/internal/libraries"
+	"movienight/server/internal/media/facts"
 	"movienight/server/internal/media/mediaclient"
 	"movienight/server/internal/media/plan"
 	"movienight/server/internal/media/probe"
@@ -140,7 +141,7 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 	if err != nil {
 		return Watch{}, err
 	}
-	out.QualityBusy = busy
+	out.QualityBusy, out.File = busy, fileFacts(f, pl)
 
 	if prev != nil {
 		out.Play = prev.Play
@@ -190,6 +191,22 @@ func (s *Service) watchLibrary(ctx context.Context, u store.User, media string, 
 		}
 	}
 	return out, nil
+}
+
+// fileFacts are the file's own and what the plan does to it.
+func fileFacts(f *libraries.File, pl plan.Plan) *File {
+	p := f.Probe
+	out := &File{Container: p.Container, Size: f.Size, BitRate: p.BitRate}
+	if v, ok := facts.Picture(p); ok {
+		out.Video, out.HDR = v.Codec, facts.HDR(v, f.Path)
+		out.Width, out.Height, out.FPS = v.Width, v.Height, v.FrameRate
+		out.VideoConverted, out.ToneMapped = pl.Mode == plan.Transcode, pl.Mode == plan.Transcode && pl.ToneMap
+	}
+	if a, ok := facts.Sound(p, pl.Audio); ok && pl.Audio >= 0 {
+		out.Sound, out.Channels = facts.SoundName(a), a.Channels
+		out.SoundConverted = pl.Mode != plan.Direct && !pl.AudioCopy
+	}
+	return out
 }
 
 // describe is what the players show of a library file, whatever they do

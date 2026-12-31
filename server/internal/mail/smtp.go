@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strconv"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // SMTP sends over SMTP: port 465 is TLS from the first byte; any other port
@@ -48,6 +50,16 @@ func (s *SMTP) Send(ctx context.Context, to, subject, html, text string, headers
 	if !s.Enabled() {
 		return "", ErrNotSetUp
 	}
+	ctx, step := telemetry.Step(ctx, "smtp send")
+	defer step.End()
+	id, err := s.send(ctx, to, subject, html, text, headers)
+	if err != nil {
+		telemetry.Fail(step)
+	}
+	return id, err
+}
+
+func (s *SMTP) send(ctx context.Context, to, subject, html, text string, headers map[string]string) (string, error) {
 	id := newMessageID(s.sender)
 	msg, err := buildMessage(s.sender, to, subject, html, text, id, headers)
 	if err != nil {

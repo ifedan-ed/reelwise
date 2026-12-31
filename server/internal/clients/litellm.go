@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // LiteLLM is the AI client: OpenAI-style chat completions through the
@@ -43,7 +45,7 @@ type AIOutOfRoom struct{ AIError }
 // NewLiteLLM makes a client for one model (LITELLM_MODEL for rows and
 // digests, SEARCH_AI_MODEL for search's best guess).
 func NewLiteLLM(c *http.Client, base, apiKey, model string, maxTokens int, log *slog.Logger) *LiteLLM {
-	return &LiteLLM{http: c, base: strings.TrimRight(base, "/"), apiKey: apiKey, model: model, maxTokens: maxTokens, log: log}
+	return &LiteLLM{http: telemetry.Client("litellm", c), base: strings.TrimRight(base, "/"), apiKey: apiKey, model: model, maxTokens: maxTokens, log: log}
 }
 
 // Enabled reports whether this client has a key and a model.

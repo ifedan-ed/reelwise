@@ -46,6 +46,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"movienight/server/internal/api"
 	"movienight/server/internal/clients"
 	"movienight/server/internal/config"
 	"movienight/server/internal/errreports"
@@ -54,6 +55,7 @@ import (
 	"movienight/server/internal/logging"
 	"movienight/server/internal/migrate"
 	"movienight/server/internal/pg"
+	"movienight/server/internal/telemetry"
 )
 
 // leaderLock is the worker's advisory lock id ("mnwork" in ASCII).
@@ -82,21 +84,33 @@ func main() {
 func run(base *slog.Logger, once string) (err error) {
 	log := base
 	var reporter *errreports.Reporter
+	stopTelemetry := func() {}
 	defer func() {
 		if err != nil {
 			log.Error("the worker stopped", "err", err)
 		}
+		// Side by side: each waits a few seconds at most.
+		var last sync.WaitGroup
+		last.Go(stopTelemetry)
 		reporter.Flush()
+		last.Wait()
 	}()
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
+	kinds := cfg.Telemetry
+	kinds.Metrics = false // the numbers are of requests, and none come here
+	sending, stopSending, err := telemetry.Start(context.Background(), kinds, telemetry.Worker, api.Version, base)
+	if err != nil {
+		return err
+	}
+	log, stopTelemetry = sending, stopSending
 	er := cfg.ErrorReports
 	if reporter, err = errreports.NewReporter(er.ServerDSN, er.Environment, "worker"); err != nil {
 		return err
 	}
-	log = slog.New(errreports.LogHandler(base.Handler(), reporter))
+	log = slog.New(errreports.LogHandler(sending.Handler(), reporter))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	pool, err := pg.Open(ctx, cfg.DatabaseURL)
@@ -166,9 +180,14 @@ func runOnce(ctx context.Context, log *slog.Logger, list []jobs.Job, names []str
 	var failed []string
 	for _, n := range slices.Compact(names) {
 		start := time.Now()
-		err := byName[n].Run(ctx)
-		log.Info("job run once", "job", n, "seconds", time.Since(start).Round(time.Millisecond).Seconds(),
+		run, span := telemetry.Job(ctx, n)
+		err := byName[n].Run(run)
+		if err != nil {
+			telemetry.Fail(span)
+		}
+		log.InfoContext(run, "job run once", "job", n, "seconds", time.Since(start).Round(time.Millisecond).Seconds(),
 			"peak_rss_mb", peakRSSMB(), "ok", err == nil, "err", err)
+		span.End()
 		if err != nil {
 			failed = append(failed, n)
 		}

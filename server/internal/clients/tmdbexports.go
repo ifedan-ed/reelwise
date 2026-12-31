@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // TMDBExportsURL is where TMDB publishes its daily lists of every id
@@ -32,7 +34,7 @@ type TMDBExports struct {
 
 // NewTMDBExports makes the client. base is TMDBExportsURL outside tests.
 func NewTMDBExports(c *http.Client, base string) *TMDBExports {
-	return &TMDBExports{http: c, base: base}
+	return &TMDBExports{http: telemetry.Client("tmdb", c), base: base}
 }
 
 // ExportPerson is one line of TMDB's people export.

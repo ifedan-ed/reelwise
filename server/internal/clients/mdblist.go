@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	"movienight/server/internal/telemetry"
 )
 
 // MDBListAPI is MDBList's address.
@@ -52,6 +54,9 @@ type MDBListError struct {
 
 func (e *MDBListError) Error() string { return "MDBList: " + e.Msg }
 
+// Brief is the error without MDBList's own words (telemetry.Briefer).
+func (e *MDBListError) Brief() string { return "MDBList: HTTP " + strconv.Itoa(e.Status) }
+
 // MDBListRefused is MDBList saying no (HTTP 429, or a 4xx naming a limit),
 // with the allowance it stated (when it did) and until when it is left
 // alone.
@@ -67,7 +72,7 @@ const refusedKey = "mdblist:refused"
 
 // NewMDBList makes the client. base is MDBListAPI outside tests.
 func NewMDBList(c *http.Client, base, apiKey string, kv valkey.Client, log *slog.Logger) *MDBList {
-	return &MDBList{http: c, base: base, apiKey: apiKey, breaker: NewBreaker(kv, "mdblist", log), kv: kv, log: log}
+	return &MDBList{http: telemetry.Client("mdblist", c), base: base, apiKey: apiKey, breaker: NewBreaker(kv, "mdblist", log), kv: kv, log: log}
 }
 
 // Enabled reports whether an MDBList key is set.

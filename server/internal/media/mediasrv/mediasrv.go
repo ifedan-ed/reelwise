@@ -28,6 +28,7 @@ import (
 	"movienight/server/internal/media/plan"
 	"movienight/server/internal/media/protocol"
 	"movienight/server/internal/media/scan"
+	"movienight/server/internal/telemetry"
 )
 
 // Server serves the media service's routes.
@@ -139,7 +140,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Origin != "" {
 		s.registerPublic(mux)
 	}
-	return mux
+	return telemetry.Handler(mux)
 }
 
 func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
@@ -213,7 +214,7 @@ func (s *Server) scan(w http.ResponseWriter, r *http.Request) {
 		return rc.Flush()
 	})
 	if err != nil && r.Context().Err() == nil {
-		s.Log.Warn("media: scan stopped", "err", err)
+		s.Log.WarnContext(r.Context(), "media: scan stopped", "err", err)
 	}
 }
 
@@ -453,7 +454,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		// Logged here, not answered: ffmpeg's message names files and
 		// folders, and on the public route the answer goes to a browser.
-		s.Log.Warn("media: request failed", "path", logPath(r), "err", err)
+		s.Log.WarnContext(r.Context(), "media: request failed", "path", logPath(r), "err", err)
 		http.Error(w, "the media service couldn't make the stream", http.StatusBadGateway)
 	}
 }

@@ -529,8 +529,8 @@ func (s *Service) runOne(ctx context.Context, id int32, kind string, start, end 
 	case d.SendTries+1 >= tries:
 		// That was the last try: give up for the period, loudly, so the run
 		// can be done. "Send it to me now" in Profile still works.
-		s.log.ErrorContext(ctx, fmt.Sprintf("digest not sent after %d tries; not tried again for this period", tries),
-			"kind", kind, "digest", d.ID, "user", id, "err", err)
+		s.log.ErrorContext(ctx, "digest not sent after its last try; not tried again for this period",
+			"attempts", tries, "kind", kind, "digest", d.ID, "user", id, "err", err)
 		return false, nil
 	}
 	return false, err

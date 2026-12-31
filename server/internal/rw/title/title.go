@@ -34,6 +34,13 @@ import (
 // rows' "Because you watched" read the same key, recs:<media>:<id>:<page>).
 const RecsTTL = 12 * time.Hour
 
+// LogoTTL is how long a title's logo, or that it has none, is kept; when
+// TMDB fails, the last one is used for another LogoKeep.
+const (
+	LogoTTL  = 7 * 24 * time.Hour
+	LogoKeep = 60 * 24 * time.Hour
+)
+
 // CollectionTTL is how long a film collection's parts are kept.
 const CollectionTTL = 6 * time.Hour
 
@@ -129,6 +136,26 @@ func (t *Title) register() {
 				return nil, t.d.Fail(ctx, err)
 			}
 			return rw.Out(st), nil
+		})
+
+	huma.Register(a, op("get_logo_api_v1_title__media___tmdb_id__logo_get", http.MethodGet, "/logo", "Get Logo",
+		"The title's own lettering, for a TV's Home. Asked for by the title in view, not sent\nwith every card: TMDB is asked once per title a week."),
+		func(ctx context.Context, in *TitleIn) (*rw.Body[schema.LogoOut], error) {
+			if _, err := t.user(ctx); err != nil {
+				return nil, err
+			}
+			logo, _, err := cache.CachedOrCopy(ctx, t.d.Cache, cache.Key(false, "logo", in.Media, strconv.Itoa(in.TMDBID)),
+				cache.Options{TTL: LogoTTL, Keep: LogoKeep}, func(ctx context.Context) (string, error) {
+					return t.d.Clients.TMDB.Logo(ctx, in.Media, in.TMDBID)
+				})
+			if err != nil {
+				t.d.Log.WarnContext(ctx, "title logo: TMDB failed", "err", err)
+				return nil, rw.Err(http.StatusBadGateway, "Couldn't reach TMDB for this title")
+			}
+			if logo == "" {
+				return rw.Out(schema.LogoOut{}), nil
+			}
+			return rw.Out(schema.LogoOut{Logo: &logo}), nil
 		})
 
 	huma.Register(a, op("get_scores_api_v1_title__media___tmdb_id__scores_get", http.MethodGet, "/scores", "Get Scores",

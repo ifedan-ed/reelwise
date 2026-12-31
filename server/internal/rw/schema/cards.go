@@ -77,6 +77,9 @@ type Card struct {
 	Overview  *string  `json:"overview" required:"false" nullable:"true"`
 	Genres    []string `json:"genres" required:"false" nullable:"true"`
 	HeroLabel *string  `json:"hero_label" required:"false" nullable:"true"`
+	// Quality is what a film in the library is, on Home: 4K, Dolby Vision,
+	// HDR10, Dolby Atmos (package facts).
+	Quality []string `json:"quality,omitempty" required:"false"`
 	// The Requests page's: the request kept here (requested; dry_run, not
 	// sent; declined or failed, history from before), the title's status
 	// in Radarr or Sonarr even once it is in the library, and the name of

@@ -42,6 +42,8 @@ type UpNextItem struct {
 	Still   *string `json:"still" required:"false" nullable:"true"`
 	// Overview is the film's or show's story, for a TV's spotlight.
 	Overview *string `json:"overview" required:"false" nullable:"true"`
+	// Quality is what the film or episode in the library is, as a card's.
+	Quality []string `json:"quality,omitempty" required:"false"`
 }
 
 // RowMore is where a row's "See all" goes.

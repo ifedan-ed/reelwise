@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"movienight/server/internal/store"
+	"movienight/server/internal/telemetry"
 )
 
 // Job is one scheduled piece of work.
@@ -266,16 +267,21 @@ func (r *Runner) run(ctx context.Context, j Job, due time.Time, again bool) (cla
 		r.log.Error("job run could not be claimed; skipped", "job", j.Name, "retry", again, "err", err)
 		return false, nil
 	}
+	ctx, span := telemetry.Job(ctx, j.Name)
+	defer span.End()
 	start := r.now()
 	runErr := safeRun(ctx, j.Run)
+	if runErr != nil {
+		telemetry.Fail(span)
+	}
 	secs := int(r.now().Sub(start).Seconds())
 	var msg *string
 	var next *time.Time // retry_at: when this failed run is tried next
 	switch {
 	case runErr == nil:
-		r.log.Info("job done", "job", j.Name, "attempt", attempts, "seconds", secs)
+		r.log.InfoContext(ctx, "job done", "job", j.Name, "attempt", attempts, "seconds", secs)
 	case len(j.Retry) == 0:
-		r.log.Error("job failed", "job", j.Name, "due", due.Format(time.RFC3339), "err", runErr, "seconds", secs)
+		r.log.ErrorContext(ctx, "job failed", "job", j.Name, "due", due.Format(time.RFC3339), "err", runErr, "seconds", secs)
 	default:
 		var stop bool
 		next, stop = r.nextTry(j, attempts)
@@ -284,12 +290,13 @@ func (r *Runner) run(ctx context.Context, j Job, due time.Time, again bool) (cla
 		}
 		// Plainly an error, every time, with when it is tried next: a job
 		// in this state leaves the install without what it makes.
-		how := "trying again"
+		about := []any{"job", j.Name, "due", due.Format(time.RFC3339), "attempt", attempts,
+			"next_try", next.Format(time.RFC3339), "err", runErr, "seconds", secs}
 		if stop {
-			how = "the next scheduled run tries again"
+			r.log.ErrorContext(ctx, "job failed; the next scheduled run tries again", about...)
+		} else {
+			r.log.ErrorContext(ctx, "job failed; trying again", about...)
 		}
-		r.log.Error("job failed; "+how, "job", j.Name, "due", due.Format(time.RFC3339), "attempt", attempts,
-			"next_try", next.Format(time.RFC3339), "err", runErr, "seconds", secs)
 	}
 	if runErr != nil {
 		s := runErr.Error()
@@ -300,7 +307,7 @@ func (r *Runner) run(ctx context.Context, j Job, due time.Time, again bool) (cla
 	fin, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := r.q.JobRunFinish(fin, store.JobRunFinishParams{Job: j.Name, DueAt: due, Error: msg, RetryAt: next}); err != nil {
-		r.log.Error("job run's end could not be recorded", "job", j.Name, "err", err)
+		r.log.ErrorContext(ctx, "job run's end could not be recorded", "job", j.Name, "err", err)
 	}
 	return true, retryAt
 }
@@ -310,7 +317,7 @@ func (r *Runner) run(ctx context.Context, j Job, due time.Time, again bool) (cla
 func safeRun(ctx context.Context, run func(context.Context) error) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
+			err = &telemetry.Panic{Said: fmt.Sprint(p), Stack: string(debug.Stack())}
 		}
 	}()
 	return run(ctx)

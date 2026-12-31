@@ -19,9 +19,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"movienight/server/internal/api"
 	"movienight/server/internal/config"
 	"movienight/server/internal/errreports"
 	"movienight/server/internal/kv"
@@ -29,6 +31,7 @@ import (
 	"movienight/server/internal/migrate"
 	"movienight/server/internal/pg"
 	"movienight/server/internal/server"
+	"movienight/server/internal/telemetry"
 )
 
 // listenAddr is fixed, as the Python app's was (8000): the
@@ -90,21 +93,31 @@ func healthcheck(url string) int {
 func run(base *slog.Logger) (err error) {
 	log := base
 	var reporter *errreports.Reporter
+	stopTelemetry := func() {}
 	defer func() {
 		if err != nil {
 			log.Error("the server stopped", "err", err)
 		}
+		// Side by side: each waits a few seconds at most.
+		var last sync.WaitGroup
+		last.Go(stopTelemetry)
 		reporter.Flush()
+		last.Wait()
 	}()
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
+	sending, stopSending, err := telemetry.Start(context.Background(), cfg.Telemetry, telemetry.API, api.Version, base)
+	if err != nil {
+		return err
+	}
+	log, stopTelemetry = sending, stopSending
 	er := cfg.ErrorReports
 	if reporter, err = errreports.NewReporter(er.ServerDSN, er.Environment, "api"); err != nil {
 		return err
 	}
-	log = slog.New(errreports.LogHandler(base.Handler(), reporter))
+	log = slog.New(errreports.LogHandler(sending.Handler(), reporter))
 	if cfg.AuthDevAllowed {
 		log.Warn("AUTH_DEV_ALLOWED is on: any request may name its user. Development and tests only")
 	}

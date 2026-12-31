@@ -83,7 +83,7 @@ func (p *Proxy) library(w http.ResponseWriter, r *http.Request, c ticket.Claims)
 			req.Header.Set(h, v)
 		}
 	}
-	resp, err := p.client.Do(req)
+	resp, err := p.files.Do(req)
 	if err != nil {
 		if r.Context().Err() == nil {
 			p.log.WarnContext(r.Context(), "stream: the media service didn't answer", "err", err)

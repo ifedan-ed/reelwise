@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // TMDBAPI is TMDB's v3 address.
@@ -19,6 +22,9 @@ type TMDBError struct {
 }
 
 func (e *TMDBError) Error() string { return "TMDB: " + e.Msg }
+
+// Brief is the error without its text (telemetry.Briefer).
+func (e *TMDBError) Brief() string { return "TMDB: HTTP " + strconv.Itoa(e.Status) }
 
 // TMDB reads titles, discovery, search and people from TMDB directly.
 // Answers are TMDB's own shapes.
@@ -34,7 +40,7 @@ type TMDB struct {
 
 // NewTMDB makes the client. base is TMDBAPI outside tests.
 func NewTMDB(c *http.Client, base, key, language, region string, hideAdult bool) *TMDB {
-	return &TMDB{http: c, base: base, key: key, language: language, region: region, hideAdult: hideAdult, sleep: sleepCtx}
+	return &TMDB{http: telemetry.Client("tmdb", c), base: base, key: key, language: language, region: region, hideAdult: hideAdult, sleep: sleepCtx}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -240,6 +246,28 @@ func (t *TMDB) Details(ctx context.Context, media string, id int) (JSON, error) 
 		data["media_type"] = media
 	}
 	return data, err
+}
+
+// Logo is the path of the title's own lettering, "" when it has none that
+// can be shown: in the app's language, else English, else without words.
+// TMDB lists the best voted first. An SVG is not served here (package
+// images), so it is passed over.
+func (t *TMDB) Logo(ctx context.Context, media string, id int) (string, error) {
+	lang, _, _ := strings.Cut(t.language, "-")
+	data, err := t.get(ctx, fmt.Sprintf("/%s/%d/images", media, id), map[string]string{"include_image_language": lang + ",en,null"})
+	if err != nil {
+		return "", err
+	}
+	logos := list(data["logos"])
+	for _, want := range []string{lang, "en", ""} {
+		for _, l := range logos {
+			p, _ := l["file_path"].(string)
+			if have, _ := l["iso_639_1"].(string); have == want && strings.HasSuffix(p, ".png") {
+				return p, nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // SearchMovie and SearchTV search one kind, optionally by year.

@@ -20,6 +20,7 @@ import (
 
 	"movienight/server/internal/media/protocol"
 	"movienight/server/internal/media/scan"
+	"movienight/server/internal/telemetry"
 )
 
 // Client calls one media service.
@@ -42,8 +43,8 @@ func New(base, secret string) (*Client, error) {
 		MaxIdleConnsPerHost: 8,
 		IdleConnTimeout:     90 * time.Second,
 	}
-	return &Client{base: u, secret: secret, http: &http.Client{Transport: tr, Timeout: 15 * time.Second},
-		stream: &http.Client{Transport: tr}}, nil
+	return &Client{base: u, secret: secret, http: telemetry.Client("media", &http.Client{Transport: tr, Timeout: 15 * time.Second}),
+		stream: telemetry.Client("media", &http.Client{Transport: tr})}, nil
 }
 
 // Target is the media service's address for path with query, for the
@@ -69,6 +70,15 @@ func (e *Error) Error() string {
 		return "the media service didn't answer (" + e.Msg + ")"
 	}
 	return fmt.Sprintf("the media service answered HTTP %d: %s", e.Status, e.Msg)
+}
+
+// Brief is the error without the service's own words, which name files
+// (telemetry.Briefer).
+func (e *Error) Brief() string {
+	if e.Status == 0 {
+		return "the media service didn't answer"
+	}
+	return fmt.Sprintf("the media service answered HTTP %d", e.Status)
 }
 
 // Scan runs a scan and calls each for every event as it arrives. It

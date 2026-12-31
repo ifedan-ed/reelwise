@@ -18,3 +18,6 @@ tv-android/local.properties
 
 # Work files of scripts/release-apps.sh and check-release-runtime.sh
 .work/
+
+# A server's own additions to the compose files
+docker-compose.override.yml

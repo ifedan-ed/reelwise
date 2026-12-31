@@ -57,6 +57,9 @@ type MaybeSent struct{ Why string }
 
 func (e *MaybeSent) Error() string { return "the email may have been sent: " + e.Why }
 
+// Brief leaves out Why, which can be the mail server's words (telemetry.Briefer).
+func (e *MaybeSent) Brief() string { return "the email may have been sent" }
+
 // IsMaybeSent reports whether err is (or wraps) a MaybeSent.
 func IsMaybeSent(err error) bool {
 	var m *MaybeSent

@@ -324,6 +324,12 @@
      "progress": {
       "$ref": "#/components/schemas/Progress"
      },
+     "quality": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "rating": {
       "format": "int64",
       "type": [
@@ -2540,6 +2546,19 @@
      "ratings",
      "lists"
     ],
+    "type": "object"
+   },
+   "LogoOut": {
+    "additionalProperties": false,
+    "properties": {
+     "logo": {
+      "description": "TMDB's path of a picture with a clear background (GET /img/w500 + path); null: it has none",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
     "type": "object"
    },
    "MDBListExploreOut": {
@@ -5672,6 +5691,12 @@
       "format": "int64",
       "type": "integer"
      },
+     "quality": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "request": {
       "enum": [
        "pending",
@@ -5957,6 +5982,78 @@
     ],
     "type": "object"
    },
+   "WatchFile": {
+    "additionalProperties": false,
+    "properties": {
+     "bit_rate": {
+      "description": "the whole file's, bits per second",
+      "format": "int64",
+      "type": "integer"
+     },
+     "container": {
+      "description": "mkv, mp4, ...",
+      "type": "string"
+     },
+     "fps": {
+      "format": "double",
+      "type": "number"
+     },
+     "hdr": {
+      "description": "Dolby Vision (by the file's name), HDR10, HLG or empty",
+      "type": "string"
+     },
+     "height": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "size_bytes": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "sound": {
+      "description": "the playing track's format, as a receiver names it; empty: no sound",
+      "type": "string"
+     },
+     "sound_channels": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "sound_converted": {
+      "description": "the server converts the sound",
+      "type": "boolean"
+     },
+     "tone_mapped": {
+      "description": "the server turns HDR into an ordinary picture",
+      "type": "boolean"
+     },
+     "video": {
+      "description": "the picture's codec (h264, hevc, ...); empty: no picture",
+      "type": "string"
+     },
+     "video_converted": {
+      "description": "the server converts the picture",
+      "type": "boolean"
+     },
+     "width": {
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "container",
+     "size_bytes",
+     "video",
+     "width",
+     "height",
+     "hdr",
+     "sound",
+     "sound_channels",
+     "video_converted",
+     "sound_converted",
+     "tone_mapped"
+    ],
+    "type": "object"
+   },
    "WatchIn": {
     "additionalProperties": true,
     "properties": {
@@ -6084,6 +6181,10 @@
        "integer",
        "null"
       ]
+     },
+     "file": {
+      "$ref": "#/components/schemas/WatchFile",
+      "description": "the file and what is done to it, for one of Reelwise's own library"
      },
      "fonts": {
       "description": "fonts embedded in the file, for styled subtitles",
@@ -11391,6 +11492,63 @@
      }
     },
     "summary": "Title Lists",
+    "tags": [
+     "titles"
+    ]
+   }
+  },
+  "/api/v1/title/{media}/{tmdb_id}/logo": {
+   "get": {
+    "description": "The title's own lettering, for a TV's Home. Asked for by the title in view, not sent\nwith every card: TMDB is asked once per title a week.",
+    "operationId": "get_logo_api_v1_title__media___tmdb_id__logo_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "tv"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "tmdb_id",
+      "required": true,
+      "schema": {
+       "exclusiveMinimum": 0,
+       "format": "int64",
+       "maximum": 10000000000,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogoOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "summary": "Get Logo",
     "tags": [
      "titles"
     ]

@@ -167,7 +167,7 @@ func (e *Engine) External(ctx context.Context, video, name, format string) ([]by
 	cmd := exec.CommandContext(ctx, e.cfg.FFmpeg, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("the subtitle file couldn't be read: %s", firstLine(errOut.String(), err))
+		return nil, fmt.Errorf("the subtitle file couldn't be read: %w", &probe.ToolError{Tool: "ffmpeg", Msg: firstLine(errOut.String(), err)})
 	}
 	return out.Bytes(), nil
 }
@@ -273,7 +273,7 @@ func (e *Engine) ffmpeg(ctx context.Context, args ...string) error {
 		if ctx.Err() != nil {
 			return errors.New("it took too long")
 		}
-		return errors.New(firstLine(errOut.String(), err))
+		return &probe.ToolError{Tool: "ffmpeg", Msg: firstLine(errOut.String(), err)}
 	}
 	return nil
 }

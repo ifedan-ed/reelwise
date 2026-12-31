@@ -81,7 +81,8 @@ leaves to the phone, is in [docs/tv-design.md](../docs/tv-design.md).
   time and chapter). Below it: back and forward 10 seconds, play/pause,
   Subtitles, Audio, Chapters, Speed, Info and the next episode. Paused, the
   picture dims under the panel, which adds the plot. Up (or the remote's
-  Info key) opens the info screen: plot, cast, and the file as it plays.
+  Info key) opens the info screen: plot, cast, and the file, what is done to it on
+  the way and what reaches the TV, side by side.
   Everything fades in and out.
 - The remote: with the panel hidden, left and right jump 10 seconds, up
   opens the info screen, OK or down bring the panel; on the seek bar, left

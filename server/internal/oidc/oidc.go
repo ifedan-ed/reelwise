@@ -43,6 +43,7 @@ import (
 
 	"movienight/server/internal/config"
 	"movienight/server/internal/crypto"
+	"movienight/server/internal/telemetry"
 	"movienight/server/internal/users"
 )
 
@@ -65,6 +66,9 @@ type Failed struct {
 
 func (e *Failed) Error() string { return e.Msg + " (" + e.Why + ")" }
 
+// Brief leaves out Why, which can be the provider's words (telemetry.Briefer).
+func (e *Failed) Brief() string { return "OIDC sign-in failed" }
+
 func failed(why string) *Failed { return &Failed{Msg: "Signing in didn't work. Try again.", Why: why} }
 
 // ErrNotConfigured: OIDC sign-in is off on this install.
@@ -84,7 +88,7 @@ type Flow struct {
 // New makes the flow. client is used for every call to the provider
 // (discovery, keys, the token exchange); it carries the upstream timeouts.
 func New(cfg *config.Config, kv valkey.Client, client *http.Client, log *slog.Logger) *Flow {
-	return &Flow{cfg: cfg, kv: kv, client: client, log: log}
+	return &Flow{cfg: cfg, kv: kv, client: telemetry.Client("oidc", client), log: log}
 }
 
 // providerFor discovers the provider once (its /.well-known document) and

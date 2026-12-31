@@ -9,6 +9,7 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"movienight/server/internal/cache"
+	"movienight/server/internal/telemetry"
 )
 
 // Episodes ticked or unticked in Movie Night are marked played or unplayed
@@ -75,6 +76,8 @@ redis.call('DEL', KEYS[1])
 return v`)
 
 func (s *Service) runMarks(ctx context.Context, member string) {
+	ctx, span := telemetry.Job(ctx, "jellyfin-marks")
+	defer span.End()
 	if err := s.marks.Release(ctx, member); err != nil {
 		s.log.ErrorContext(ctx, "Jellyfin marks queue: release failed", "err", err)
 	}
@@ -108,6 +111,7 @@ func (s *Service) runMarks(ctx context.Context, member string) {
 		}
 	}
 	if failed > 0 {
+		telemetry.Fail(span)
 		s.log.WarnContext(ctx, "Jellyfin played marks failed for some episodes", "user", id, "failed", failed, "of", len(pairs)/2)
 	}
 	// Up next follows Jellyfin's Next Up, which these marks just changed.

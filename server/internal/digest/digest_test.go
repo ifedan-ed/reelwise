@@ -757,7 +757,7 @@ func TestAClearFailureIsTriedAtMostThreeTimesThenTheRunIsDone(t *testing.T) {
 	if tried != 3 {
 		t.Fatalf("tried %d times", tried)
 	}
-	if n := strings.Count(in.logs.String(), "not sent after 3 tries"); n != 1 || !strings.Contains(in.logs.String(), "level=ERROR") {
+	if n := strings.Count(in.logs.String(), "not sent after its last try; not tried again for this period\" attempts=3"); n != 1 || !strings.Contains(in.logs.String(), "level=ERROR") {
 		t.Fatalf("gave-up log %d:\n%s", n, in.logs.String())
 	}
 	d := in.digests()[0]

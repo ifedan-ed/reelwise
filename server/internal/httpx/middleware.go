@@ -31,6 +31,7 @@ import (
 
 	"movienight/server/internal/apierr"
 	"movienight/server/internal/logging"
+	"movienight/server/internal/telemetry"
 )
 
 // MaxBodyBytes caps any request body. The largest legitimate one is a batch
@@ -97,10 +98,13 @@ func Handler(next http.Handler, csp string, log *slog.Logger) http.Handler {
 // made by middleware between the access log and here.
 func Route(mux http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Deferred, so a handler that panics is named too.
+		defer func() {
+			if info := logging.FromContext(r.Context()); info != nil {
+				info.Route = r.Pattern
+			}
+		}()
 		mux.ServeHTTP(w, r)
-		if info := logging.FromContext(r.Context()); info != nil {
-			info.Route = r.Pattern
-		}
 	})
 }
 
@@ -148,6 +152,8 @@ func accessLog(log *slog.Logger, csp string, next http.Handler) http.Handler {
 		ctx, info := logging.WithRequest(r.Context())
 		w.Header().Set("X-Request-ID", info.RID)
 		rec := &recorder{ResponseWriter: w, csp: csp, status: http.StatusOK, isDocs: strings.HasPrefix(r.URL.Path, docsPrefix)}
+		ctx, done := telemetry.Request(ctx, r)
+		defer func() { done(info.Route, rec.status) }()
 		req := r.WithContext(ctx)
 		defer func() {
 			if p := recover(); p != nil {

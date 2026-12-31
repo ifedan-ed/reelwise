@@ -112,6 +112,8 @@ type MediaService struct {
 	// stream route (/stream/) is served and answers that origin only;
 	// empty, it is not served and only the API's calls are.
 	AllowedOrigin string
+	// Telemetry is what goes to an OpenTelemetry receiver (telemetry.go).
+	Telemetry Telemetry
 }
 
 // LoadMediaService reads the media command's settings through lookup.
@@ -147,6 +149,7 @@ func LoadMediaService(lookup func(string) (string, bool)) (*MediaService, error)
 		}
 		m.AllowedOrigin = o
 	}
+	m.Telemetry = r.telemetry()
 	if len(r.problems) > 0 {
 		return nil, errors.New("settings are not usable:\n  - " + strings.Join(r.problems, "\n  - "))
 	}

@@ -14,6 +14,7 @@ import (
 	"movienight/server/internal/media/naming"
 	"movienight/server/internal/media/scan"
 	"movienight/server/internal/store"
+	"movienight/server/internal/telemetry"
 	"movienight/server/internal/titles"
 )
 
@@ -60,10 +61,15 @@ func (s *Service) RunQueued(ctx context.Context) {
 				continue
 			}
 			id := int32(n)
-			res, err := s.ScanLocked(ctx, id)
+			run, span := telemetry.Job(ctx, "scan-now")
+			res, err := s.ScanLocked(run, id)
+			if err != nil && !errors.Is(err, errBusy) {
+				telemetry.Fail(span)
+			}
 			// Released after the scan: asking during it joins it.
-			_ = s.queue.Release(context.WithoutCancel(ctx), member)
-			s.logScan(ctx, id, res, err)
+			_ = s.queue.Release(context.WithoutCancel(run), member)
+			s.logScan(run, id, res, err)
+			span.End()
 		}
 	}
 }

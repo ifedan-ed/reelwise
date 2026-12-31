@@ -16,6 +16,7 @@ package apierr
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 )
 
 // Error is an HTTP error with a plain-words detail. It satisfies Huma's
@@ -41,6 +42,9 @@ type ValidationError struct {
 func New(status int, detail string) *Error { return &Error{Status: status, Detail: detail} }
 
 func (e *Error) Error() string { return e.Detail }
+
+// Brief is the error without its text (telemetry.Briefer).
+func (e *Error) Brief() string { return "HTTP " + strconv.Itoa(e.Status) }
 
 // GetStatus is Huma's StatusError.
 func (e *Error) GetStatus() int { return e.Status }

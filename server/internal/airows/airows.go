@@ -39,6 +39,7 @@ import (
 	"movienight/server/internal/jsonx"
 	"movienight/server/internal/store"
 	"movienight/server/internal/tasks"
+	"movienight/server/internal/telemetry"
 	"movienight/server/internal/titles"
 )
 
@@ -253,6 +254,8 @@ func (s *Service) RunQueued(ctx context.Context) {
 }
 
 func (s *Service) runOne(ctx context.Context, member string) {
+	ctx, span := telemetry.Job(ctx, "ai-rows")
+	defer span.End()
 	defer func() {
 		// Released after the build (on a fresh context, so a shutdown that
 		// cancelled it still frees the person for the next request).
@@ -270,6 +273,7 @@ func (s *Service) runOne(ctx context.Context, member string) {
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:
+		telemetry.Fail(span)
 		s.log.ErrorContext(ctx, "AI rows failed", "user", id, "err", err)
 		s.failed(ctx, id, "the AI didn't answer")
 	case len(rows) == 0:

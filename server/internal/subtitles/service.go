@@ -22,6 +22,7 @@ import (
 	"movienight/server/internal/config"
 	"movienight/server/internal/ratelimit"
 	"movienight/server/internal/store"
+	"movienight/server/internal/telemetry"
 	"movienight/server/internal/ticket"
 )
 
@@ -154,7 +155,9 @@ func Sources(cfg config.Subtitles, hc *http.Client, ua string, kv valkey.Client)
 
 // NewWeb is the HTTP side the sources share, for building them outside
 // Sources (tests).
-func NewWeb(hc *http.Client, ua string) Web { return Web{hc: hc, ua: ua} }
+func NewWeb(hc *http.Client, ua string) Web {
+	return Web{hc: telemetry.Client("subtitles", hc), ua: ua}
+}
 
 // ---------------------------------------------------------------------------
 // The file and the title

@@ -108,6 +108,24 @@ WHERE f.media_type = @media_type AND f.tmdb_id = @tmdb_id AND f.probe IS NOT NUL
 ORDER BY f.size DESC, f.id
 LIMIT 1;
 
+-- MediaStreams are the pictures and sounds of the files Play would take
+-- (MediaFileFor's choice: the biggest) for one page's films and episodes;
+-- a film is asked for with season and episode -1.
+-- name: MediaStreams :many
+WITH k AS (
+    SELECT DISTINCT unnest(@medias::text[]) AS media_type, unnest(@ids::integer[]) AS tmdb_id,
+           unnest(@seasons::integer[]) AS season, unnest(@episodes::integer[]) AS episode
+)
+SELECT k.media_type::text AS media_type, k.tmdb_id::integer AS tmdb_id, k.season::integer AS season, k.episode::integer AS episode,
+       b.path::text AS path, b.streams::jsonb AS streams
+FROM k CROSS JOIN LATERAL (
+    SELECT f.path, coalesce(f.probe->'streams', '[]'::jsonb) AS streams FROM media_files f
+    WHERE f.media_type = k.media_type AND f.tmdb_id = k.tmdb_id AND f.probe IS NOT NULL
+      AND (k.season < 0 OR (f.season = k.season AND f.episode <= k.episode AND coalesce(f.episode_end, f.episode) >= k.episode))
+    ORDER BY f.size DESC, f.id
+    LIMIT 1
+) b;
+
 -- MediaEpisodes are the episodes of a show the library holds, in order (a
 -- file of two episodes counts for both).
 -- name: MediaEpisodes :many

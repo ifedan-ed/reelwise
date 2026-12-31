@@ -346,10 +346,19 @@ func (r Runner) Run(ctx context.Context, file string) (*Probe, error) {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("ffprobe took longer than %s", timeout)
 		}
-		return nil, errors.New(lastLine(errOut.String(), file, err))
+		return nil, &ToolError{Tool: "ffprobe", Msg: lastLine(errOut.String(), file, err)}
 	}
 	return Parse(out.Bytes(), file)
 }
+
+// ToolError is ffprobe or ffmpeg failing, in its own words (Msg), which can
+// name the file.
+type ToolError struct{ Tool, Msg string }
+
+func (e *ToolError) Error() string { return e.Msg }
+
+// Brief is the error without them (telemetry.Briefer).
+func (e *ToolError) Brief() string { return e.Tool + " failed" }
 
 // lastLine is what ffprobe said in the end ("Invalid data found when
 // processing input"), without the file's path in front: the line before

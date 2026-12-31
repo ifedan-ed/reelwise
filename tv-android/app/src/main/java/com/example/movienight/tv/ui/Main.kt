@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.DrawerValue
@@ -46,6 +47,8 @@ fun MainScreen(tab: Tab) {
     BackHandler(enabled = !railFocused) { items.getValue(tab).requestFocus() }
     ModalNavigationDrawer(
         drawerState = drawer,
+        // Open, the places' names stand over the page's own words: dark there.
+        scrimBrush = Brush.horizontalGradient(0f to Palette.bg, 0.24f to Palette.bg.copy(alpha = 0.94f), 0.55f to Palette.bg.copy(alpha = 0.5f), 1f to Palette.bg.copy(alpha = 0.3f)),
         drawerContent = {
             Column(
                 Modifier.fillMaxHeight().padding(vertical = Tv.safeY, horizontal = 12.dp).selectableGroup()

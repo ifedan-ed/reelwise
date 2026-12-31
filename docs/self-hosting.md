@@ -246,6 +246,7 @@ Set `JELLYFIN_BASE_URL`, `JELLYFIN_PUBLIC_URL`, `JELLYFIN_API_KEY` and `JELLYFIN
 | Password autofill in your own iPhone app build | `APPLE_APP_ID` (see [Apps and Kodi](devices.md#iphone-and-ipad)) |
 | Notifications in your own iPhone app build | `APNS_KEY_BASE64`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` (see [configuration](configuration.md#notifications)) |
 | Crash and error reports to GlitchTip or Sentry | `ERROR_REPORTS_SERVER_DSN`, `ERROR_REPORTS_WEB_DSN`, `ERROR_REPORTS_APP_DSN` (see below) |
+| Logs, errors, timelines and request numbers in a monitoring tool | `OTEL_EXPORTER_OTLP_ENDPOINT` (see [Backups and upgrades](operations.md#sending-logs-and-timelines-to-a-monitoring-tool)) |
 
 After changing `.env`, run `docker compose up -d` to apply it.
 

@@ -7,6 +7,7 @@ import (
 
 	"errors"
 	"movienight/server/internal/clients"
+	"movienight/server/internal/telemetry"
 )
 
 // The Jellyfin webhook (and the Movie Night plugin's events) ask for one
@@ -103,6 +104,8 @@ func (s *Service) RunQueued(ctx context.Context) {
 }
 
 func (s *Service) runOne(ctx context.Context, member string) {
+	ctx, span := telemetry.Job(ctx, "plays-now")
+	defer span.End()
 	n, err := strconv.Atoi(member)
 	if err != nil {
 		s.log.ErrorContext(ctx, "webhook queue: not a person id; dropped", "member", member)
@@ -131,6 +134,9 @@ func (s *Service) runOne(ctx context.Context, member string) {
 		}
 		return err
 	})
+	if err != nil {
+		telemetry.Fail(span)
+	}
 	var inc *clients.IncompleteRead
 	switch {
 	case err == nil:

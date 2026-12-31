@@ -66,7 +66,7 @@ func StartMediaWith(t testing.TB, env testbase.Env, folder string, o MediaOption
 	if os.Getenv("E2E_SERVE") == "1" {
 		out = os.Stderr
 	}
-	quiet := slog.New(slog.NewTextHandler(out, nil))
+	quiet := WrapLog(slog.New(slog.NewTextHandler(out, nil)))
 	prober := probe.Runner{}
 	eng, err := engine.New(engine.Config{FFmpeg: o.FFmpeg, Prober: prober, CacheDir: t.TempDir(), MaxTranscodes: o.MaxTranscodes,
 		HW: engine.HW{Kind: "none"}, Log: quiet})

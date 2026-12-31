@@ -236,6 +236,9 @@ type Config struct {
 	// ---- Error reports (config/errreports.go) ----
 	ErrorReports ErrorReports
 
+	// ---- An OpenTelemetry receiver (config/telemetry.go) ----
+	Telemetry Telemetry
+
 	// ---- Online subtitle sources (config/subtitles.go) ----
 	Subtitles Subtitles
 
@@ -414,6 +417,7 @@ func LoadFrom(lookup func(string) (string, bool)) (*Config, error) {
 	c.SearchMaxHits = r.positive("SEARCH_MAX_HITS", 1000)
 	c.RW = r.readWrite()
 	c.ErrorReports = r.errorReports()
+	c.Telemetry = r.telemetry()
 	c.Subtitles = r.subtitles()
 	c.Images = r.images()
 	c.Push = r.push()

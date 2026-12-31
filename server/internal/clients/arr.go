@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // Radarr and Sonarr speak the same v3 API dialect (Sonarr 4 still serves
@@ -38,8 +40,11 @@ type ArrError struct {
 
 func (e *ArrError) Error() string { return e.Service + ": " + e.Msg }
 
+// Brief is the error without the service's own words (telemetry.Briefer).
+func (e *ArrError) Brief() string { return e.Service + ": HTTP " + strconv.Itoa(e.Status) }
+
 func newArrAPI(name string, c *http.Client, base, apiKey string) arrAPI {
-	a := arrAPI{name: name, http: c, apiKey: apiKey}
+	a := arrAPI{name: name, http: telemetry.Client(strings.ToLower(name), c), apiKey: apiKey}
 	if base != "" {
 		a.base = strings.TrimRight(base, "/") + "/api/v3"
 	}

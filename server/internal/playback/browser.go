@@ -106,6 +106,16 @@ type Next struct {
 	Title           string
 }
 
+// File is a library file as it is and what is done to it on its way.
+type File struct {
+	Container                                  string
+	Size, BitRate                              int64
+	Video, HDR, Sound                          string
+	Width, Height, Channels                    int
+	FPS                                        float64
+	VideoConverted, SoundConverted, ToneMapped bool
+}
+
 // Watch is what the player needs to play.
 type Watch struct {
 	Ticket   string
@@ -153,6 +163,7 @@ type Watch struct {
 	Qualities   []quality.Preset
 	Quality     string
 	QualityBusy bool
+	File        *File // a library file, for the info screen
 }
 
 var (

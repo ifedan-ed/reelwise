@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"movienight/server/internal/telemetry"
 )
 
 // SMTP2GOURL is SMTP2GO's send endpoint.
@@ -23,6 +25,9 @@ const SMTP2GOURL = "https://api.smtp2go.com/v3/email/send"
 type SMTP2GOError struct{ Msg string }
 
 func (e *SMTP2GOError) Error() string { return "SMTP2GO: " + e.Msg }
+
+// Brief is the error without SMTP2GO's own words (telemetry.Briefer).
+func (e *SMTP2GOError) Brief() string { return "SMTP2GO did not send the email" }
 
 // SMTP2GO sends through SMTP2GO's HTTP API (MAIL_SENDER=smtp2go). The API
 // key is read from a file (SMTP2GO_API_KEY_FILE) at each send, never kept
@@ -35,7 +40,7 @@ type SMTP2GO struct {
 
 // NewSMTP2GO makes the mailer. url is SMTP2GOURL outside tests.
 func NewSMTP2GO(keyFile, sender, url string, timeout time.Duration) *SMTP2GO {
-	return &SMTP2GO{keyFile: keyFile, sender: sender, url: url, http: &http.Client{Timeout: timeout}}
+	return &SMTP2GO{keyFile: keyFile, sender: sender, url: url, http: telemetry.Client("smtp2go", &http.Client{Timeout: timeout})}
 }
 
 // Enabled reports whether SMTP2GO_API_KEY_FILE is set.

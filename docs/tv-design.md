@@ -31,7 +31,15 @@ What it was first built with:
 - Sign-in by code (Quick Connect, entered on a phone or the website) or
   username and password; the server address typed once.
 - "Who's watching?" with PINs.
-- Home: a spotlight on the focused title and rows (the same rows as the
+- Home: the focused title's picture fills the screen, with its own lettering
+  (TMDB's logo, asked for when the focus rests on it; its name when it has
+  none), its facts, what the file is (4K, Dolby Vision, HDR10, Dolby Atmos:
+  `server/internal/media/facts`) and two lines of its story, over one row at
+  a time. A show's own card names no quality, since its episodes differ; Up
+  next names the episode's.
+- The player's info screen says, side by side, what the file is, what the
+  server does to it on the way, and what reaches the TV.
+- Home's rows are the website's own (the same rows as the
   website's Home rows setting); Continue watching plays at once.
 - Search, Movies and Shows (Discover), My lists.
 - A title page: Resume or Play first, Start over, Watchlist; a show's

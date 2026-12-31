@@ -6,6 +6,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	"movienight/server/internal/telemetry"
 )
 
 // TMDBImagesURL is where TMDB serves its pictures, one folder per size
@@ -24,7 +26,7 @@ type TMDBImages struct {
 
 // NewTMDBImages makes the client. base is TMDBImagesURL outside tests.
 func NewTMDBImages(c *http.Client, base string) *TMDBImages {
-	return &TMDBImages{http: c, base: strings.TrimRight(base, "/")}
+	return &TMDBImages{http: telemetry.Client("tmdb", c), base: strings.TrimRight(base, "/")}
 }
 
 // Picture is one picture's bytes and its media type; nil body (and no

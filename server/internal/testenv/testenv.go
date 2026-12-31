@@ -37,13 +37,17 @@ type Server struct {
 	Logs *strings.Builder
 }
 
+// WrapLog, when a test sets it, is put around the log of the API and of the
+// media service built after it (as cmd/api and cmd/media put telemetry).
+var WrapLog = func(log *slog.Logger) *slog.Logger { return log }
+
 // Start builds the app with env's settings on emptied connections.
 func Start(t testing.TB, env testbase.Env) *Server {
 	t.Helper()
 	p, k := testbase.Conns(t)
 	logs := &strings.Builder{}
 	var mu sync.Mutex
-	log := logging.New(lockedWriter{w: logs, mu: &mu}, slog.LevelInfo)
+	log := WrapLog(logging.New(lockedWriter{w: logs, mu: &mu}, slog.LevelInfo))
 	app, err := server.New(env.Config(t), p, k, log)
 	if err != nil {
 		t.Fatal(err)

@@ -213,7 +213,7 @@ func TestOtherSizesAndNamesAreRefusedWithoutAskingTMDB(t *testing.T) {
 
 	for _, path := range []string{
 		"/img/original/kqjL17yufvn9OVLyXYpvtyrFfak.jpg", // TMDB's full size: megabytes
-		"/img/w500/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",     // a TMDB size nothing here shows
+		"/img/w45/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",      // a TMDB size nothing here shows
 		"/img/W342/kqjL17yufvn9OVLyXYpvtyrFfak.jpg",
 		"/img/w342/logo.svg", // SVG can carry script
 		"/img/w342/kqjL17yufvn9OVLyXYpvtyrFfak.gif",

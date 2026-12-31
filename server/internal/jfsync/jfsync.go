@@ -128,6 +128,9 @@ type NotRead struct{ Msg string }
 
 func (e *NotRead) Error() string { return e.Msg }
 
+// Brief leaves out what Jellyfin said (telemetry.Briefer).
+func (e *NotRead) Brief() string { return "Jellyfin's library was not read whole; nothing changed" }
+
 // LibraryResult is what one sync did. WithoutSig: series Jellyfin gave
 // neither field of episodesSig for.
 type LibraryResult struct {

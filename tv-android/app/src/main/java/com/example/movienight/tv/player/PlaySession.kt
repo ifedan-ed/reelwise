@@ -24,6 +24,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -213,6 +215,11 @@ class PlaySession(
     /** What is playing, as Media3 decodes it (the badges and the info screen). */
     var videoFormat by mutableStateOf<Format?>(null); private set
     var audioFormat by mutableStateOf<Format?>(null); private set
+    /** What the info screen tells of the way out: the picture's decoder, how
+     * the sound leaves (Media3's encoding, its channels) and pictures skipped. */
+    var videoDecoder by mutableStateOf<String?>(null); private set
+    var soundOut by mutableStateOf<Pair<Int, Int>?>(null); private set
+    var dropped by mutableIntStateOf(0); private set
     /** The title page's plot, cast and poster, and the episode's own still and plot. */
     var info by mutableStateOf<TitleInfo?>(null); private set
     var episodeInfo by mutableStateOf<Episode?>(null); private set
@@ -303,7 +310,20 @@ class PlaySession(
         override fun onPlayerError(e: PlaybackException) = onError(e)
     }
 
+    private val analytics = object : AnalyticsListener {
+        override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+            videoDecoder = decoderName
+        }
+        override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+            soundOut = audioTrackConfig.encoding to Integer.bitCount(audioTrackConfig.channelConfig)
+        }
+        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+            dropped += droppedFrames
+        }
+    }
+
     fun start() {
+        player.addAnalyticsListener(analytics)
         session = MediaSession.Builder(context, player).setId("movienight-${System.nanoTime()}").build()
         player.addListener(listener)
         val r = resume
@@ -929,6 +949,7 @@ class PlaySession(
         scope.cancel()
         session?.release()
         player.removeListener(listener)
+        player.removeAnalyticsListener(analytics)
         player.release()
     }
 }

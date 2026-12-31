@@ -516,5 +516,33 @@ func (r *routes) finishUpNext(ctx context.Context, u *store.User, cands []upNext
 		}
 		out = append(out, e)
 	}
+	var here []played
+	for _, e := range out {
+		if x, ok := playedBy(e); ok {
+			here = append(here, x)
+		}
+	}
+	labels, err := r.quality(ctx, here)
+	if err != nil {
+		return nil, err
+	}
+	for i, e := range out {
+		if x, ok := playedBy(e); ok {
+			out[i].Quality = labels[x]
+		}
+	}
 	return out, nil
+}
+
+// playedBy is the film or episode an Up next card plays.
+func playedBy(e schema.UpNextItem) (played, bool) {
+	switch {
+	case !e.Playable || e.TMDBID == nil || e.MediaType == nil:
+		return played{}, false
+	case *e.MediaType == "movie":
+		return played{"movie", *e.TMDBID, -1, -1}, true
+	case e.Season == nil || e.Episode == nil:
+		return played{}, false
+	}
+	return played{"tv", *e.TMDBID, *e.Season, *e.Episode}, true
 }

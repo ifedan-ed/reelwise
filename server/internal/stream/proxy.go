@@ -30,6 +30,7 @@ import (
 	"movienight/server/internal/clients"
 	"movienight/server/internal/media/mediaclient"
 	"movienight/server/internal/media/protocol"
+	"movienight/server/internal/telemetry"
 	"movienight/server/internal/ticket"
 )
 
@@ -81,8 +82,9 @@ func NewClient() *http.Client {
 // Proxy serves Route.
 type Proxy struct {
 	signer *ticket.Signer
-	client *http.Client
-	base   *url.URL // Jellyfin; nil when there is none
+	client *http.Client // to Jellyfin
+	files  *http.Client // to the media service, on the same connections
+	base   *url.URL     // Jellyfin; nil when there is none
 	apiKey string
 	media  *mediaclient.Client // the media service; nil when libraries are off
 	log    *slog.Logger
@@ -97,7 +99,8 @@ type Proxy struct {
 // PlaybackInfo made. media is the media service (nil for none), reached
 // the same way for a library file's ticket (library.go).
 func NewProxy(signer *ticket.Signer, client *http.Client, base, apiKey string, media *mediaclient.Client, log *slog.Logger) (*Proxy, error) {
-	p := &Proxy{signer: signer, client: client, apiKey: apiKey, media: media, log: log}
+	p := &Proxy{signer: signer, client: telemetry.Client("jellyfin", client), files: telemetry.Client("media", client),
+		apiKey: apiKey, media: media, log: log}
 	if base != "" {
 		u, err := url.Parse(strings.TrimRight(base, "/"))
 		if err != nil || u.Host == "" {

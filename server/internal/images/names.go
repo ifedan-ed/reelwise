@@ -30,6 +30,7 @@ const Route = "/img/"
 //     stacks, the finished-playing screen;
 //   - w300: episode stills (the season page);
 //   - w342: poster cards and the title page's poster;
+//   - w500: a title's logo (the TV's Home);
 //   - w780: landscape cards (Up next, Continue watching) and the title
 //     page's hero without a backdrop;
 //   - w1280: backdrops (Home's hero, the title page, the player);
@@ -39,7 +40,7 @@ const Route = "/img/"
 // (TestEveryImageSizeTheClientsUseIsServed checks the website's and the
 // phone app's code).
 var sizes = map[string]bool{"w92": true, "w154": true, "w185": true, "w300": true, "w342": true,
-	"w780": true, "w1280": true, "h632": true}
+	"w500": true, "w780": true, "w1280": true, "h632": true}
 
 // nameRe is a TMDB picture file name: letters and digits (TMDB's are 27
 // to 32 of them) and .jpg or .png. No dots, slashes or anything else, so

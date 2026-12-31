@@ -194,6 +194,32 @@ body. The collector sees Reelwise's address, never the visitor's.
 | `ERROR_REPORTS_APP_DSN` | (empty) | The apps' errors (iPhone, Android and Android TV). The app asks `GET /api/v1/auth/methods` and reports only while this is set |
 | `ERROR_REPORTS_ENVIRONMENT` | `production` | The environment every report is filed under, the forwarded ones too. Set without any DSN, it stops startup |
 
+## OpenTelemetry
+
+Reelwise can send its logs, errors, timelines and request numbers over
+OpenTelemetry (OTLP), the open standard most monitoring tools take: Grafana
+Alloy, the OpenTelemetry Collector, Tempo, Jaeger, SigNoz and others. To use
+another tool later, change the address. Nothing is sent while no address is
+set. How to set it up:
+[Backups and upgrades](operations.md#sending-logs-and-timelines-to-a-monitoring-tool).
+
+It works beside the log and the error reports above, which stay as they
+are. The api, the worker and the media service read the same settings.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | (empty) | The receiver's address for everything, such as `http://collector:4318`. Over HTTP (usually port 4318), not gRPC (4317). A value that isn't an http(s) address stops startup |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | (empty) | The whole address for one kind, such as `http://loki:3100/otlp/v1/logs`, used instead of the one above. Set alone, only that kind is sent |
+| `OTEL_TRACES_EXPORTER`, `OTEL_LOGS_EXPORTER`, `OTEL_METRICS_EXPORTER` | `otlp` | `none` turns that kind off |
+| `OTEL_EXPORTER_OTLP_HEADERS` | (empty) | Headers the receiver asks for, such as a key: `authorization=Bearer%20KEY` |
+
+OpenTelemetry's other variables for sampling (`OTEL_TRACES_SAMPLER`), batch
+sizes (`OTEL_BSP_...`, `OTEL_BLRP_...`), the time between numbers
+(`OTEL_METRIC_EXPORT_INTERVAL`) and `OTEL_RESOURCE_ATTRIBUTES` work too.
+Leave `OTEL_SERVICE_NAME` out of a shared `.env`: it would give the api and
+the worker one name. The compose files hand the media service only the
+address for everything, the headers and the three `..._EXPORTER` settings.
+
 ## Notifications
 
 The native iPhone app's notifications go from Reelwise straight to
@@ -286,5 +312,6 @@ and Sonarr directly now), `MOVIENIGHT_DISABLE_SCHEDULER`, `MOVIENIGHT_NO_ENV_FIL
 | Search online in the player | nothing for Podnapisi and Gestdown; `OPENSUBTITLES_API_KEY`, `SUBDL_API_KEY`, `SUBSOURCE_API_KEY`, `JIMAKU_API_KEY` for the others | `SUBTITLE_SOURCES=none`: no Search online |
 | Notifications to the iPhone app | the four `APNS_*` settings | No notifications |
 | Error reports | `ERROR_REPORTS_SERVER_DSN`, `ERROR_REPORTS_WEB_DSN`, `ERROR_REPORTS_APP_DSN` | Errors go only to the log |
+| Logs, errors, timelines and numbers in a monitoring tool | `OTEL_EXPORTER_OTLP_ENDPOINT` | They stay on the server, in the log |
 | Pictures kept ahead of time | `IMAGE_FILL_ENABLED` (on by default) | Each picture is kept the first time someone sees it |
 | Admin pages and buttons (Libraries, Jellyfin library rescan, sync every MDBList list, removing a catalog list) | `OWNER_USERNAME`, `ADMIN_USERS` | Hidden |

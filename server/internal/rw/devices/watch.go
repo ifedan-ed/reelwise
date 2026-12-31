@@ -89,6 +89,11 @@ func watchOut(w playback.Watch) schema.WatchOut {
 	for i, s := range w.Segments {
 		out.Segments[i] = schema.WatchSegment{Kind: s.Kind, Start: s.Start, End: s.End}
 	}
+	if f := w.File; f != nil {
+		out.File = &schema.WatchFile{Container: f.Container, SizeBytes: f.Size, BitRate: f.BitRate, Video: f.Video,
+			Width: f.Width, Height: f.Height, FPS: f.FPS, HDR: f.HDR, Sound: f.Sound, SoundChannels: f.Channels,
+			VideoConverted: f.VideoConverted, SoundConverted: f.SoundConverted, ToneMapped: f.ToneMapped}
+	}
 	if w.Next != nil {
 		out.Next = &schema.WatchNext{Season: w.Next.Season, Episode: w.Next.Episode, Title: w.Next.Title}
 	}

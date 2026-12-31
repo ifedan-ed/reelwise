@@ -57,6 +57,12 @@ services:
       # Empty (the default): no public route; every byte goes through
       # Movie Night's own stream proxy.
       MEDIA_ALLOWED_ORIGIN: ${MEDIA_ALLOWED_ORIGIN:-}
+      # An OpenTelemetry receiver, off while empty (docs/configuration.md#opentelemetry).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-}
+      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-}
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-}
     volumes:
       - ${MEDIA_FOLDER:?set MEDIA_FOLDER in .env to the folder that holds your films and shows}:/media:ro
       - ${MEDIA_CACHE_FOLDER:-movienight-media-cache}:/cache
