@@ -58,8 +58,6 @@ To upgrade: `docker compose pull && docker compose up -d`.
 - **Emails (optional):** a weekly digest, and a review of your month and year.
 - **Private:** no ads, analytics or tracking. The data stays on your server, and everyone can download theirs.
 
-[All features](https://ifedan-ed.github.io/reelwise/features/)
-
 Reelwise plays only files you already have. It does not host, download or index films or TV. Titles and artwork come from [TMDB](https://www.themoviedb.org/).
 
 ## Build from source
