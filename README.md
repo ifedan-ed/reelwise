@@ -42,32 +42,25 @@ To upgrade: `docker compose pull && docker compose up -d`.
 
 ## What it does
 
-- A watch diary for each person: films and episodes watched (just now or on a day you pick, rewatches too), ratings from 1 to 10 with a short comment, a watchlist, favourites, liked and rated episodes, and a history by month.
-- Lists: your own, ones shared on the install, MDBList lists to follow (synced every night), and smart lists saved from Discover's filters. Any of them can be a row on Home.
-- Profiles for a household, each with its own diary and a PIN if wanted, and kids' profiles held to an age rating whose requests wait for a grown-up.
-- Shows ticked off season by season, with what's up next in everything you follow.
-- Home rows like a media center's, on For You, Movies and Shows tabs: Up next, new on the server, your watchlist, trending, coming soon, streaming services, "Because you watched", and AI-picked rows if you set up a model. Each person picks and orders their rows.
-- Discover by genre, streaming service, decade and rating, sorted by popularity, rating, date or box office.
-- Title pages with scores from TMDB and IMDb, and with MDBList, Rotten Tomatoes, Metacritic, Letterboxd and Trakt; the trailer, where it streams, the cast and everyone's ratings on the install.
-- Search by title, person or a described plot ("the one where a robot sings to sleeping passengers"). A model can add its best guess.
-- Media libraries: point it at your film and show folders. It matches each file to TMDB from its name, finds the subtitle files beside it, and rescans every 30 minutes and soon after Radarr or Sonarr imports a file.
-- Play here, in the browser and the apps: the file as it is when the player decodes it, otherwise HLS with the streams copied into segments starting on keyframes (always HLS on iPhone and Apple TV), and the picture encoded again only when the player can't decode it or a lower quality is picked. Audio and subtitle tracks (text as WebVTT, styled as ASS; picture subtitles only in the Android app), subtitle delay, speed, chapters, Skip intro and resume. The watch is recorded at the end.
-- Jellyfin, optional: the library syncs, plays come into each person's history, and ticks are sent back. A play Jellyfin has no date for is listed in Profile, to add with a date or to mark as not watched.
-- Subtitles from OpenSubtitles, SubDL, SubSource, Jimaku, Podnapisi and Addic7ed (through Gestdown), searched from the player. The one made for your file comes first, and a picked one stays as a track for everyone. These sites hold subtitles their users uploaded, and each has its own terms.
-- Jellyfin, and Infuse or Kodi connected to it, stay in step both ways: their plays and resume points come into Reelwise, and what you watch in Reelwise reaches Jellyfin.
-- Requests straight to Radarr and Sonarr (a film, a whole show, a season or single episodes), followed from requested to downloading to available.
-- A website you can install as an app, a native iPhone app, an Android app, a native Android TV app, a native Apple TV app, a Kodi add-on and a Jellyfin plugin, all talking to your server.
-- The iPhone app: its own player with picture in picture and AirPlay, Up next at the end of an episode, requests down to single episodes, and notifications sent by your server straight to Apple (a request ready, a new episode, a kid asking for a title, a TV asking to sign in), each switched off per profile.
-- The Android TV app: its own on-screen search keyboard (the D-pad moves between keys and results), Back returning where you were and the player resuming, Up next at the end of an episode, favourites and lists, requests, profiles, and subtitle search.
-- The Android phone app: Home, Search, Discover, lists, requests and profiles, with its own player (mpv) and Download subtitles, and updates from your own server.
-- The Apple TV app ([on the App Store](https://apps.apple.com/app/reelwise/id6819115915)): tvOS's own player with the app's subtitle menu (tracks, subtitles found online, the delay, Download subtitles), chapters and Up next; Home, Movies, Shows, Search with tvOS's keyboard, My lists, requests and profiles; sign-in with a code and its QR code.
-- A Kodi add-on that adds what you finish in Kodi to your history, and a personal token for any other app to do the same.
-- Sign-in with a username and password, any OIDC provider (Authentik, Keycloak, Pocket ID and others), or both. The phone apps offer the same, with password autofill on iPhone, and a TV signs in with a code. Sessions live on the server, so signing out ends them.
-- A weekly digest, a month in review and a year in review by email, each switched on or off per person.
-- Each person's own time zone, reported by their browser or phone or picked in Profile. Their days, "this year", Home's rows and their digest emails follow it.
-- No ads, analytics or tracking. The data stays on your server, and everyone can download theirs.
+- **Watch diary:** films and episodes, rewatches, ratings from 1 to 10, comments, a watchlist, favourites and a history by month.
+- **Profiles:** one per person, with an optional PIN. Kids' profiles have an age limit, and their requests wait for a grown-up.
+- **Home and Discover:** up next, trending, coming soon, streaming services and suggestions, in rows each person picks and orders.
+- **Lists:** your own, shared ones, MDBList lists, and smart lists that fill themselves.
+- **Title pages:** scores, trailer, cast, where it streams, and your household's ratings.
+- **Search:** by title, person or a described plot ("the one where a robot sings to sleeping passengers").
+- **Your own library:** point it at your film and show folders. It matches the files and picks up new ones by itself.
+- **Player:** in the browser and the apps, with resume, chapters, Skip intro, audio and subtitle tracks. Video is converted only when needed.
+- **Subtitles:** found online from the player, with the best match for your file first.
+- **Requests:** films, shows, seasons or single episodes through Radarr and Sonarr, followed until they are ready to watch.
+- **Jellyfin (optional):** plays and resume points stay in step both ways, also with Infuse or Kodi connected to it.
+- **Apps:** web, iPhone, Android, Android TV and [Apple TV](https://apps.apple.com/app/reelwise/id6819115915), plus a Kodi add-on and a Jellyfin plugin.
+- **Sign-in:** a password, any OIDC provider, or both. TVs sign in with a code.
+- **Emails (optional):** a weekly digest, and a review of your month and year.
+- **Private:** no ads, analytics or tracking. The data stays on your server, and everyone can download theirs.
 
-Reelwise plays only files you already have: the folders you point its libraries at, and a Jellyfin server you control if you connect one. It does not host, download or index films or TV for anyone else. It keeps what your people enter and reads titles and artwork from [TMDB](https://www.themoviedb.org/).
+[All features](https://ifedan-ed.github.io/reelwise/features/)
+
+Reelwise plays only files you already have. It does not host, download or index films or TV. Titles and artwork come from [TMDB](https://www.themoviedb.org/).
 
 ## Build from source
 
