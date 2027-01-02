@@ -264,7 +264,8 @@ and error reports. Add to it when such a call is added.
 There is no Mac on the server: release builds run on GitHub's macOS
 runners with fastlane (`fastlane/Fastfile`, lane `ios release`), started
 from the server by `scripts/release-apps.sh`
-([mobile/RELEASING.md](../mobile/RELEASING.md), section 2). The job runs
+(`mobile/RELEASING.md`, section 2; the script and that page are not in the
+public copy, where the workflow `release.yml` is started by hand). The job runs
 the unit tests on a simulator, makes the Xcode project with a pinned
 XcodeGen (`scripts/xcodegen.sh`), gets or makes the provisioning profile
 through the App Store Connect API key, archives, exports and checks the

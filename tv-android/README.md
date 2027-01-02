@@ -195,7 +195,8 @@ Kotlin 2.2, JDK 17, compile and target SDK 36, minimum SDK 26). Release
 builds run on GitHub's runners with fastlane (`fastlane/Fastfile`, lane
 `android tv`: the unit tests, then a signed APK or bundle), started from
 the server by `scripts/release-apps.sh`
-([mobile/RELEASING.md](../mobile/RELEASING.md), section 2):
+(`mobile/RELEASING.md`, section 2; the script and that page are not in the
+public copy, where the workflow `release.yml` is started by hand):
 
 ```bash
 scripts/release-apps.sh --apps tv --tv-artifact apk --tv-version-code 1009                              # sideloading, /tv

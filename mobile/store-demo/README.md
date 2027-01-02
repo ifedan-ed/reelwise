@@ -13,8 +13,8 @@ and drawn from shapes (`art.py`, open-licence Google fonts).
   art (`art/<id>-poster.jpg`, `-backdrop.jpg`). Needs Python 3 with Pillow
   and `google-chrome`.
 - Served read-only at `https://movienight.example.com/store-demo/` from
-  `/var/www/movienight-store-demo` (Caddy: `handle_path /store-demo/*`,
-  `try_files {path}.json {path}`). Rebuild and copy there after a change:
+  `/var/www/movienight-store-demo` (Nginx: `location /store-demo/`,
+  `try_files $uri.json $uri`). Rebuild and copy there after a change:
   `python3 -I store-demo/build.py /var/www/movienight-store-demo`.
 - `.maestro/shared/signin-demo.yaml` signs a test build in to it with
   `movienight://e2e-signin?token=store-demo&server=<that address>` (test

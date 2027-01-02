@@ -54,13 +54,23 @@ What it was first built with:
 No Infuse, VLC, Swiftfin, Outplayer, Jellyfin or any other hand-off, no
 ratings, comments or settings: those stay on the phone and the website.
 
+Home and the info screen since 2.4.0 (released 2026-12-31), on the TV
+emulator with sample films; most of Home's quality labels are made up for the
+pictures:
+
+| | |
+|---|---|
+| ![Home, the featured film](tv/cinema-home-featured.jpg) | ![Home, a row of posters](tv/cinema-home-poster-row.jpg) |
+| ![Home, Up next](tv/cinema-home-up-next.jpg) | |
+| ![Info, the file as it is](tv/cinema-info-sent-as-is.jpg) | ![Info, converted on the way](tv/cinema-info-converted.jpg) |
+
 Added since, up to 2.1.5 (released 2026-11-29): its own on-screen search
 keyboard, Back returning where you were (rows keep their place, the player
 resumes, also after Android ends the app), Up next at the end of an
 episode, favourites and lists, and requests for a film, a whole season or
 single episodes.
 
-2.2.0 (not yet released) also adds the AI's best guess to Search
+2.2.0 also added the AI's best guess to Search
 (below, "Search's best guess"). It plays MKV files as they are, as the
 phone's mpv does and as Jellyfin's TV app does. Media3 reads Matroska
 itself, so a play or a seek starts at once: no ffmpeg run on the media

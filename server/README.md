@@ -28,7 +28,7 @@ Kodi and Jellyfin call them with a token.
 ```
  Browser ─────────────────┐
  iPhone / Android app ────┤
- Kodi add-on (token) ─────┼── Caddy (TLS) ── api (127.0.0.1:8137): website, /api/v1,
+ Kodi add-on (token) ─────┼── Nginx (TLS) ── api (127.0.0.1:8137): website, /api/v1,
  Jellyfin plugin (token) ─┘                  sign-in, add-on downloads, stream proxy
                                                │
                                              media (:8100, next to the files):
@@ -121,7 +121,8 @@ reaches `admin` the same way.
 whose `updates.url` is `<PUBLIC_URL>/updates/manifest`, with the Expo
 Updates protocol, version 1. The choice to build it in is in
 [docs/decisions/self-hosted-updates.md](../docs/decisions/self-hosted-updates.md);
-how to publish is in [mobile/RELEASING.md](../mobile/RELEASING.md), section 1b.
+how to publish is in
+[Over-the-air updates from your own server](../docs/devices.md#over-the-air-updates-from-your-own-server).
 
 - A phone sends its platform, runtime and channel (`expo-platform`,
   `expo-runtime-version`, `expo-channel-name`). It gets the newest update

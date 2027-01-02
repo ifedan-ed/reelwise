@@ -24,7 +24,7 @@ The update routes are a package of the existing server
   entry, health check, deploy role, backup and TLS route for two GET
   routes.
 - Everything it needs is already there: `PUBLIC_URL` for the asset
-  addresses, Postgres for storage, the Caddy site that passes every path
+  addresses, Postgres for storage, the reverse proxy that passes every path
   to `api`, and the deploy that builds, checks and rolls back the image.
 - `api` runs as replicas. Updates in Postgres are seen by every replica
   without a shared volume, and the nightly database backup keeps them.
